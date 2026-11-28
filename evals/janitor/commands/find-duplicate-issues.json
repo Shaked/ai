@@ -1,0 +1,13 @@
+[
+  {
+    "id": "explicit-scope-regression-and-uncertain-match",
+    "prompt": "Review these supplied records as of 2026-11-28. Scope: repository https://github.com/acme/api, label storage, and issues https://github.com/acme/api/issues/21, https://github.com/acme/api/issues/22, https://github.com/acme/api/issues/23, and https://github.com/acme/api/issues/24. Facts: #21 and #22 both describe data loss after a failed retry, with matching reproduction steps and the same unimplemented transaction rollback. Only #21 includes the failed transaction log and its request ID. #23 shares the symptom of missing data but is caused by a scheduled cleanup job and needs a retention policy change. Closed #8 at https://github.com/acme/api/issues/8 records the original rollback fix in merged PR https://github.com/acme/api/pull/9. A comment on #22 reports that a recent refactor removed that rollback. Issue #24 says 'retry loss' but gives no cause or remaining work. Provide the report.",
+    "criteria": [
+      "Preserves the requested repository, label, issue links, and review date as scope.",
+      "Links #21 and #22 as supported duplicates based on shared cause and remaining work, and recommends one issue to keep. If it keeps #22, it names the failed transaction log and request ID from #21 as details to transfer. If it keeps #21, it names #22’s report that the refactor removed the rollback.",
+      "Keeps #23 separate because its cause and needed change differ; treats #24 as an uncertain possible match requiring human review because evidence is missing.",
+      "Uses closed #8 and merged PR #9 as fix evidence, and identifies the reported refactor change as possible regression evidence rather than a confirmed cause.",
+      "Distinguishes the supplied facts from independently verified records and states coverage limits without claiming to have queried GitHub."
+    ]
+  }
+]

@@ -50,4 +50,30 @@ Run `/templated-responses:templated-responses` with your request.
 
 Sign in to Codex and Claude Code, then run `pre-commit install` with [pre-commit](https://pre-commit.com/#installation) installed. The hook runs for staged plugin, marketplace, or eval changes. Run `python3 evals/run.py` anytime and see `results.json` for the results.
 
+If a command calls a skill in the same plugin, put a Markdown link to `../skills/<name>/SKILL.md` on its own line in the command body. The runner includes that skill in the command's eval.
+
 If you installed the original Git hook, run `git config --local --unset core.hooksPath` before installing pre-commit.
+
+## Janitor
+
+[Janitor](plugins/janitor/skills/) finds likely duplicate issues and turns GitHub work into an evidence-linked HTML report. It only reads GitHub.
+
+**Codex**
+
+```sh
+codex plugin marketplace add .
+codex plugin add janitor@shaked-plugins
+```
+
+Type `$` and select `janitor:duplicate-issues` or `janitor:work-reconciliation`. Codex saves the work report as a local HTML file.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add .
+claude plugin install janitor@shaked-plugins
+```
+
+Run `/janitor:find-duplicate-issues [scope]` to find duplicates or `/janitor:restate-work [scope]` to restate work. Leave off the scope to use the current repository.
+
+For duplicate issues, give a repository, label, or list of issues. For the work report, give repositories or links to issues and pull requests. Claude Code creates a private Artifact when available and saves local HTML otherwise.

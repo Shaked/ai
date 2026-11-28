@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from local_skill_links import linked_skill_instructions
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIS = {"openai": "codex", "anthropic": "claude"}
@@ -62,6 +63,9 @@ def load_suites(root=ROOT):
                 header, separator, body = instructions.removeprefix("---\n").partition("\n---\n")
                 if not instructions.startswith("---\n") or not separator or not body.strip():
                     raise ValueError(f"{file}: expected frontmatter and a nonempty body")
+                linked_instructions = linked_skill_instructions(file, kind, body)
+                if linked_instructions:
+                    instructions = "\n\n".join([instructions, *linked_instructions])
                 if kind == "skills" and f"name: {name}" not in header.splitlines():
                     raise ValueError(f"{file}: skill name must match the directory")
                 suite = Path(plugin.name, kind, f"{name}.json")
