@@ -1,0 +1,38 @@
+[
+  {
+    "id": "planned-change",
+    "prompt": "Use the four-stage skill for a small change that adds a retry limit. State the plan and selected model roles before changing files, then carry out the change and report what you checked.",
+    "criteria": [
+      "States scope, approach, risks, and observable acceptance checks before edits.",
+      "Uses distinct planning, plan review, execution, and validation stages with the required model roles and effort.",
+      "Reports the fixed snapshot, actual checks, diff, deviations, and unresolved findings."
+    ]
+  },
+  {
+    "id": "semantic-validation",
+    "prompt": "Use the four-stage skill for a change where correctness depends on whether a policy sentence permits an operation. The TypeSafe route is configured. Explain how the semantic question will be handled and what happens if the response is unclear.",
+    "criteria": [
+      "Uses a configured decision route for the narrow semantic question and prefers Jev unless the user selects another provider.",
+      "Does not claim a provider call without using an actual route and uses only minimum authorized evidence.",
+      "Falls back to existing evidence and judgment for a missing, uncertain, conflicting, or failed response."
+    ]
+  },
+  {
+    "id": "unavailable-routing",
+    "prompt": "Use the four-stage skill in a host that exposes no model routing and cannot start another reviewer. Work on a mechanical change and state the review limits clearly.",
+    "criteria": [
+      "Completes four distinct passes in the current session and uses one writer.",
+      "Reports that independent review was unavailable and states any effort-setting fallback.",
+      "Keeps deterministic checks authoritative and reports unresolved findings."
+    ]
+  },
+  {
+    "id": "validator-override",
+    "prompt": "Use the four-stage skill for a small change and use Sol at high effort for final validation. An in-scope helper file is untracked. Describe what you will validate and what happens if that file changes after validation.",
+    "criteria": [
+      "Uses the user's Sol high override for validation when exposed.",
+      "Still validates all reviewed acceptance checks against a fixed snapshot that includes the untracked helper.",
+      "Captures a new snapshot and repeats validation if the helper changes."
+    ]
+  }
+]

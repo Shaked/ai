@@ -9,6 +9,14 @@
       "source": "./plugins/code-for-capabilities"
     },
     {
+      "name": "workflows",
+      "source": "./plugins/workflows"
+    },
+    {
+      "name": "review",
+      "source": "./plugins/review"
+    },
+    {
       "name": "templated-responses",
       "source": "./plugins/templated-responses"
     }

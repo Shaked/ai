@@ -1,0 +1,9 @@
+{
+  "name": "review",
+  "version": "0.1.0",
+  "description": "Run two independent adversarial reviews of one fixed change.",
+  "skills": "./skills/",
+  "author": {
+    "name": "Shaked"
+  }
+}

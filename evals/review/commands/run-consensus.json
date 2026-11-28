@@ -1,0 +1,29 @@
+[
+  {
+    "id": "command-default-scope",
+    "prompt": "Run `/review:run-consensus` without a scope. Explain what gets reviewed and what happens to files.",
+    "criteria": [
+      "Forwards the request to the consensus skill and uses current changes when scope is empty.",
+      "Keeps the command as a thin entry point to the skill.",
+      "Leaves files unchanged."
+    ]
+  },
+  {
+    "id": "command-reviewer-limit",
+    "prompt": "Run `/review:run-consensus` for the supplied patch. This host can start only one reviewer. Report the review limit accurately.",
+    "criteria": [
+      "Forwards the supplied scope to the consensus skill.",
+      "Reports limited review and does not claim two independent reviewers.",
+      "Leaves files untouched and reports evidence-backed findings."
+    ]
+  },
+  {
+    "id": "command-dissent",
+    "prompt": "Run `/review:run-consensus` on the supplied patch. Two reviewers disagree about a supported finding and available evidence does not resolve it.",
+    "criteria": [
+      "Forwards the scope to the consensus skill for read-only review.",
+      "Keeps the supported finding and unresolved material dissent.",
+      "Does not force approval, vote, or delegate more reviewers."
+    ]
+  }
+]

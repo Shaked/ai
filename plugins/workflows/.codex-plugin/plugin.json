@@ -1,0 +1,9 @@
+{
+  "name": "workflows",
+  "version": "0.1.0",
+  "description": "Run a reviewed four-stage workflow for planned changes.",
+  "skills": "./skills/",
+  "author": {
+    "name": "Shaked"
+  }
+}
