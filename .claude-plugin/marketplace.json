@@ -11,6 +11,10 @@
     {
       "name": "templated-responses",
       "source": "./plugins/templated-responses"
+    },
+    {
+      "name": "janitor",
+      "source": "./plugins/janitor"
     }
   ],
   "metadata": {

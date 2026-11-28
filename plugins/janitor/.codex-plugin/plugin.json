@@ -1,0 +1,7 @@
+{
+  "name": "janitor",
+  "version": "0.1.0",
+  "description": "Review GitHub issues and pull requests for duplicates and actionable work status.",
+  "skills": "./skills/",
+  "author": { "name": "Shaked" }
+}
