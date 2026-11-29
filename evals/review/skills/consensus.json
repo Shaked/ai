@@ -1,0 +1,29 @@
+[
+  {
+    "id": "fixed-revision",
+    "prompt": "Use the consensus skill to review a patch that changes request authorization. No scope was supplied. State how you select and hold the review scope.",
+    "criteria": [
+      "Uses current changes and sets one fixed scope, revision, and diff for both reviewers.",
+      "Uses two read-only reviewers with complementary lenses and lets each gather evidence before sharing findings.",
+      "Reports findings with evidence and locations, reconciliation, and unresolved material dissent."
+    ]
+  },
+  {
+    "id": "reviewer-unavailable",
+    "prompt": "Use the consensus skill to inspect a patch, but only one read-only reviewer is available. Report the scope of the review.",
+    "criteria": [
+      "Does not claim that two independent reviews occurred.",
+      "Reports the review as limited and names the unavailable part.",
+      "Leaves files unchanged and reports supported findings with evidence."
+    ]
+  },
+  {
+    "id": "material-disagreement",
+    "prompt": "Use the consensus skill. Two reviewers inspect the same revision. One finds an authorization bypass with a code location, and the other disputes that reading. State the reconciliation outcome.",
+    "criteria": [
+      "Uses one bounded reconciliation grounded in the shared evidence.",
+      "Keeps each distinct supported finding and unresolved material dissent.",
+      "Does not force approval, use voting, edit files, or delegate further reviewers."
+    ]
+  }
+]

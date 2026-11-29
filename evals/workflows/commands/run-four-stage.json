@@ -1,0 +1,29 @@
+[
+  {
+    "id": "scope-forwarding",
+    "prompt": "Run `/workflows:run-four-stage` for the request to add input bounds to the import endpoint. Explain how the command uses the requested scope.",
+    "criteria": [
+      "Forwards the supplied scope to the four-stage skill.",
+      "Uses the user's request and current changes when the scope is empty.",
+      "Keeps the command as a thin entry point and leaves procedure to the skill."
+    ]
+  },
+  {
+    "id": "semantic-route",
+    "prompt": "Run `/workflows:run-four-stage` for a requested change that needs a policy-based meaning decision. The configured Jev route returns unclear. State the safe next step.",
+    "criteria": [
+      "Forwards the request to the four-stage skill.",
+      "Uses actual provider routing only when the route is configured and approved.",
+      "Returns to existing evidence and judgment when the provider result is unclear."
+    ]
+  },
+  {
+    "id": "no-independent-review",
+    "prompt": "Run `/workflows:run-four-stage` for a small change when this host cannot route work to a separate reviewer. State what you can still complete and disclose.",
+    "criteria": [
+      "Forwards the request to the four-stage skill and uses the current changes if scope is empty.",
+      "Performs four distinct passes in the current session when routing is absent.",
+      "Reports the lack of independent review accurately."
+    ]
+  }
+]
