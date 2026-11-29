@@ -9,11 +9,15 @@
       "source": "./plugins/code-for-capabilities"
     },
     {
+      "name": "observability",
+      "source": "./plugins/observability"
+    },
+    {
       "name": "templated-responses",
       "source": "./plugins/templated-responses"
     }
   ],
   "metadata": {
-    "description": "Shaked's plugins for code and policy review and structured responses."
+    "description": "Shaked's plugins for code and policy review, observability, and structured responses."
   }
 }
