@@ -1,2 +1,4 @@
 __pycache__/
 /results.json
+/evals/.promptfoo/
+/evals/node_modules/
