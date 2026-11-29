@@ -48,7 +48,14 @@ Run `/templated-responses:templated-responses` with your request.
 
 ## Local evals
 
-Sign in to Codex and Claude Code, then run `pre-commit install` with [pre-commit](https://pre-commit.com/#installation) installed. The hook runs for staged plugin, marketplace, or eval changes. Run `python3 evals/run.py` anytime and see `results.json` for the results.
+Install the eval dependency with Node.js 22.22 or later. Sign in to Codex and Claude Code to run the full suite.
+
+```sh
+npm ci --prefix evals
+python3 evals/run.py
+```
+
+Run `pre-commit install` to run live evals on staged plugin, marketplace, or eval changes. `python3 evals/run.py --check` validates the marketplaces and fixtures offline.
 
 Run one suite with Codex when Claude Code is unavailable.
 
@@ -57,5 +64,7 @@ python3 evals/run.py --runtime codex --suite templated-responses/skills/template
 ```
 
 Use `--runtime claude` to generate and grade answers with Claude Code alone.
+
+Promptfoo runs the templated-responses cases through the signed-in CLI and checks the Markdown format. Python grades its answers against the blinded rubric. The run requires each with-skill answer to pass both checks. See `results.json` for the grades. To open the local format results, run `./evals/node_modules/.bin/promptfoo view evals/.promptfoo`.
 
 If you installed the original Git hook, run `git config --local --unset core.hooksPath` before installing pre-commit.

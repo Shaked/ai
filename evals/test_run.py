@@ -57,8 +57,10 @@ class BlindedComparisonTest(unittest.TestCase):
     def test_focused_run_uses_only_the_selected_runtime(self):
         suite = "templated-responses/skills/templated-responses"
         _, cases = run.load_suites()[Path(f"{suite}.json")]
-        for provider, runtime in run.CLIS.items():
-            with self.subTest(runtime=runtime), tempfile.TemporaryDirectory() as directory:
+        scenarios = [("openai", True), ("anthropic", True), ("openai", False)]
+        for provider, format_passes in scenarios:
+            runtime = run.CLIS[provider]
+            with self.subTest(runtime=runtime, format_passes=format_passes), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "results.json"
                 judge_model = "sonnet" if runtime == "claude" else "gpt-6-sol"
                 argv = [
@@ -69,22 +71,34 @@ class BlindedComparisonTest(unittest.TestCase):
 
                 def complete(source, model, system, prompt):
                     self.assertEqual(source, provider)
-                    if model == judge_model:
-                        data = json.loads(prompt)
-                        self.assertEqual(set(data["answers"]), {"A", "B"})
-                        return json.dumps({
-                            label: {"criteria": [True] * len(data["rubric"]), "notes": "Example"}
-                            for label in data["answers"]
-                        })
-                    return "Response."
+                    self.assertEqual(model, judge_model)
+                    data = json.loads(prompt)
+                    self.assertEqual(set(data["answers"]), {"A", "B"})
+                    self.assertEqual(set(data["answers"].values()), {"Baseline response.", "Skill response."})
+                    return json.dumps({
+                        label: {"criteria": [True] * len(data["rubric"]), "notes": "Example"}
+                        for label in data["answers"]
+                    })
+
+                def collect(loaded_cases, instructions, context, models, cli_names):
+                    self.assertEqual(loaded_cases, cases)
+                    self.assertEqual(list(models), [provider])
+                    return [
+                        {
+                            (provider, False): {"answer": "Baseline response.", "format": {"passed": False}},
+                            (provider, True): {"answer": "Skill response.", "format": {"passed": format_passes}},
+                        }
+                        for _ in loaded_cases
+                    ]
 
                 with (
                     patch("sys.argv", argv),
                     patch.object(run, "complete", side_effect=complete),
+                    patch.object(run.promptfoo_runner, "collect", side_effect=collect),
                     patch.object(run.shutil, "which", side_effect=lambda cli: cli if cli == runtime else None),
                     redirect_stdout(io.StringIO()),
                 ):
-                    self.assertEqual(run.main(), 0)
+                    self.assertEqual(run.main(), 0 if format_passes else 1)
 
                 results = json.loads(output.read_text())["results"]
                 self.assertEqual([result["case"]["id"] for result in results], [case["id"] for case in cases])
@@ -96,12 +110,46 @@ class BlindedComparisonTest(unittest.TestCase):
                     )
 
 
+class PromptfooExportTest(unittest.TestCase):
+    def test_reads_failed_checks_and_rejects_missing_rows(self):
+        cases = [{"id": "format", "format_assertion": {"type": "regex", "value": "fixture"}}]
+        models = {"openai": "fixture", "anthropic": "fixture"}
+        rows = [
+            {
+                "testIdx": 0,
+                "promptIdx": 2 * index + variant,
+                "prompt": {"label": run.promptfoo_runner.PROMPT_LABELS[variant]},
+                "provider": {"label": provider},
+                "response": {"output": f"Answer {variant}"},
+                "gradingResult": {"pass": bool(variant), "reason": "Format check"},
+            }
+            for index, provider in enumerate(models)
+            for variant in (0, 1)
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            export = Path(directory) / "rows.jsonl"
+            export.write_text("\n".join(map(json.dumps, rows)) + "\n")
+            result, = run.promptfoo_runner.read_results(export, cases, models)
+            self.assertFalse(result["openai", False]["format"]["passed"])
+            self.assertTrue(result["anthropic", True]["format"]["passed"])
+            export.write_text("\n".join(map(json.dumps, rows[:-1])) + "\n")
+            with self.assertRaisesRegex(ValueError, "Missing 1 Promptfoo result rows"):
+                run.promptfoo_runner.read_results(export, cases, models)
+
+
 class PluginLayoutTest(unittest.TestCase):
     def test_new_command_requires_an_eval_suite(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for folder in (".agents/plugins", ".claude-plugin", "plugins", "evals"):
-                shutil.copytree(run.ROOT / folder, root / folder)
+                shutil.copytree(
+                    run.ROOT / folder, root / folder,
+                    ignore=shutil.ignore_patterns("node_modules", ".promptfoo", "__pycache__"),
+                )
+            dependency = root / "evals/node_modules/example/package.json"
+            dependency.parent.mkdir(parents=True)
+            dependency.write_text("{}")
+            self.assertTrue(run.load_suites(root))
             existing = root / "plugins/code-for-capabilities/commands/review-capabilities.md"
             shutil.copyfile(existing, existing.with_name("new-command.md"))
             with self.assertRaisesRegex(ValueError, "Missing eval suite: .*new-command"):

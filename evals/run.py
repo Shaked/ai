@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import tempfile
 
+import promptfoo_runner
+
 ROOT = Path(__file__).resolve().parents[1]
 CLIS = {"openai": "codex", "anthropic": "claude"}
 INSTRUCTIONS = (
@@ -38,6 +40,15 @@ def load_cases(path, instructions):
             raise ValueError(f"{path}: invalid prompt or rubric for {case['id']}")
         if not all(isinstance(item, str) and item.strip() for item in criteria):
             raise ValueError(f"{path}: invalid rubric criterion for {case['id']}")
+        if "format_assertion" in case:
+            assertion = case["format_assertion"]
+            if (
+                not isinstance(assertion, dict)
+                or assertion.get("type") not in ("regex", "not-regex")
+                or not isinstance(assertion.get("value"), str)
+                or not assertion["value"].strip()
+            ):
+                raise ValueError(f"{path}: invalid format assertion for {case['id']}")
         if FORBIDDEN.search(case["prompt"] + "\n" + instructions):
             raise ValueError(f"{path}: candidate-visible text leaks the methodology")
     return cases
@@ -72,7 +83,11 @@ def load_suites(root=ROOT):
                 if not (evals / suite).is_file():
                     raise ValueError(f"Missing eval suite: evals/{suite}")
                 suites[suite] = (instructions, load_cases(evals / suite, instructions))
-    orphaned = {path.relative_to(evals) for path in evals.glob("*/*/*.json")} - suites.keys()
+    orphaned = {
+        path.relative_to(evals)
+        for kind in ("skills", "commands")
+        for path in evals.glob(f"*/{kind}/*.json")
+    } - suites.keys()
     if orphaned:
         raise ValueError(f"Eval suite has no matching component: evals/{min(orphaned)}")
     if not suites:
@@ -139,7 +154,7 @@ def judge(case, answers, model, provider="openai"):
     return grades
 
 
-def run_case(case, instructions, args, pool, providers=tuple(CLIS)):
+def run_case(case, instructions, args, pool, providers=tuple(CLIS), collected=None):
     models = {"openai": args.openai_model, "anthropic": args.anthropic_model}
     variants = [
         (provider, models[provider], with_component)
@@ -155,21 +170,24 @@ def run_case(case, instructions, args, pool, providers=tuple(CLIS)):
         ]) + r")\b",
         re.IGNORECASE,
     )
-    submissions = {}
-    for label, (provider, model, with_component) in zip("ABCD"[:len(variants)], variants, strict=True):
-        context = f"{INSTRUCTIONS}\n\n{instructions}" if with_component else INSTRUCTIONS
-        future = pool.submit(complete, provider, model, context, case["prompt"])
-        submissions[label] = (provider, model, with_component, future)
-
     answers = {
         label: {
             "provider": provider,
             "model": model,
             "with_component": with_component,
-            "answer": future.result(),
         }
-        for label, (provider, model, with_component, future) in submissions.items()
+        for label, (provider, model, with_component) in zip("ABCD"[:len(variants)], variants, strict=True)
     }
+    if collected is None:
+        submissions = {}
+        for label, answer in answers.items():
+            context = f"{INSTRUCTIONS}\n\n{instructions}" if answer["with_component"] else INSTRUCTIONS
+            submissions[label] = pool.submit(complete, answer["provider"], answer["model"], context, case["prompt"])
+        for label, future in submissions.items():
+            answers[label]["answer"] = future.result()
+    else:
+        for answer in answers.values():
+            answer.update(collected[answer["provider"], answer["with_component"]])
     blinded = {
         label: model_names.sub("[model]", answer["answer"])
         for label, answer in answers.items()
@@ -212,10 +230,17 @@ def main():
         parser.exit(2, f"Install and sign in to the required CLIs: {', '.join(missing)}\n")
 
     results = []
+    models = {provider: getattr(args, f"{provider}_model") for provider in providers}
     with ThreadPoolExecutor(max_workers=4) as pool:
         for suite, (instructions, cases) in suites.items():
-            for case in cases:
-                result = run_case(case, instructions, args, pool, providers)
+            collected = [None] * len(cases)
+            if any("format_assertion" in case for case in cases):
+                try:
+                    collected = promptfoo_runner.collect(cases, instructions, INSTRUCTIONS, models, CLIS)
+                except (KeyError, OSError, RuntimeError, ValueError) as error:
+                    parser.exit(2, f"{error}\n")
+            for case, answers in zip(cases, collected, strict=True):
+                result = run_case(case, instructions, args, pool, providers, answers)
                 results.append({"suite": suite.with_suffix("").as_posix(), **result})
             args.output.write_text(json.dumps({"judge": args.judge_model, "results": results}, indent=2) + "\n")
     passed = True
@@ -223,9 +248,13 @@ def main():
         for answer in result["answers"].values():
             criteria = answer["grade"]["criteria"]
             variant = "with component" if answer["with_component"] else "baseline"
-            print(f"{result['suite']}:{result['case']['id']} {answer['provider']} {variant}: {sum(criteria)}/{len(criteria)}")
+            formatting = answer.get("format")
+            status = f"{sum(criteria)}/{len(criteria)}"
+            if formatting is not None:
+                status += ", format passed" if formatting["passed"] else ", format failed"
+            print(f"{result['suite']}:{result['case']['id']} {answer['provider']} {variant}: {status}")
             if answer["with_component"]:
-                passed &= all(criteria)
+                passed &= all(criteria) and (formatting is None or formatting["passed"])
     return 0 if passed else 1
 
 

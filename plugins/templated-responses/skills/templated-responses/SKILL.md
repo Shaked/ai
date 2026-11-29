@@ -13,12 +13,17 @@ Finish the requested work first. Honor any output format the user requires, such
 
 ## Handoff
 
-Use only the sections below, in order. Put verification in the opening or in the reproduction or usage steps.
+Start with the two required sections below. Put verification in the opening or in the reproduction or usage steps.
 
 1. **TLDR** — Start with a `## TLDR` heading and state the result, finding, or recommendation in one or two sentences. Include material verification or limitations. For a release waiting for approval, “Publication is paused pending approval” is enough here.
 2. **Next** — List follow-ups in execution order and name each owner when known. Keep the unblock request in **Blocked (needs human)**. Start the list at the next action after the blocker, for example “1. After approval, the release bot publishes the build.” If the blocker is the only remaining action, write “No other actions pending.” If the work is complete, write “No further action needed.”
-3. **Blocked (needs human)** — Include only when work is stalled until a person provides a decision, approval, access, or input. Give the exact request and the person or role who can act. After service recovers, assign log review and other investigative follow-ups in **Next**.
-4. **How to reproduce / use** — Use “How to reproduce” for a failure and “How to use” for a feature or workflow. Include it when the reader has a repeatable procedure to run. A release that only describes what automation will do has no reader procedure. Give prerequisites and exact commands in a language-tagged code block, including one-line commands. State the observed or expected result outside the block.
+
+Add either of these sections when its condition applies. Keep this order when both apply.
+
+- When progress requires a person to provide a decision, approval, access, or input, add `## Blocked (needs human)`. Give the exact request and the person or role who can act.
+- When you have a repeatable procedure the reader can follow, add `## How to reproduce` for a failure or `## How to use` for a feature. A supplied runnable command is a procedure for a shipped feature too. Give the prerequisites, exact commands in a language-tagged code block, and observed or expected result.
+
+When an incident has recovered and the remaining work is investigation with no confirmed procedure, end with `## Next` and name the person who will investigate.
 
 ## Work report
 

@@ -1,0 +1,10 @@
+{
+  "name": "shaked-ai-evals",
+  "private": true,
+  "devDependencies": {
+    "promptfoo": "0.126.0"
+  },
+  "engines": {
+    "node": ">=22.22.0"
+  }
+}
