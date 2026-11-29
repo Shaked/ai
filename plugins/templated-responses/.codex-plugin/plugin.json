@@ -1,6 +1,6 @@
 {
   "name": "templated-responses",
-  "description": "Write concise final responses with a TLDR, numbered next steps, human blockers, and runnable instructions when relevant.",
+  "description": "Write structured handoffs, work reports, and issue drafts.",
   "skills": "./skills/",
   "author": {
     "name": "Shaked"

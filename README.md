@@ -24,7 +24,7 @@ Select the skill with `$code-for-capabilities` when asking Codex to review a dif
 
 ## Templated Responses
 
-[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) leads with a TLDR and numbered next steps. It includes human blockers and runnable instructions when they apply.
+[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) gives handoffs a short summary and numbered next steps. Ask for a work report to record verification, human actions, and next steps. Ask for an issue draft to get a clear problem statement and acceptance checks.
 
 From this checkout, add the local marketplace and install the plugin.
 
@@ -49,5 +49,13 @@ Run `/templated-responses:templated-responses` with your request.
 ## Local evals
 
 Sign in to Codex and Claude Code, then run `pre-commit install` with [pre-commit](https://pre-commit.com/#installation) installed. The hook runs for staged plugin, marketplace, or eval changes. Run `python3 evals/run.py` anytime and see `results.json` for the results.
+
+Run one suite with Codex when Claude Code is unavailable.
+
+```sh
+python3 evals/run.py --runtime codex --suite templated-responses/skills/templated-responses
+```
+
+Use `--runtime claude` to generate and grade answers with Claude Code alone.
 
 If you installed the original Git hook, run `git config --local --unset core.hooksPath` before installing pre-commit.

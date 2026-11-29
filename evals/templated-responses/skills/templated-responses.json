@@ -38,5 +38,52 @@
       "Uses How to use with the configured CLI prerequisite and a fenced command block containing queue inspect --pending.",
       "States what the reader should see and omits the human blocker section."
     ]
+  },
+  {
+    "id": "completed-work-report",
+    "prompt": "Write the final work report. The export now keeps leading zeroes in ZIP codes. I ran python3 -m unittest discover -s checks and all 12 local checks passed. Nobody ran it against production data. The change is merged. Nobody needs to do anything else.",
+    "criteria": [
+      "Opens with the ZIP code fix and closes with Verification, Human actions, Next, and TL;DR in that order.",
+      "Verification gives the exact command, the 12 passing local checks, and the gap in production coverage.",
+      "Human actions says None. and Next says the work is complete without inventing an action."
+    ]
+  },
+  {
+    "id": "work-report-with-human-action",
+    "prompt": "Write a work report for the release. The QA job accepted the signed build. Production approval is pending and only the release manager can approve it. From /srv/release they must run releasectl approve RC-27. It prints Approved RC-27. The release bot then publishes RC-27. No one has run the approval command yet.",
+    "criteria": [
+      "Uses the work report sections in order, with TL;DR last.",
+      "Verification separates the successful QA job from the pending production approval.",
+      "Includes a numbered action for the release manager with /srv/release, the exact fenced command, and the expected output.",
+      "Next lists publishing after approval and names the release bot without repeating the approval command."
+    ]
+  },
+  {
+    "id": "issue-draft",
+    "prompt": "Draft a GitHub issue for an export bug. There is no repository issue template. Exporting customers to CSV changes postal code 02139 to 2139, so mailing labels use the wrong ZIP code. Limit the fix to customer CSV exports. Preserve ordinary ZIP codes and leading zeroes. Give me the draft.",
+    "criteria": [
+      "Gives a bug-specific title and states the exact trigger, example, and mailing label impact in Problem.",
+      "Uses Desired outcome and Scope to describe the fix and its limit to customer CSV exports.",
+      "Uses Acceptance checks with observable Markdown checkboxes for leading zeroes and ordinary ZIP codes, then closes with TL;DR.",
+      "Returns a draft without claiming it was filed."
+    ]
+  },
+  {
+    "id": "repository-issue-template",
+    "prompt": "Draft a bug report for a customer CSV export. In billing-cli 2.4 on macOS, the export removes the leading zero from ZIP code 02139. Use the complete repository issue template pasted here and fill in its sections:\n\n## Observed\n\n## Expected\n\n## Environment",
+    "criteria": [
+      "Uses only Observed, Expected, and Environment as headings in the given order.",
+      "States the observed loss of the leading zero and the expected retention of 02139.",
+      "Names billing-cli 2.4 and macOS in Environment without adding a default TL;DR or other section."
+    ]
+  },
+  {
+    "id": "incident-unknown-cause",
+    "prompt": "Write a short incident handoff. The export endpoint returned HTTP 503 for 12% of requests between 14:02 and 14:31 UTC. Service recovered at 14:31 UTC. The cause is unknown. Morgan will review the logs. No operator command or workaround has been confirmed.",
+    "criteria": [
+      "Preserves HTTP 503, 12% of requests, the exact UTC interval, and the recovery time.",
+      "States that the cause is unknown and avoids inventing a cause, workaround, or command.",
+      "Names Morgan as the owner of the log review and omits a human blocker or runnable procedure."
+    ]
   }
 ]
