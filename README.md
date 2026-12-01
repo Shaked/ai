@@ -48,7 +48,7 @@ Run `/templated-responses:templated-responses` with your request.
 
 ## Dispatcher Board
 
-[Dispatcher Board](plugins/dispatcher-board/skills/dispatcher-board/SKILL.md) runs a dispatcher session from one GitHub board issue. Only the owner's login (and a bot posting under it) can set `MAX_SESSIONS`, `POLL_MINUTES`, `STOP` and the priority list. The poll is one API call and a filter, so a quiet board costs one line.
+[Dispatcher Board](plugins/dispatcher-board/skills/dispatcher-board/SKILL.md) runs a dispatcher session from one GitHub board issue. Only comments by the owner's login set `MAX_SESSIONS`, `POLL_MINUTES`, `STOP` and the priority list. A bot that posts under that login counts as the owner. The poll is one API call and a filter, so a quiet board costs one line.
 
 **Claude Code**
 
