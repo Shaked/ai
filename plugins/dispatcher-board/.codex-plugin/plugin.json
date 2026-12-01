@@ -1,0 +1,8 @@
+{
+  "name": "dispatcher-board",
+  "description": "Run a dispatcher session from one GitHub board issue: capped parallel sessions, owner-only control, cheap polling, and a priority list the owner or the owner's bot can change.",
+  "skills": "./skills/",
+  "author": {
+    "name": "Shaked"
+  }
+}

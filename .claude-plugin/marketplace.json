@@ -11,6 +11,10 @@
     {
       "name": "templated-responses",
       "source": "./plugins/templated-responses"
+    },
+    {
+      "name": "dispatcher-board",
+      "source": "./plugins/dispatcher-board"
     }
   ],
   "metadata": {
