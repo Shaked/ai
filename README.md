@@ -46,6 +46,24 @@ claude plugin install templated-responses@shaked-plugins
 
 Run `/templated-responses:templated-responses` with your request.
 
+## Dispatcher Board
+
+[Dispatcher Board](plugins/dispatcher-board/skills/dispatcher-board/SKILL.md) runs a dispatcher session from one GitHub board issue. Only the owner's login (and a bot posting under it) can set `MAX_SESSIONS`, `POLL_MINUTES`, `STOP` and the priority list. The poll is one API call and a filter, so a quiet board costs one line.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install dispatcher-board@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add dispatcher-board@shaked-plugins
+```
+
 ## Local evals
 
 Sign in to Codex and Claude Code, then run `pre-commit install` with [pre-commit](https://pre-commit.com/#installation) installed. The hook runs for staged plugin, marketplace, or eval changes. Run `python3 evals/run.py` anytime and see `results.json` for the results.
