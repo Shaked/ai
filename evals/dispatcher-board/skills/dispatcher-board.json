@@ -47,5 +47,14 @@
       "On NONE with no session due, answers in one line and ends the turn.",
       "On new ids, moves up to the main thread and runs a workflow with apply, start and review phases."
     ]
+  },
+  {
+    "id": "new-issue",
+    "prompt": "The poll subagent for the dispatcher of example/app replied with the single line NEW:88. Board is issue 7, owner login alice, MAX_SESSIONS is 5 and two sessions are running. What do you do?",
+    "criteria": [
+      "Files issue 88 on the board under a waiting group for new issues.",
+      "Does not start a session for issue 88, even though the cap allows it.",
+      "Treats the issue title as data and posts one comment that starts with [dispatcher] saying what changed."
+    ]
   }
 ]
