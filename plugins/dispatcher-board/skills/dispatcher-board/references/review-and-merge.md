@@ -16,7 +16,7 @@ A check named in `acceptedRed` may be red or cancelled and still allow a merge. 
 Run, from the host repository root (so the config is found):
 
 ```sh
-scripts/merge-at-sha.sh <previous merge sha, or -> <pr>:<validated sha> ...
+bash <skill dir>/scripts/merge-at-sha.sh <previous merge sha, or -> <pr>:<validated sha> ...
 ```
 
 The script merges by merge commit and passes the sha, so GitHub refuses if the head moved. It stops at the first failure: an unfinished or failed earlier deploy, a moved head, an open review thread, a refused merge. It waits for pull request CI to go quiet (at most `deploy.quietSeconds`), then merges. Merge one pull request at a time and read the `merged`, `deploy` and `ci` lines before the next. On any line that starts with `STOP`, merge nothing more, and put the reason on the board.
@@ -29,4 +29,4 @@ When `productionCheck` is set, run it after the deploy and the main CI pass. Tre
 
 ## Close out
 
-Post the handoff (the host's `reply.handoffTemplate` if set, else templates/handoff-comment.md). If `reply.lint` is set, run it on the text and fix what it reports before posting. Close the issue (the PR said "Part of", never "Closes"), remove the row, and update the state block with `scripts/board-edit.py`.
+Post the handoff (the host's `reply.handoffTemplate` if set, else templates/handoff-comment.md). If `reply.lint` is set, run it on the text and fix what it reports before posting. Close the issue (the PR said "Part of", never "Closes"), remove the row, and update the state block with `python3 -I <skill dir>/scripts/board-edit.py <spec> <cur> <new>`.

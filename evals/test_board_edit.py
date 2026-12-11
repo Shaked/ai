@@ -21,10 +21,10 @@ def add(issue, session):
 
 
 class BoardEditTest(unittest.TestCase):
-    def run_edit(self, body, spec):
+    def run_edit(self, body, spec, cfg=None):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            (d / "cfg.json").write_text(json.dumps({"repo": "example/app"}))
+            (d / "cfg.json").write_text(json.dumps(cfg or {"repo": "example/app"}))
             (d / "spec.json").write_text(json.dumps(spec))
             (d / "cur.md").write_text(body)
             env = {**os.environ, "DISPATCHER_CONFIG": str(d / "cfg.json")}
@@ -68,8 +68,8 @@ class BoardEditTest(unittest.TestCase):
 
     def test_set_and_lines_update_cursor_and_settings(self):
         body = "MAX_SESSIONS: 5\n" + self.body(EMPTY, [])
-        new, state = self.run_edit(body, {"set": {"last_comment_id": 77}, "lines": {"MAX_SESSIONS:": "MAX_SESSIONS: 3"}})
-        self.assertEqual(state["last_comment_id"], 77)
+        new, state = self.run_edit(body, {"set": {"last_id": 77}, "lines": {"MAX_SESSIONS:": "MAX_SESSIONS: 3"}})
+        self.assertEqual(state["last_id"], 77)
         self.assertTrue(new.startswith("MAX_SESSIONS: 3\n"))
 
     def test_state_update_and_valid_json(self):
@@ -77,6 +77,26 @@ class BoardEditTest(unittest.TestCase):
         new, state = self.run_edit(self.body(ROW, running), {"state": {"5": "PR open"}})
         self.assertIn("| Opus | PR open |", new)
         self.assertEqual(state["running"][0]["issue"], 5)
+
+    def test_lines_replace_only_the_first_match_and_skip_rows_and_state(self):
+        body = "MAX_SESSIONS: 5\nMAX_SESSIONS: 9\n" + self.body(EMPTY, [])
+        new, state = self.run_edit(body, {"lines": {"MAX_SESSIONS:": "MAX_SESSIONS: 3", "|": "x", "<!--": "y"}})
+        self.assertTrue(new.startswith("MAX_SESSIONS: 3\nMAX_SESSIONS: 9\n"))
+        self.assertIn(EMPTY.strip(), new)
+        self.assertEqual(state["known"], [3])
+
+    def test_state_cell_escapes_pipes(self):
+        running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
+        new, _ = self.run_edit(self.body(ROW, running), {"state": {"5": "PR a | b"}})
+        self.assertIn("| Opus | PR a \\| b |", new)
+
+    def test_unknown_or_allow_config_keys_are_refused(self):
+        for cfg in ({"repo": "example/app", "surprise": 1},
+                    {"repo": "example/app", "deploy": {"allowAnything": True}},
+                    {"repo": "example/app", "reply": [{"AllowList": []}]}):
+            with self.assertRaises(subprocess.CalledProcessError) as e:
+                self.run_edit(self.body(EMPTY, []), {}, cfg)
+            self.assertIn("unknown config key", e.exception.stderr)
 
 
 if __name__ == "__main__":

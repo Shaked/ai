@@ -15,7 +15,7 @@ Build exactly what the issue's Goal and Done when say.
 6. Read the checks once and end the turn. A later event wakes the session.
 7. Answer each review thread your fix resolves. Do not resolve a thread you did not fix.
 
-Stop rules. Never merge. Never add the label {owner_label}. Never use send_later, send_message, fire_trigger or create_trigger. Never sleep, poll or schedule a wake-up. Never print, write or commit a secret. Never raise a limit, skip or weaken a test, or change a measurement to pass a gate. Never work in another repository. Never delete a branch. Never spend money. {extra_never}
+Stop rules. Never merge. Never add the label {owner_label}. Never use send_later, send_message, fire_trigger or create_trigger. Never sleep, poll or schedule a wake-up. Never print, write or commit a secret. Never raise a limit, skip or weaken a test, or change a measurement to pass a gate. Never work in another repository. Never delete a branch. Never spend money. Never copy a public skill or plugin (use the marketplace). Never create, rotate, read or print a secret. Never delete retention data, backups or image copies. Never change names or the wording of owner-facing choices. Never start or change an item labelled {owner_label}. Never widen settings or permissions. Never bump a dependency without the owner. Never delete a scheduled task. {extra_never}
 
 If the issue cannot be finished as written, post a comment with the heading "## Blocked on you" (the reason in plain words, and the step the owner must take) and end with BLOCKED.
 

@@ -4,7 +4,8 @@
 usage: board-edit.py <spec.json> <current-body.md> <new-body.md>
 
 The repository comes from the dispatcher config: $DISPATCHER_CONFIG, else
-./.claude/dispatcher-board.json (key "repo", for example "example/app").
+./.claude/dispatcher-board.json (key "repo", for example "example/app"). A config
+with an unknown top-level key, or any key starting with "allow", is refused.
 
 Spec keys, all optional:
   remove       [issue numbers]       drop those rows and their state entries
@@ -13,9 +14,10 @@ Spec keys, all optional:
   add          [{session, issue, title, why, model, state, branch, started}]
   started_add  n                     add n to started_today
   known_add    [issue numbers]       add to the known list when missing
-  set          {key: value}          set keys in the state block (last_comment_id, fix_rounds, ...)
+  set          {key: value}          set keys in the state block (last_id, fix_rounds, ...)
   lines        {prefix: new line}    replace the first body line that starts with prefix
-                                     (Settings and Priority lines, for example "MAX_SESSIONS:")
+                                     (Settings and Priority lines, for example "MAX_SESSIONS:");
+                                     table rows and the board-state line are never touched
 """
 import json
 import os
@@ -25,12 +27,34 @@ import sys
 EMPTY_ROW = "| (none) | Nothing running | - | - |"
 ROW = re.compile(r"^\| \[([\w-]+)\]\([^)]*\) \| \[#(\d+) ")
 STATE = re.compile(r"<!-- board-state (\{.*?\}) -->", re.S)
+CONFIG_KEYS = {
+    "repo", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
+    "labels", "neverPick", "notBefore", "trackers", "ideas", "extraNever", "models", "childPrompt",
+    "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc",
+}
+
+
+def check_keys(v, top=True):
+    if isinstance(v, dict):
+        for k, x in v.items():
+            if top and k not in CONFIG_KEYS:
+                raise SystemExit(f"unknown config key {k}")
+            if str(k).lower().startswith("allow"):
+                raise SystemExit(f"unknown config key {k}")
+            check_keys(x, False)
+    elif isinstance(v, list):
+        for x in v:
+            check_keys(x, False)
 
 
 def repo_from_config():
     path = os.environ.get("DISPATCHER_CONFIG") or "./.claude/dispatcher-board.json"
     with open(path) as f:
-        repo = json.load(f).get("repo")
+        cfg = json.load(f)
+    if not isinstance(cfg, dict):
+        raise SystemExit(f"{path} is not a JSON object")
+    check_keys(cfg)
+    repo = cfg.get("repo")
     if not repo:
         raise SystemExit(f"no repo in {path}")
     return repo
@@ -52,7 +76,7 @@ def edit(body, spec, repo):
     states = spec.get("state", {})
     base = f"https://github.com/{repo}/issues/"
 
-    out, removed_at = [], None
+    out, removed_at, used = [], None, set()
     for line in body.split("\n"):
         mm = ROW.match(line)
         if mm:
@@ -63,13 +87,16 @@ def edit(body, spec, repo):
                 continue
             if str(n) in states:
                 parts = line.split(" | ")
-                parts[-1] = states[str(n)] + " |"
+                parts[-1] = cell(states[str(n)]) + " |"
                 line = " | ".join(parts)
         if "health" in spec and line.startswith("Health ("):
             line = spec["health"]
-        for prefix, text in spec.get("lines", {}).items():
-            if line.startswith(prefix):
-                line = text
+        elif not line.startswith("|") and "<!-- board-state" not in line:
+            for prefix, text in spec.get("lines", {}).items():
+                if prefix not in used and line.startswith(prefix):
+                    used.add(prefix)
+                    line = text
+                    break
         out.append(line)
 
     st["running"] = [r for r in st["running"] if r["issue"] not in remove]

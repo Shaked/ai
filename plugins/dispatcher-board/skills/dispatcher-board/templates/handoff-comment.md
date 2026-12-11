@@ -1,7 +1,8 @@
 {prefix}
 HANDOFF [issue {issue}]({issue_url}) ({title}) - live
 ## TL;DR
-{what_a_person_can_now_do_or_see}. [PR {pr}]({pr_url}) merged as `{sha7}` and is live. Nothing needed from you.
+{what_a_person_can_now_do_or_see}.
+[PR {pr}]({pr_url}) merged as `{sha7}` and is live. Nothing needed from you.
 ## What you need to do
 Nothing.
 ## Waiting for

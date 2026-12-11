@@ -16,8 +16,8 @@
 4. End the body with the state block, valid JSON on one line:
 
    ```
-   <!-- board-state {"running":[],"known":[],"started_today":0,"last_comment_id":0} -->
+   <!-- board-state {"last_id":0,"stop":false,"max":5,"daily_cap":10,"day":"","started_today":0,"known":[],"running":[],"held":[],"queued":[],"merged_pending_handoff":[]} -->
    ```
 5. Add the hourly trigger with templates/trigger-prompt.md as its prompt, for the dispatcher session. Add a check-in about every 20 minutes while sessions run, so a silent one is noticed. Never delete a trigger: disable it to stop.
 6. Run the poll once by hand. It should print nothing but the health line.
-7. Write every board edit with `scripts/board-edit.py`; nobody edits the body by hand. Its spec also takes `set` (state keys such as `last_comment_id`) and `lines` (replace a Settings or Priority line by prefix).
+7. Write every board edit with `python3 -I <skill dir>/scripts/board-edit.py <spec> <cur> <new>`; nobody edits the body by hand. Its spec also takes `set` (state keys such as `last_id`) and `lines` (replace a Settings or Priority line by prefix).
