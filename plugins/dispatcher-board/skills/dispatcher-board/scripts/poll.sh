@@ -42,14 +42,11 @@ BPFX=$(cfg '.botPrefix // ""')
 ALLOWED=$(cfg '.botAllowed // []')
 OWNER_LABEL=$(cfg '.labels.owner // "owner"')
 PICKER=$(cfg '.picker.command // ""')
-# acceptedRed: each entry is a check name (any conclusion) or {name, conclusion}. A configured
-# list replaces the default, which is the live rule set (stale CodeQL, cancelled Codex gate,
-# Codex review that did not review this commit).
+# acceptedRed: a list of check names (any conclusion) or {name, conclusion} objects. A listed check
+# that finished red or cancelled still counts as ok. The default is [] (nothing is accepted),
+# the same as merge-at-sha.sh. Any other entry shape prints ERR:config acceptedRed.
 RULES=$(jq -c '
-  if .acceptedRed == null then
-    [{"name":"CodeQL","app":"github-advanced-security","pendingOverSeconds":300},
-     {"name":"Codex gate","conclusion":"cancelled"},
-     {"name":"Codex review","summaryMatches":"has not reviewed|usage limit|last reviewed|has not finished"}]
+  if .acceptedRed == null then []
   elif (.acceptedRed | type) == "array"
     and all(.acceptedRed[]; type == "string" or (type == "object" and (.name | type) == "string"
       and ((.conclusion // "") | type) == "string")) then
@@ -125,17 +122,9 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
   if [ "$(jq -r '.m // ""' <<<"$P")" != "" ]; then echo "DONE:$i:pr$n"; continue; fi
   [ "$(jq -r .s <<<"$P")" = closed ] && { echo "CLOSED:$i:pr$n"; continue; }
   C=$(gh_get --paginate "$R/commits/$sha/check-runs?per_page=100" | jq -rs --argjson rules "$RULES" '
-    def accepted: . as $c | any($rules[]; . as $r | $r.name == $c.name
-      and (($r.app // null) == null or $r.app == ($c.app.slug // ""))
-      and (
-        (($r.pendingOverSeconds // null) != null and $c.status != "completed"
-          and (now - (($c.started_at // $c.created_at // "2099-01-01T00:00:00Z") | fromdateiso8601)) > $r.pendingOverSeconds)
-        or ($c.status == "completed" and ($r.pendingOverSeconds // null) == null and ($r.summaryMatches // null) == null
-          and (($r.conclusion // null) == null or $r.conclusion == $c.conclusion))
-        or ($c.status == "completed" and (($r.summaryMatches // null) != null) and (($c.output.summary // "") | test($r.summaryMatches)))));
+    def accepted: . as $c | any($rules[]; . as $r | $r.name == $c.name and (($r.conclusion // null) == null or $r.conclusion == $c.conclusion));
     [.[].check_runs[]
-      | if accepted and .status != "completed" then "ok"
-        elif .status != "completed" then "run"
+      | if .status != "completed" then "run"
         elif (.conclusion | IN("success","skipped","neutral")) or accepted then "ok"
         else "bad" end]
     | if length == 0 then "none" elif index("bad") != null then "red" elif index("run") != null then "run" else "green" end')
@@ -149,14 +138,17 @@ done
 # Held rows: release when not_before has passed and every dependency is closed.
 jq -c '.held[]?' <<<"$S" | while read -r h; do
   i=$(jq -r .issue <<<"$h"); nb=$(jq -r '.not_before // ""' <<<"$h"); ok=1
-  [ -n "$nb" ] && [ "$(date -u -d "$nb" +%s)" -gt "$now" ] && ok=0
+  # An unreadable not_before keeps the item held.
+  if [ -n "$nb" ]; then
+    nbs=$(date -u -d "$nb" +%s 2>/dev/null) && [ "$nbs" -le "$now" ] || ok=0
+  fi
   for d in $(jq -r '.deps[]?' <<<"$h"); do
     [ "$(gh_get "$R/issues/$d" | jq -r .state)" = closed ] || ok=0
   done
   [ $ok = 1 ] && echo "UNHOLD:$i"
 done
 
-jq -r --argjson now "$now" '.queued[]? | select((.not_before | fromdateiso8601) <= $now) | "DUE:\(.issue)"' <<<"$S"
+jq -r --argjson now "$now" '.queued[]? | select((try (.not_before | fromdateiso8601) catch ($now + 1)) <= $now) | "DUE:\(.issue)"' <<<"$S"
 
 FILL=$(jq -r --arg d "$(date -u +%F)" '
   select(.stop | not)

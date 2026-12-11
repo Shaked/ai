@@ -195,17 +195,7 @@ class RunningRows(PollCase):
     def test_failed_check_is_red(self):
         self.assertIn("RED:26:pr126:sha26", self.poll())
 
-    def accept_cancelled_gate(self):
-        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
-            {"name": "Codex gate", "status": "completed", "conclusion": "cancelled"}]}
-
-    def test_default_accepted_red_turns_a_cancelled_gate_green(self):
-        self.accept_cancelled_gate()
-        self.assertIn("GREEN:26:pr126:sha26:needs-review", self.poll())
-
-    def test_configured_accepted_red_replaces_the_default(self):
-        self.accept_cancelled_gate()
-        self.config["acceptedRed"] = []
+    def test_nothing_is_accepted_by_default(self):
         self.assertIn("RED:26:pr126:sha26", self.poll())
 
     def test_string_entry_accepts_any_conclusion(self):
@@ -224,21 +214,13 @@ class RunningRows(PollCase):
         self.config["acceptedRed"] = "build"
         self.assertEqual(self.poll(), ["ERR:config acceptedRed"])
 
-    def test_queued_codeql_without_a_start_time_stays_pending(self):
+    def test_unfinished_check_stays_running_even_when_named(self):
+        self.config["acceptedRed"] = ["CodeQL"]
         self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
-            {"name": "CodeQL", "status": "queued", "conclusion": None, "started_at": None,
-             "app": {"slug": "github-advanced-security"}}]}
+            {"name": "CodeQL", "status": "queued", "conclusion": None, "started_at": None}]}
         out = self.poll()
         self.assertNotIn("GREEN:26:pr126:sha26:needs-review", out)
         self.assertNotIn("RED:26:pr126:sha26", out)
-
-    def test_review_summary_and_stale_codeql_are_accepted(self):
-        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
-            {"name": "Codex review", "status": "completed", "conclusion": "failure",
-             "output": {"summary": "Codex has not reviewed this commit"}},
-            {"name": "CodeQL", "status": "in_progress", "app": {"slug": "github-advanced-security"},
-             "started_at": "2020-01-01T00:00:00Z"}]}
-        self.assertIn("GREEN:26:pr126:sha26:needs-review", self.poll())
 
 
 class ConfigAndSafety(PollCase):
@@ -261,6 +243,13 @@ class ConfigAndSafety(PollCase):
         state["max"] = "many"
         self.set_state(state)
         self.assertEqual(self.poll(), ["ERR:no-state"])
+
+    def test_unreadable_not_before_keeps_the_item_held(self):
+        for bad in ("not a date", "2020-13-45"):
+            state = self.state()
+            state["held"][0]["not_before"] = bad
+            self.set_state(state)
+            self.assertNotIn("UNHOLD:31", self.poll())
 
     def test_failed_gh_call_is_reported(self):
         del self.routes[f"{R}/issues/21"]
