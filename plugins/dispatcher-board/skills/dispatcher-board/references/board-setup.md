@@ -20,4 +20,4 @@
    ```
 5. Add the hourly trigger with templates/trigger-prompt.md as its prompt, for the dispatcher session. Add a check-in about every 20 minutes while sessions run, so a silent one is noticed. Never delete a trigger: disable it to stop.
 6. Run the poll once by hand. It should print nothing but the health line.
-7. Write every board edit with `python3 -I <skill dir>/scripts/board-edit.py <spec> <cur> <new>`; nobody edits the body by hand. Its spec also takes `set` (state keys such as `last_id`) `lines` (replace a Settings or Priority line by prefix), `reviewed` (the validated sha of a running entry), and `held_add`, `held_remove`, `queued_add`, `queued_remove`. `started_add` also keeps `day` current, so `daily_cap` counts today only.
+7. Write every board edit with `python3 -I <skill dir>/scripts/board-edit.py <spec> <cur> <new>`; nobody edits the body by hand. Its spec also takes `set` (state keys such as `last_id`), `lines` (replace a Settings or Priority line by prefix), `reviewed` (the validated sha of a running entry), and `held_add`, `held_remove`, `queued_add`, `queued_remove`. `started_add` also keeps `day` current, so `daily_cap` counts today only.

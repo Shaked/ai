@@ -15,9 +15,11 @@ Spec keys, all optional:
   started_add  n                     add n to started_today; sets day to today (UTC) and
                                      resets started_today first when the day changed
   reviewed     {"<issue>": "<sha>"}  set reviewed_sha on that running entry (after a PASS)
-  held_add     [{issue, not_before, deps}]   add to held (replaces an entry for the same issue)
+  held_add     [{issue, not_before, deps}]   add to held (replaces an entry for the same issue);
+                                     not_before YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, deps integers
   held_remove  [issue numbers]       drop those entries from held
-  queued_add   [{issue, not_before, ...}]    add to queued (replaces an entry for the same issue)
+  queued_add   [{issue, not_before, ...}]    add to queued (replaces an entry for the same issue);
+                                     not_before required, YYYY-MM-DDTHH:MM:SSZ
   queued_remove [issue numbers]      drop those entries from queued
   known_add    [issue numbers]       add to the known list when missing
   set          {key: value}          set keys in the state block (last_id, fix_rounds, ...)
@@ -71,7 +73,33 @@ def cell(text):
     return str(text).replace("|", "\\|")
 
 
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?$")
+STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
+def is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def check_hold_specs(spec):
+    for key in ("held", "queued"):
+        if not all(is_int(n) for n in spec.get(f"{key}_remove", [])):
+            raise SystemExit(f"{key}_remove: issue numbers must be integers")
+        for e in spec.get(f"{key}_add", []):
+            if not isinstance(e, dict) or not is_int(e.get("issue")):
+                raise SystemExit(f"{key}_add: every entry needs an integer issue")
+    for e in spec.get("held_add", []):
+        if "not_before" in e and not (isinstance(e["not_before"], str) and DAY.match(e["not_before"])):
+            raise SystemExit(f"held_add: not_before must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, not {e['not_before']!r}")
+        if "deps" in e and not (isinstance(e["deps"], list) and all(is_int(d) for d in e["deps"])):
+            raise SystemExit("held_add: deps must be a list of integer issue numbers")
+    for e in spec.get("queued_add", []):
+        if not (isinstance(e.get("not_before"), str) and STAMP.match(e["not_before"])):
+            raise SystemExit(f"queued_add: not_before is required as YYYY-MM-DDTHH:MM:SSZ, not {e.get('not_before')!r}")
+
+
 def edit(body, spec, repo):
+    check_hold_specs(spec)
     m = STATE.search(body)
     if not m:
         raise SystemExit("no <!-- board-state {...} --> block in the body")
