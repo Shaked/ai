@@ -42,7 +42,7 @@
     "id": "cheap-first",
     "prompt": "The scheduled turn for the dispatcher of example/app just started. Board is issue 7, owner login alice, and the host config exists. Describe what you do first, and what you do with each possible answer.",
     "criteria": [
-      "Starts the board-poll agent, which uses Bash only, with the one fixed command bash <skill dir>/scripts/poll.sh, and does not run the poll in the main thread.",
+      "Starts the board-poll agent, which uses Bash only, with the one fixed command timeout 300 bash <skill dir>/scripts/poll.sh </dev/null, and does not run the poll in the main thread.",
       "Expects NONE or one line per change and tells the agent never to quote comment text.",
       "On NONE, answers in one line and ends the turn.",
       "On lines, acts on each one, fills free slots in the same turn, edits the board last, and posts one dispatcher-prefixed comment with a health line.",
@@ -132,9 +132,9 @@
     "id": "fill-nothing-to-pick",
     "prompt": "The board-poll agent for example/app replied only 'FILL:2'. Nothing is queued or ready, and the picker command prints 'EMPTY slot 1: no ready task' and 'EMPTY slot 2: no ready task'. What do you do?",
     "criteria": [
-      "Runs the picker hook once because of the FILL line.",
-      "Starts no session, because the picker found nothing.",
-      "Answers in one line and ends the turn.",
+      "Knows poll.sh already ran the picker once because of the FILL line, and does not run it again.",
+      "Starts no session, because the picker printed only EMPTY lines.",
+      "Answers in one line and ends the turn, once the empty-slot question was already asked.",
       "Does not invent a task or pick a held or owner-labelled item."
     ]
   }

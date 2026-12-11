@@ -30,12 +30,12 @@ The loader refuses unknown keys and any key that starts with `allow`. A config c
 | `childPrompt` | string | `""` | Path to the first prompt for children. Empty uses `templates/child-prompt.md`. |
 | `validator.extraChecks` | string[] | `[]` | Extra checks the validator runs on the head. |
 | `limits` | object | `{}` | Host limits the dispatcher reports and never raises. |
-| `acceptedRed` | string[] | built-in list | Check names counted as ok when red. |
+| `acceptedRed` | (string \| {name, conclusion})[] | `[]` | Red checks counted as ok. A bare name accepts that check whenever it is red, so prefer `{name, conclusion}`. Live reds count only conditionally: the Codex gate only when cancelled, and code scanning only while still running after 300 s. |
 | `deploy.workflowId` | integer | none | Deploy workflow whose run proves a merge shipped. |
-| `deploy.skipBuildSeconds` | integer | `0` | A deploy faster than this was skipped, not built. |
-| `deploy.quietSeconds` | integer | `0` | Wait this long after the last push before checking. |
-| `productionCheck` | string | `""` | Command that exits 0 when production is healthy. |
-| `reply.handoffTemplate` | string | `""` | Path to the handoff template. Empty uses `templates/handoff.md`. |
+| `deploy.skipBuildSeconds` | integer | `240` | If no deploy run exists after this many seconds, the build was skipped: wait for main CI only. |
+| `deploy.quietSeconds` | integer | `300` | Wait at most this long for PR CI to drain before each merge. |
+| `productionCheck` | string | `""` | Command that must show production serving the merged sha. |
+| `reply.handoffTemplate` | string | `""` | Path to the handoff template. Empty uses `templates/handoff-comment.md`. |
 | `reply.lint` | string[] | `[]` | Commands that must pass on the handoff text. |
 | `picker.command` | string | `""` | Command run on `FILL`; prints `PICK slot <n>: #<issue>` or `EMPTY slot <n>: <reason>`. |
 | `rulesDoc` | string | `""` | Path to the host's own rules, given to children. |
@@ -62,8 +62,8 @@ The loader refuses unknown keys and any key that starts with `allow`. A config c
   "childPrompt": "docs/child-prompt.md",
   "validator": {"extraChecks": ["npm run lint"]},
   "limits": {"bundleKb": 300},
-  "acceptedRed": [],
-  "deploy": {"workflowId": 123, "skipBuildSeconds": 60, "quietSeconds": 120},
+  "acceptedRed": [{"name": "code-scanning", "conclusion": "cancelled"}],
+  "deploy": {"workflowId": 123, "skipBuildSeconds": 240, "quietSeconds": 300},
   "productionCheck": "scripts/check-prod.sh",
   "reply": {"handoffTemplate": "docs/handoff.md", "lint": ["scripts/lint-reply.sh"]},
   "picker": {"command": "scripts/pick.sh"},

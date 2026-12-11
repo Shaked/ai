@@ -19,18 +19,20 @@
 | `UNHOLD:<issue>` | A held item's date or dependencies are met. |
 | `DUE:<issue>` | A queued item's veto window ended. |
 | `FILL:<n>` | Free slots, capped by the daily cap. |
+| `PICK slot <n>: #<issue>` | Printed by the picker: start this issue in the slot. |
+| `EMPTY slot <n>: <reason>` | Printed by the picker: nothing to start in the slot. |
 
-Accepted red checks count as ok: a completed code-review bot run that says it has not reviewed, a cancelled review gate, and the code scanning check after 5 minutes.
+Accepted red checks count as ok: a completed code-review bot run that says it has not reviewed, a cancelled review gate, and the code scanning check only while it is still running after 5 minutes. A finished code scanning check must pass.
 
 ## Board-state block
 
-A JSON block in the board body:
+A one-line marker in the board body, `<!-- board-state {...} -->`, holding this JSON:
 
 ```json
 {
   "last_id": 5120, "stop": false, "max": 5, "daily_cap": 10,
   "day": "2026-12-11", "started_today": 2, "known": [7, 12, 31],
-  "running": [{"issue": 31, "branch": "task-31", "session": "session_x",
+  "running": [{"issue": 31, "branch": "task-31", "session": "session_01AbC...",
                "model": "sonnet", "started": "2026-12-11T08:00:00Z", "reviewed_sha": "abc123"}],
   "held": [{"issue": 12, "not_before": "2027-01-15", "deps": [31]}],
   "queued": [{"issue": 44, "not_before": "2026-12-12T08:00:00Z"}],
@@ -43,9 +45,9 @@ A JSON block in the board body:
 ## Step-2 short-circuit
 
 - `NONE` ends the turn in one line.
-- `FILL:<n>` alone, with nothing queued or ready, runs the picker. If the picker finds nothing, answer in one line and end.
+- `FILL:<n>` alone, with nothing queued or ready, and only `EMPTY` lines from the picker: answer in one line and end, once the empty-slot question was already asked.
 - Any other line is acted on as [actions.md](actions.md) says.
 
 ## Picker hook
 
-On `FILL`, run `picker.command` once per free slot. It prints `PICK slot <n>: #<issue>` or `EMPTY slot <n>: <reason>`. Start a child for each `PICK`. An `EMPTY` leaves the slot free and is not an error.
+`poll.sh` runs `picker.command` once, and only when it prints `FILL`. The picker prints `PICK slot <n>: #<issue>` or `EMPTY slot <n>: <reason>`. Start a child for each `PICK`. An `EMPTY` leaves the slot free and is not an error.

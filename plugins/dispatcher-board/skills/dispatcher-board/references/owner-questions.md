@@ -25,4 +25,4 @@ If the runtime has no question tool, post the question as a board comment with t
 
 ## Everything else
 
-Decide it. Post a DECISION comment with the choice, the reason and a veto window of `VETO_HOURS`. Say how to stop it: reply `STOP` on the comment, or set `STOP: yes` on the board. When the window ends the poll prints `DUE:<issue>` and the dispatcher acts.
+Decide it. Ask in the turn the item starts to wait. Post a DECISION comment with the choice, the reason and a veto window of `VETO_HOURS`. Say how to stop it: the owner comments `VETO <issue number>` within `VETO_HOURS` of the DECISION comment's start time. Post the DECISION comment in the turn the item starts to wait. When the window ends the poll prints `DUE:<issue>` and the dispatcher acts.
