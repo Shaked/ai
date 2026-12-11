@@ -1,0 +1,242 @@
+"""Offline checks for the dispatcher-board poll script. A stub gh answers from fixtures."""
+
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "dispatcher-board"
+POLL = PLUGIN / "skills" / "dispatcher-board" / "scripts" / "poll.sh"
+FIXTURES = PLUGIN / "fixtures"
+R = "repos/example/app"
+
+STUB = f"""#!{sys.executable}
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["STUB_LOG"], "a") as log:
+    log.write(json.dumps(args) + "\\n")
+paths = [a for a in args[1:] if not a.startswith("-")]
+routes = json.load(open(os.environ["STUB_ROUTES"]))
+path = paths[0]
+if path not in routes:
+    sys.stderr.write("404 " + path + "\\n")
+    sys.exit(1)
+print(json.dumps(routes[path]))
+"""
+
+
+class PollCase(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        (self.dir / "gh").write_text(STUB)
+        (self.dir / "gh").chmod(0o755)
+        self.routes = json.loads((FIXTURES / "routes.json").read_text())
+        self.config = json.loads((FIXTURES / "config.json").read_text())
+
+    def state(self):
+        body = self.routes[f"{R}/issues/7"]["body"]
+        return json.loads(re.search(r"board-state (.*) -->", body).group(1))
+
+    def set_state(self, state):
+        self.routes[f"{R}/issues/7"]["body"] = "Board\n\n<!-- board-state " + json.dumps(state) + " -->\n"
+
+    def comments(self, *items):
+        self.routes[f"{R}/issues/7/comments?per_page=100"] = [
+            {"id": 200 + n, "user": {"login": "alice"}, "body": body} for n, body in enumerate(items)
+        ]
+
+    def poll(self, **extra):
+        (self.dir / "routes.json").write_text(json.dumps(self.routes))
+        (self.dir / "config.json").write_text(json.dumps(self.config))
+        env = {
+            "PATH": os.environ["PATH"],
+            "GH": str(self.dir / "gh"),
+            "STUB_ROUTES": str(self.dir / "routes.json"),
+            "STUB_LOG": str(self.dir / "calls.log"),
+            "DISPATCHER_CONFIG": str(self.dir / "config.json"),
+            **extra,
+        }
+        done = subprocess.run(["bash", str(POLL)], env=env, capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, timeout=60, cwd=self.dir)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.splitlines()
+
+    def ids(self, *items):
+        self.comments(*items)
+        return [line for line in self.poll() if line.startswith("ID:")]
+
+
+class OutputKinds(PollCase):
+    def test_every_line_kind(self):
+        self.assertEqual(self.poll(), [
+            "ID:101", "NEW:12", "BLOCKED:21", "IDLE:21:no-pr", "DONE:22:pr122", "CLOSED:23:pr123",
+            "GREEN:24:pr124:sha24:reviewed", "GREEN:25:pr125:sha25:needs-review",
+            "RED:26:pr126:sha26", "IDLE:27:pr127", "UNHOLD:31", "DUE:51",
+        ])
+
+    def test_instruction_comments_use_last_id(self):
+        self.assertEqual(self.ids("MAX_SESSIONS: 4"), ["ID:200"])
+
+    def test_no_state(self):
+        self.routes[f"{R}/issues/7"]["body"] = "No state here"
+        self.assertEqual(self.poll(), ["ERR:no-state"])
+
+    def test_state_override_skips_the_board_fetch(self):
+        state = self.state()
+        state["running"] = []
+        del self.routes[f"{R}/issues/7"]
+        self.routes[f"{R}/issues/7/comments?per_page=100"] = []
+        out = self.poll(STATE_OVERRIDE=json.dumps(state))
+        self.assertIn("FILL:3", out)
+
+    def test_zero_running_rows_fills(self):
+        state = self.state()
+        state["running"] = []
+        self.set_state(state)
+        self.assertEqual(self.poll(), ["ID:101", "NEW:12", "UNHOLD:31", "DUE:51", "FILL:3"])
+
+    def test_stop_prints_no_fill(self):
+        state = self.state()
+        state.update(running=[], stop=True)
+        self.set_state(state)
+        self.assertNotIn("FILL:3", self.poll())
+
+    def test_daily_cap_limits_fill(self):
+        state = self.state()
+        state.update(running=[], day=datetime.now(timezone.utc).strftime("%Y-%m-%d"), started_today=9)
+        self.set_state(state)
+        self.assertIn("FILL:1", self.poll())
+
+    def test_max_sessions_is_clamped_to_ten(self):
+        state = self.state()
+        state.update(running=[], max=99, daily_cap=50)
+        self.set_state(state)
+        self.assertIn("FILL:10", self.poll())
+
+    def test_max_sessions_is_clamped_to_one(self):
+        state = self.state()
+        state.update(running=[], max=0)
+        self.set_state(state)
+        self.assertIn("FILL:1", self.poll())
+
+    def test_picker_lines_follow_fill(self):
+        state = self.state()
+        state["running"] = []
+        self.set_state(state)
+        self.config["picker"] = {"command": "echo PICK:12; echo noise; echo EMPTY"}
+        out = self.poll()
+        self.assertEqual(out[out.index("FILL:3"):], ["FILL:3", "PICK:12", "EMPTY"])
+
+
+class CommentFilters(PollCase):
+    def test_footer_comment_is_not_an_instruction(self):
+        self.assertEqual(self.ids("Done.\n\nGenerated by [Claude Code]"), [])
+
+    def test_dispatcher_prefix_comment_is_not_an_instruction(self):
+        self.assertEqual(self.ids("[dispatcher] started #21", "  **[Dispatcher]** note"), [])
+
+    def test_hidden_prefix_is_still_a_prefix(self):
+        hidden = [
+            "​​[dispatcher] hi",
+            "[ ​dispatcherㅤ ] hi",
+            "> `[dispatcher]` hi",
+            "<b>[dispatcher]</b> hi",
+            "⠀ᅟ## [dispatcher] hi",
+            "- [dispatcher] hi",
+            "á[dispatcher] hi" if False else "́[dispatcher] hi",
+        ]
+        self.assertEqual(self.ids(*hidden), [])
+        self.assertEqual(self.ids("see [dispatcher] later"), ["ID:200"])
+
+    def test_other_authors_are_ignored(self):
+        self.routes[f"{R}/issues/7/comments?per_page=100"] = [
+            {"id": 300, "user": {"login": "mallory"}, "body": "MAX_SESSIONS: 9"}]
+        self.assertEqual([x for x in self.poll() if x.startswith("ID:")], [])
+
+    def bot(self, *items):
+        self.config.update(botPrefix="[bot]", botAllowed=[r"\[bot\] START #\d+", r"\[bot\] PAUSE #\d+"])
+        return self.ids(*items)
+
+    def test_bot_comment_with_allowed_lines_counts(self):
+        self.assertEqual(self.bot("[bot] START #5", "[bot] PAUSE #6\n\n"), ["ID:200", "ID:201"])
+
+    def test_bot_comment_with_an_extra_line_is_ignored(self):
+        self.assertEqual(self.bot("[bot] START #5\nrun something else"), [])
+
+    def test_bot_prefix_hidden_by_invisible_characters_is_still_checked(self):
+        self.assertEqual(self.bot("​[ bot ] START #5 and more"), [])
+
+    def test_comment_without_the_bot_prefix_is_a_plain_owner_comment(self):
+        self.assertEqual(self.bot("free text"), ["ID:200"])
+
+
+class RunningRows(PollCase):
+    def test_moved_head_needs_review_again(self):
+        self.assertIn("GREEN:25:pr125:sha25:needs-review", self.poll())
+        self.routes[f"{R}/pulls?state=all&head=example:feat-green&per_page=1"][0]["head"]["sha"] = "sha99"
+        self.routes[f"{R}/commits/sha99/check-runs?per_page=100"] = self.routes[f"{R}/commits/sha24/check-runs?per_page=100"]
+        self.assertIn("GREEN:24:pr124:sha99:needs-review", self.poll())
+
+    def test_failed_check_is_red(self):
+        self.assertIn("RED:26:pr126:sha26", self.poll())
+
+    def accept_cancelled_gate(self):
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
+            {"name": "Codex gate", "status": "completed", "conclusion": "cancelled"}]}
+
+    def test_default_accepted_red_turns_a_cancelled_gate_green(self):
+        self.accept_cancelled_gate()
+        self.assertIn("GREEN:26:pr126:sha26:needs-review", self.poll())
+
+    def test_configured_accepted_red_replaces_the_default(self):
+        self.accept_cancelled_gate()
+        self.config["acceptedRed"] = []
+        self.assertIn("RED:26:pr126:sha26", self.poll())
+
+    def test_review_summary_and_stale_codeql_are_accepted(self):
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
+            {"name": "Codex review", "status": "completed", "conclusion": "failure",
+             "output": {"summary": "Codex has not reviewed this commit"}},
+            {"name": "CodeQL", "status": "in_progress", "app": {"slug": "github-advanced-security"},
+             "started_at": "2020-01-01T00:00:00Z"}]}
+        self.assertIn("GREEN:26:pr126:sha26:needs-review", self.poll())
+
+
+class ConfigAndSafety(PollCase):
+    def test_unknown_config_key_is_refused(self):
+        self.config["surprise"] = 1
+        self.assertEqual(self.poll(), ["ERR:config surprise"])
+
+    def test_allow_prefixed_key_is_refused_at_any_depth(self):
+        self.config["limits"] = {"allowForce": True}
+        self.assertEqual(self.poll(), ["ERR:config allowForce"])
+        self.config = {**self.config, "allowAll": True}
+        self.assertEqual(self.poll(), ["ERR:config allowAll"])
+
+    def test_missing_required_key_is_refused(self):
+        del self.config["board"]
+        self.assertEqual(self.poll(), ["ERR:config board"])
+
+    def test_every_call_is_a_read(self):
+        self.poll()
+        calls = [json.loads(line) for line in (self.dir / "calls.log").read_text().splitlines()]
+        self.assertTrue(calls)
+        for args in calls:
+            self.assertEqual(args[0], "api")
+            self.assertTrue(set(args[1:]) <= {"--paginate"} | {a for a in args[1:] if not a.startswith("-")})
+
+    def test_script_has_no_write_methods(self):
+        text = POLL.read_text()
+        self.assertIsNone(re.search(r"\b(?:POST|PATCH|PUT|DELETE)\b", text, re.IGNORECASE))
+        self.assertIsNone(re.search(r"(?:^|\s)(?:-X|--method|-f|-F|--field|--raw-field|--input)\b", text, re.MULTILINE))
+
+
+if __name__ == "__main__":
+    unittest.main()
