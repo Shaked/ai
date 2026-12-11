@@ -161,11 +161,19 @@ class CommentFilters(PollCase):
         self.assertEqual([x for x in self.poll() if x.startswith("ID:")], [])
 
     def bot(self, *items):
-        self.config.update(botPrefix="[bot]", botAllowed=[r"\[bot\] START #\d+", r"\[bot\] PAUSE #\d+"])
+        self.config.update(botPrefix="[bot]", botAllowed=[r"START #\d+", r"PAUSE #\d+"])
         return self.ids(*items)
 
     def test_bot_comment_with_allowed_lines_counts(self):
         self.assertEqual(self.bot("[bot] START #5", "[bot] PAUSE #6\n\n"), ["ID:200", "ID:201"])
+
+    def test_bot_prefix_may_share_a_line_or_stand_alone(self):
+        self.config.update(botPrefix="[helper]", botAllowed=["STOP: yes"])
+        self.assertEqual(self.ids("[helper] STOP: yes", "[helper]\nSTOP: yes", "[helper]"), ["ID:200", "ID:201"])
+
+    def test_invalid_bot_pattern_is_a_config_error(self):
+        self.config.update(botPrefix="[bot]", botAllowed=["START #\\d+", "[abc"])
+        self.assertEqual(self.poll(), ["ERR:config botAllowed"])
 
     def test_bot_comment_with_an_extra_line_is_ignored(self):
         self.assertEqual(self.bot("[bot] START #5\nrun something else"), [])
@@ -200,6 +208,30 @@ class RunningRows(PollCase):
         self.config["acceptedRed"] = []
         self.assertIn("RED:26:pr126:sha26", self.poll())
 
+    def test_string_entry_accepts_any_conclusion(self):
+        self.config["acceptedRed"] = ["build"]
+        self.assertIn("GREEN:26:pr126:sha26:needs-review", self.poll())
+
+    def test_name_and_conclusion_entry_matches_only_that_conclusion(self):
+        self.config["acceptedRed"] = [{"name": "build", "conclusion": "failure"}]
+        self.assertIn("GREEN:26:pr126:sha26:needs-review", self.poll())
+        self.config["acceptedRed"] = [{"name": "build", "conclusion": "cancelled"}]
+        self.assertIn("RED:26:pr126:sha26", self.poll())
+
+    def test_unparsable_accepted_red_is_a_config_error(self):
+        self.config["acceptedRed"] = [{"check": "build"}]
+        self.assertEqual(self.poll(), ["ERR:config acceptedRed"])
+        self.config["acceptedRed"] = "build"
+        self.assertEqual(self.poll(), ["ERR:config acceptedRed"])
+
+    def test_queued_codeql_without_a_start_time_stays_pending(self):
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
+            {"name": "CodeQL", "status": "queued", "conclusion": None, "started_at": None,
+             "app": {"slug": "github-advanced-security"}}]}
+        out = self.poll()
+        self.assertNotIn("GREEN:26:pr126:sha26:needs-review", out)
+        self.assertNotIn("RED:26:pr126:sha26", out)
+
     def test_review_summary_and_stale_codeql_are_accepted(self):
         self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
             {"name": "Codex review", "status": "completed", "conclusion": "failure",
@@ -219,6 +251,20 @@ class ConfigAndSafety(PollCase):
         self.assertEqual(self.poll(), ["ERR:config allowForce"])
         self.config = {**self.config, "allowAll": True}
         self.assertEqual(self.poll(), ["ERR:config allowAll"])
+
+    def test_unknown_nested_key_is_refused(self):
+        self.config["deploy"] = {"workflowId": 123, "maxWaitSeconds": 60, "threadsPath": "x", "bogus": 1}
+        self.assertEqual(self.poll(), ["ERR:config deploy.bogus"])
+
+    def test_non_numeric_max_is_a_state_error(self):
+        state = self.state()
+        state["max"] = "many"
+        self.set_state(state)
+        self.assertEqual(self.poll(), ["ERR:no-state"])
+
+    def test_failed_gh_call_is_reported(self):
+        del self.routes[f"{R}/issues/21"]
+        self.assertIn(f"ERR:gh {R}/issues/21", self.poll())
 
     def test_missing_required_key_is_refused(self):
         del self.config["board"]

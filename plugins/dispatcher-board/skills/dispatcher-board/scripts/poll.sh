@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # Generic dispatcher-board poll. Read only: every GitHub call is a GET.
-# Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ID: NEW: BLOCKED:
+# Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ERR:gh <path> ID: NEW: BLOCKED:
 # DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: FILL: (plus PICK/EMPTY from picker.command).
 # Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable).
 
 GH=${GH:-gh}
 CFG=${DISPATCHER_CONFIG:-./.claude/dispatcher-board.json}
-gh_get() { "$GH" api "$@" </dev/null; }
+# Every gh call is a GET. A failed call prints ERR:gh <path> on the real stdout (fd 3);
+# gh_try is for calls where a 404 is a normal answer (a branch that no longer exists).
+exec 3>&1
+gh_try() { "$GH" api "$@" </dev/null 2>/dev/null; }
+gh_get() {
+  local a path=""
+  for a in "$@"; do case $a in -*) ;; *) path=$a; break;; esac; done
+  gh_try "$@" || echo "ERR:gh $path" >&3
+}
 
 KEYS='["repo","board","ownerLogin","ownerName","dispatcherPrefix","footer","botPrefix","botAllowed","labels","neverPick","notBefore","trackers","ideas","extraNever","models","childPrompt","validator","limits","acceptedRed","deploy","productionCheck","reply","picker","rulesDoc"]'
 
@@ -14,7 +22,12 @@ if ! CONF=$(jq -c . "$CFG" 2>/dev/null) || [ "$(jq -r type <<<"$CONF")" != objec
   echo "ERR:config file"; exit 0
 fi
 bad=$(jq -r --argjson k "$KEYS" '
-  ([.. | objects | keys[] | select(ascii_downcase | startswith("allow"))] + [keys[] | select(. as $x | $k | index($x) | not)]) | first // empty' <<<"$CONF")
+  def sub_keys($name; $known): (.[$name] // {}) | if type == "object" then keys[] | select(. as $x | $known | index($x) | not) | "\($name).\(.)" else empty end;
+  ([.. | objects | keys[] | select(ascii_downcase | startswith("allow"))]
+   + [keys[] | select(. as $x | $k | index($x) | not)]
+   + [sub_keys("labels"; ["owner","held","parked","task","epic"]),
+      sub_keys("deploy"; ["workflowId","skipBuildSeconds","quietSeconds","maxWaitSeconds","threadsPath"]),
+      sub_keys("picker"; ["command"])]) | first // empty' <<<"$CONF")
 [ -n "$bad" ] && { echo "ERR:config $bad"; exit 0; }
 cfg() { jq -r "$1" <<<"$CONF"; }
 
@@ -29,10 +42,24 @@ BPFX=$(cfg '.botPrefix // ""')
 ALLOWED=$(cfg '.botAllowed // []')
 OWNER_LABEL=$(cfg '.labels.owner // "owner"')
 PICKER=$(cfg '.picker.command // ""')
-RULES=$(jq -c '.acceptedRed // [
-  {"check":"CodeQL","app":"github-advanced-security","pendingOverSeconds":300},
-  {"check":"Codex gate","conclusion":["cancelled"]},
-  {"check":"Codex review","summaryMatches":"has not reviewed|usage limit|last reviewed|has not finished"}]' <<<"$CONF")
+# acceptedRed: each entry is a check name (any conclusion) or {name, conclusion}. A configured
+# list replaces the default, which is the live rule set (stale CodeQL, cancelled Codex gate,
+# Codex review that did not review this commit).
+RULES=$(jq -c '
+  if .acceptedRed == null then
+    [{"name":"CodeQL","app":"github-advanced-security","pendingOverSeconds":300},
+     {"name":"Codex gate","conclusion":"cancelled"},
+     {"name":"Codex review","summaryMatches":"has not reviewed|usage limit|last reviewed|has not finished"}]
+  elif (.acceptedRed | type) == "array"
+    and all(.acceptedRed[]; type == "string" or (type == "object" and (.name | type) == "string"
+      and ((.conclusion // "") | type) == "string")) then
+    .acceptedRed | map(if type == "string" then {name: .} else {name: .name, conclusion: .conclusion} end
+      | with_entries(select(.value != null)))
+  else error("acceptedRed") end' <<<"$CONF" 2>/dev/null) || { echo "ERR:config acceptedRed"; exit 0; }
+# botAllowed: anchored regexes, written without the bot prefix (the script strips the prefix first).
+jq -e 'type == "array" and all(.[]; type == "string" and (. as $p | try (("" | test($p)) as $x | "" | test("^(?:" + $p + ")$") | true) catch false))' \
+  <<<"$ALLOWED" >/dev/null 2>&1 || { echo "ERR:config botAllowed"; exit 0; }
+[ "$(jq -r '.botPrefix // "" | type' <<<"$CONF")" = string ] || { echo "ERR:config botPrefix"; exit 0; }
 
 # Build a prefix regex like the host tick: tolerant lead (spaces, quotes, emphasis, backticks,
 # tildes, hashes, invisible and combining marks, fillers, short HTML tags) and tolerant brackets.
@@ -52,10 +79,10 @@ BRE=""; [ -n "$BPFX" ] && BRE=$(prefix_re "$BPFX")
 if [ -n "${STATE_OVERRIDE:-}" ]; then
   S=$STATE_OVERRIDE
 else
-  S=$(gh_get "$R/issues/$BOARD" 2>/dev/null | jq -r '.body // ""' | tr -d '\r' | sed -n 's/^<!-- board-state \(.*\) -->$/\1/p' | head -n1)
+  S=$(gh_get "$R/issues/$BOARD" | jq -r '.body // ""' | tr -d '\r' | sed -n 's/^<!-- board-state \(.*\) -->$/\1/p' | head -n1)
 fi
 { [ -n "$S" ] && jq -e 'type == "object"' <<<"$S" >/dev/null 2>&1; } || { echo "ERR:no-state"; exit 0; }
-S=$(jq -c '.max = ((.max // 5) | floor | if . < 1 then 1 elif . > 10 then 10 else . end)' <<<"$S")
+S=$(jq -c '.max = ((.max // 5) | if type == "number" then floor | if . < 1 then 1 elif . > 10 then 10 else . end else error("max") end)' <<<"$S" 2>/dev/null) || { echo "ERR:no-state"; exit 0; }
 
 now=$(date -u +%s)
 age() { echo $(( (now - $(date -u -d "$1" +%s)) / 60 )); }
@@ -63,12 +90,14 @@ age() { echo $(( (now - $(date -u -d "$1" +%s)) / 60 )); }
 # New owner instructions: not the dispatcher's own comments, not footer comments,
 # bot comments only when every non-empty line matches an allowed pattern.
 last=$(jq -r '.last_id // 0' <<<"$S")
-gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" 2>/dev/null | jq -r \
+gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" | jq -r \
   --arg owner "$OWNER" --arg footer "$FOOTER" --arg dre "$DRE" --arg bre "$BRE" \
   --argjson allowed "$ALLOWED" --argjson last "$last" '
+  # A bot comment counts only if, after its prefix is stripped, every non-empty line fully matches
+  # one botAllowed pattern (and at least one line is left).
   def botok: if $bre == "" or ((.body | test($bre; "i")) | not) then true
-    else (.body | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))
-      | all(. as $l | any($allowed[]; . as $p | $l | test("^(?:" + $p + ")$"))))
+    else (.body | sub($bre; ""; "i") | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))
+      | length > 0 and all(. as $l | any($allowed[]; . as $p | $l | test("^(?:" + $p + ")$"))))
     end;
   .[] | select(.user.login == $owner and .id > $last
     and ((.body // "") | test($dre; "i") | not)
@@ -76,7 +105,7 @@ gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" 2>/dev/null | jq -r \
     and ((.body = (.body // "")) | botok)) | "ID:\(.id)"'
 
 # Open issues the board does not know yet.
-gh_get --paginate "$R/issues?state=open&per_page=100" 2>/dev/null | jq -r '.[] | select(.pull_request | not) | .number' |
+gh_get --paginate "$R/issues?state=open&per_page=100" | jq -r '.[] | select(.pull_request | not) | .number' |
 while read -r n; do
   jq -e --argjson n "$n" '.known // [] | index($n)' <<<"$S" >/dev/null || echo "NEW:$n"
 done
@@ -84,10 +113,10 @@ done
 # Running rows.
 jq -c '.running[]?' <<<"$S" | while read -r r; do
   i=$(jq -r .issue <<<"$r"); br=$(jq -r .branch <<<"$r"); rs=$(jq -r '.reviewed_sha // ""' <<<"$r"); st=$(jq -r .started <<<"$r")
-  gh_get "$R/issues/$i" 2>/dev/null | jq -r '.labels[]?.name' | grep -Fqx -- "$OWNER_LABEL" && echo "BLOCKED:$i"
-  P=$(gh_get "$R/pulls?state=all&head=$REPO_OWNER:$br&per_page=1" 2>/dev/null | jq -c '.[0] | select(.) | {n:.number,s:.state,m:.merged_at,sha:.head.sha,u:.updated_at}')
+  gh_get "$R/issues/$i" | jq -r '.labels[]?.name' | grep -Fqx -- "$OWNER_LABEL" && echo "BLOCKED:$i"
+  P=$(gh_get "$R/pulls?state=all&head=$REPO_OWNER:$br&per_page=1" | jq -c '.[0] | select(.) | {n:.number,s:.state,m:.merged_at,sha:.head.sha,u:.updated_at}')
   if [ -z "$P" ]; then
-    d=$(gh_get "$R/branches/$br" 2>/dev/null | jq -r '.commit.commit.committer.date // empty')
+    d=$(gh_try "$R/branches/$br" | jq -r '.commit.commit.committer.date // empty')
     [ -z "$d" ] && d=$st
     [ "$(age "$d")" -gt 180 ] && echo "IDLE:$i:no-pr"
     continue
@@ -95,15 +124,16 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
   n=$(jq -r .n <<<"$P"); sha=$(jq -r .sha <<<"$P")
   if [ "$(jq -r '.m // ""' <<<"$P")" != "" ]; then echo "DONE:$i:pr$n"; continue; fi
   [ "$(jq -r .s <<<"$P")" = closed ] && { echo "CLOSED:$i:pr$n"; continue; }
-  C=$(gh_get "$R/commits/$sha/check-runs?per_page=100" 2>/dev/null | jq -r --argjson rules "$RULES" '
-    def accepted: . as $c | any($rules[]; . as $r | $r.check == $c.name
+  C=$(gh_get --paginate "$R/commits/$sha/check-runs?per_page=100" | jq -rs --argjson rules "$RULES" '
+    def accepted: . as $c | any($rules[]; . as $r | $r.name == $c.name
       and (($r.app // null) == null or $r.app == ($c.app.slug // ""))
       and (
         (($r.pendingOverSeconds // null) != null and $c.status != "completed"
-          and (now - (($c.started_at // "1970-01-01T00:00:00Z") | fromdateiso8601)) > $r.pendingOverSeconds)
-        or ($c.status == "completed" and (($r.conclusion // null) != null) and ($r.conclusion | index($c.conclusion) != null))
+          and (now - (($c.started_at // $c.created_at // "2099-01-01T00:00:00Z") | fromdateiso8601)) > $r.pendingOverSeconds)
+        or ($c.status == "completed" and ($r.pendingOverSeconds // null) == null and ($r.summaryMatches // null) == null
+          and (($r.conclusion // null) == null or $r.conclusion == $c.conclusion))
         or ($c.status == "completed" and (($r.summaryMatches // null) != null) and (($c.output.summary // "") | test($r.summaryMatches)))));
-    [.check_runs[]
+    [.[].check_runs[]
       | if accepted and .status != "completed" then "ok"
         elif .status != "completed" then "run"
         elif (.conclusion | IN("success","skipped","neutral")) or accepted then "ok"
@@ -121,7 +151,7 @@ jq -c '.held[]?' <<<"$S" | while read -r h; do
   i=$(jq -r .issue <<<"$h"); nb=$(jq -r '.not_before // ""' <<<"$h"); ok=1
   [ -n "$nb" ] && [ "$(date -u -d "$nb" +%s)" -gt "$now" ] && ok=0
   for d in $(jq -r '.deps[]?' <<<"$h"); do
-    [ "$(gh_get "$R/issues/$d" 2>/dev/null | jq -r .state)" = closed ] || ok=0
+    [ "$(gh_get "$R/issues/$d" | jq -r .state)" = closed ] || ok=0
   done
   [ $ok = 1 ] && echo "UNHOLD:$i"
 done
