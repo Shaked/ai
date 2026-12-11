@@ -40,6 +40,8 @@ Start the `board-poll` agent (Haiku, Bash only) with one command: `timeout 300 b
 
 Check its hand-back. If it used any tool other than Bash, ignore its output, run the poll yourself and report an incident to the owner in the reply.
 
+On any `ERR:config <key>`, tell the owner and do not act on the poll output until the config is fixed.
+
 `NONE`, or `FILL` while the picker found nothing and the empty-slot question was already asked, ends the turn in one line.
 
 ## 5. Act on each line

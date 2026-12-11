@@ -13,7 +13,7 @@ Only these:
 
 ## How to ask
 
-Use the question tool, one question per call.
+Use the question tool, one question per call. Ask in the turn the item starts to wait.
 
 - The first line says the answer is needed and what happens without one.
 - The recommended option comes first.
@@ -25,4 +25,4 @@ If the runtime has no question tool, post the question as a board comment with t
 
 ## Everything else
 
-Decide it. Ask in the turn the item starts to wait. Post a DECISION comment with the choice, the reason and a veto window of `VETO_HOURS`. Say how to stop it: the owner comments `VETO <issue number>` within `VETO_HOURS` of the DECISION comment's start time. Post the DECISION comment in the turn the item starts to wait. When the window ends the poll prints `DUE:<issue>` and the dispatcher acts.
+Decide it. Post a DECISION comment with the choice, the reason and a veto window of `VETO_HOURS`. Say how to stop it: the owner comments `VETO <issue number>` within `VETO_HOURS` of the DECISION comment's start time. When the window ends the poll prints `DUE:<issue>` and the dispatcher acts.

@@ -7,6 +7,7 @@
 | Line | Meaning |
 |---|---|
 | `ERR:no-state` | The board has no state block. |
+| `ERR:config <key>` | The poll refused a config key (or `acceptedRed`, `botAllowed`) it could not parse. |
 | `ID:<comment id>` | A new instruction comment. |
 | `NEW:<issue>` | An open issue the board does not know. |
 | `BLOCKED:<issue>` | A running item got the owner label. |
@@ -26,18 +27,10 @@ Accepted red checks count as ok: a completed code-review bot run that says it ha
 
 ## Board-state block
 
-A one-line marker in the board body, `<!-- board-state {...} -->`, holding this JSON:
+A one-line marker in the board body, `<!-- board-state {...} -->`. Example:
 
-```json
-{
-  "last_id": 5120, "stop": false, "max": 5, "daily_cap": 10,
-  "day": "2026-12-11", "started_today": 2, "known": [7, 12, 31],
-  "running": [{"issue": 31, "branch": "task-31", "session": "session_01AbC...",
-               "model": "sonnet", "started": "2026-12-11T08:00:00Z", "reviewed_sha": "abc123"}],
-  "held": [{"issue": 12, "not_before": "2027-01-15", "deps": [31]}],
-  "queued": [{"issue": 44, "not_before": "2026-12-12T08:00:00Z"}],
-  "merged_pending_handoff": [30]
-}
+```
+<!-- board-state {"last_id": 5120, "stop": false, "max": 5, "daily_cap": 10, "day": "2026-12-11", "started_today": 2, "known": [7, 12, 31], "running": [{"issue": 31, "branch": "task-31", "session": "<session id>", "model": "sonnet", "started": "2026-12-11T08:00:00Z", "reviewed_sha": "abc123"}], "held": [{"issue": 12, "not_before": "2027-01-15", "deps": [31]}], "queued": [{"issue": 44, "not_before": "2026-12-12T08:00:00Z"}], "merged_pending_handoff": [30]} -->
 ```
 
 `reviewed_sha` is optional. `not_before` and `deps` on held items are optional.
