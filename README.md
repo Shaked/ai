@@ -24,7 +24,7 @@ Select the skill with `$code-for-capabilities` when asking Codex to review a dif
 
 ## Templated Responses
 
-[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) leads with a TLDR and numbered next steps. It includes human blockers and runnable instructions when they apply.
+[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) gives handoffs a short summary and numbered next steps. Ask for a work report to record verification, human actions, and next steps. Ask for an issue draft to get a clear problem statement and acceptance checks.
 
 From this checkout, add the local marketplace and install the plugin.
 
@@ -66,6 +66,23 @@ codex plugin add dispatcher-board@shaked-plugins
 
 ## Local evals
 
-Sign in to Codex and Claude Code, then run `pre-commit install` with [pre-commit](https://pre-commit.com/#installation) installed. The hook runs for staged plugin, marketplace, or eval changes. Run `python3 evals/run.py` anytime and see `results.json` for the results.
+Install the eval dependency with Node.js 22.22 or later. Sign in to Codex and Claude Code to run the full suite.
+
+```sh
+npm ci --prefix evals
+python3 evals/run.py
+```
+
+Run `pre-commit install` to run live evals on staged plugin, marketplace, or eval changes. `python3 evals/run.py --check` validates the marketplaces and fixtures offline.
+
+Run one suite with Codex when Claude Code is unavailable.
+
+```sh
+python3 evals/run.py --runtime codex --suite templated-responses/skills/templated-responses
+```
+
+Use `--runtime claude` to generate and grade answers with Claude Code alone.
+
+Promptfoo runs the templated-responses cases through the signed-in CLI and checks the Markdown format. Python grades its answers against the blinded rubric. The run requires each with-skill answer to pass both checks. See `results.json` for the grades. To open the local format results, run `./evals/node_modules/.bin/promptfoo view evals/.promptfoo`.
 
 If you installed the original Git hook, run `git config --local --unset core.hooksPath` before installing pre-commit.
