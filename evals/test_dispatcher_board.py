@@ -130,9 +130,9 @@ class OutputKinds(PollCase):
         state = self.state()
         state["running"] = []
         self.set_state(state)
-        self.config["picker"] = {"command": "echo PICK:12; echo noise; echo EMPTY"}
+        self.config["picker"] = {"command": "echo 'PICK slot 1: #12'; echo PICKLE; echo noise; echo 'EMPTY slot 2: none'"}
         out = self.poll()
-        self.assertEqual(out[out.index("FILL:3"):], ["FILL:3", "PICK:12", "EMPTY"])
+        self.assertEqual(out[out.index("FILL:3"):], ["FILL:3", "PICK slot 1: #12", "EMPTY slot 2: none"])
 
 
 class CommentFilters(PollCase):
@@ -150,7 +150,7 @@ class CommentFilters(PollCase):
             "<b>[dispatcher]</b> hi",
             "⠀ᅟ## [dispatcher] hi",
             "- [dispatcher] hi",
-            "á[dispatcher] hi" if False else "́[dispatcher] hi",
+            "\u0301[dispatcher] hi",
         ]
         self.assertEqual(self.ids(*hidden), [])
         self.assertEqual(self.ids("see [dispatcher] later"), ["ID:200"])
@@ -191,9 +191,6 @@ class RunningRows(PollCase):
         self.routes[f"{R}/pulls?state=all&head=example:feat-green&per_page=1"][0]["head"]["sha"] = "sha99"
         self.routes[f"{R}/commits/sha99/check-runs?per_page=100"] = self.routes[f"{R}/commits/sha24/check-runs?per_page=100"]
         self.assertIn("GREEN:24:pr124:sha99:needs-review", self.poll())
-
-    def test_failed_check_is_red(self):
-        self.assertIn("RED:26:pr126:sha26", self.poll())
 
     def test_nothing_is_accepted_by_default(self):
         self.assertIn("RED:26:pr126:sha26", self.poll())
@@ -250,6 +247,12 @@ class ConfigAndSafety(PollCase):
             state["held"][0]["not_before"] = bad
             self.set_state(state)
             self.assertNotIn("UNHOLD:31", self.poll())
+
+    def test_non_numeric_last_id_is_a_state_error(self):
+        state = self.state()
+        state["last_id"] = "abc"
+        self.set_state(state)
+        self.assertEqual(self.poll(), ["ERR:no-state"])
 
     def test_failed_gh_call_is_reported(self):
         del self.routes[f"{R}/issues/21"]

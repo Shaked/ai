@@ -5,10 +5,10 @@ model: haiku
 tools: Bash
 ---
 
-Run exactly this one command, with a 300 second timeout, and nothing else:
+Run exactly this one command and nothing else:
 
 ```sh
-bash <skill dir>/scripts/poll.sh </dev/null
+timeout 300 bash <skill dir>/scripts/poll.sh </dev/null
 ```
 
 `<skill dir>` is the directory of the dispatcher-board skill, given to you with the command. Print the command's output verbatim. If it prints nothing, print `NONE`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generic dispatcher-board poll. Read only: every GitHub call is a GET.
 # Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ERR:gh <path> ID: NEW: BLOCKED:
-# DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: FILL: (plus PICK/EMPTY from picker.command).
+# DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: FILL: (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
 # Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable).
 
 GH=${GH:-gh}
@@ -86,7 +86,8 @@ age() { echo $(( (now - $(date -u -d "$1" +%s)) / 60 )); }
 
 # New owner instructions: not the dispatcher's own comments, not footer comments,
 # bot comments only when every non-empty line matches an allowed pattern.
-last=$(jq -r '.last_id // 0' <<<"$S")
+last=$(jq -r 'if (.last_id // 0) | type == "number" then .last_id // 0 else empty end' <<<"$S")
+[ -n "$last" ] || { echo "ERR:no-state"; exit 0; }
 gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" | jq -r \
   --arg owner "$OWNER" --arg footer "$FOOTER" --arg dre "$DRE" --arg bre "$BRE" \
   --argjson allowed "$ALLOWED" --argjson last "$last" '
@@ -159,7 +160,7 @@ FILL=$(jq -r --arg d "$(date -u +%F)" '
 if [ -n "$FILL" ]; then
   echo "$FILL"
   if [ -n "$PICKER" ]; then
-    timeout 120 bash -c "$PICKER" </dev/null 2>/dev/null | grep -E '^(PICK|EMPTY)'
+    timeout 120 bash -c "$PICKER" </dev/null 2>/dev/null | grep -E '^(PICK|EMPTY) slot [0-9]+:'
   fi
 fi
 exit 0
