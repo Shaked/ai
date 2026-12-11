@@ -8,6 +8,7 @@
 |---|---|
 | `ERR:no-state` | The board has no state block. |
 | `ERR:config <key>` | The poll refused a config key (or `acceptedRed`, `botAllowed`) it could not parse. |
+| `ERR:gh <path>` | A GET failed, so the output may be incomplete. Act on no `DONE`, `GREEN` or `FILL` line that turn; tell the owner if it repeats on the next poll. |
 | `ID:<comment id>` | A new instruction comment. |
 | `NEW:<issue>` | An open issue the board does not know. |
 | `BLOCKED:<issue>` | A running item got the owner label. |

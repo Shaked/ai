@@ -42,6 +42,8 @@ Check its hand-back. If it used any tool other than Bash, ignore its output, run
 
 On any `ERR:config <key>`, tell the owner and do not act on the poll output until the config is fixed.
 
+On any `ERR:gh <path>`, act on no `DONE`, `GREEN` or `FILL` line that turn, and tell the owner if it repeats on the next poll.
+
 `NONE`, or `FILL` while the picker found nothing and the empty-slot question was already asked, ends the turn in one line.
 
 ## 5. Act on each line
