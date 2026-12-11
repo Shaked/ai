@@ -7,7 +7,7 @@
 | Line | Meaning |
 |---|---|
 | `ERR:no-state` | The board has no state block. |
-| `ERR:config <key>` | The poll refused a config key (or `acceptedRed`, `botAllowed`) it could not parse. |
+| `ERR:config <key>` | Config file missing (`file`), a required key missing, a key unknown or starting with `allow`, or a key it could not parse (`acceptedRed`, `botAllowed`, `botPrefix` not a string). |
 | `ERR:gh <path>` | A GET failed, so the output may be incomplete. Act on no `DONE`, `GREEN` or `FILL` line that turn; tell the owner if it repeats on the next poll. |
 | `ID:<comment id>` | A new instruction comment. |
 | `NEW:<issue>` | An open issue the board does not know. |
@@ -24,7 +24,7 @@
 | `PICK slot <n>: #<issue>` | Printed by the picker: start this issue in the slot. |
 | `EMPTY slot <n>: <reason>` | Printed by the picker: nothing to start in the slot. |
 
-Accepted red checks count as ok: a completed code-review bot run that says it has not reviewed, a cancelled review gate, and the code scanning check only while it is still running after 5 minutes. A finished code scanning check must pass.
+Only checks listed in `acceptedRed` count as ok when red (default: none). A bare name accepts any finished red of that check. `{name, conclusion}` accepts only that conclusion. A check that is still running is never ok, so the PR stays off GREEN until it finishes.
 
 ## Board-state block
 

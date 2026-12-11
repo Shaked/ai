@@ -25,12 +25,12 @@ The loader refuses unknown keys and any key that starts with `allow`. A config c
 | `notBefore` | object | `{}` | Issue number to ISO date; no start before it. |
 | `trackers` | integer[] | `[]` | Long-lived issues that are not tasks. |
 | `ideas` | integer[] | `[]` | Issues that are ideas, not work. |
-| `extraNever` | string[] | `[]` | Extra never-list lines. Printed at the top of each poll turn. |
+| `extraNever` | string[] | `[]` | Extra never-list lines. The dispatcher reads them at the start of each turn and obeys them. |
 | `models` | object | `{}` | Model per role: `child`, `validator`, `poll`. |
 | `childPrompt` | string | `""` | Path to the first prompt for children. Empty uses `templates/child-prompt.md`. |
 | `validator.extraChecks` | string[] | `[]` | Extra checks the validator runs on the head. |
 | `limits` | object | `{}` | Host limits the dispatcher reports and never raises. |
-| `acceptedRed` | string or {name, conclusion}[] | `[]` | Red checks counted as ok. A bare name accepts that check whenever it is red, so prefer `{name, conclusion}`. Live reds count only conditionally: the Codex gate only when cancelled, and code scanning only while still running after 300 s. |
+| `acceptedRed` | string or {name, conclusion}[] | `[]` | Red checks counted as ok. A bare name accepts that check whenever it is red, so prefer `{name, conclusion}`. Neither script can accept a check that is still running; such a check keeps the PR off GREEN until it finishes. |
 | `deploy.workflowId` | integer | none | Deploy workflow whose run proves a merge shipped. |
 | `deploy.skipBuildSeconds` | integer | `240` | If no deploy run exists after this many seconds, the build was skipped: wait for main CI only. |
 | `deploy.maxWaitSeconds` | integer | `3600` | Cap on every wait in `merge-at-sha.sh`. |
