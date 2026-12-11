@@ -1,6 +1,7 @@
 {
   "name": "dispatcher-board",
-  "description": "Run a dispatcher session from one GitHub board issue: capped parallel sessions, owner-only control, cheap polling, and a priority list the owner or the owner's bot can change.",
+  "version": "0.2.0",
+  "description": "Run a dispatcher session from one GitHub board issue: capped parallel child sessions, a stronger-model review of every exact head, merge by merge commit, production check, handoff and close, with owner-only control and a cheap poll.",
   "author": {
     "name": "Shaked"
   }
