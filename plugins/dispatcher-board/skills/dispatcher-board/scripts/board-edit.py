@@ -12,13 +12,20 @@ Spec keys, all optional:
   state        {"<issue>": "text"}   replace the State cell of a row
   health       "Health (...) line"   replace the line that starts with "Health ("
   add          [{session, issue, title, why, model, state, branch, started}]
-  started_add  n                     add n to started_today
+  started_add  n                     add n to started_today; sets day to today (UTC) and
+                                     resets started_today first when the day changed
+  reviewed     {"<issue>": "<sha>"}  set reviewed_sha on that running entry (after a PASS)
+  held_add     [{issue, not_before, deps}]   add to held (replaces an entry for the same issue)
+  held_remove  [issue numbers]       drop those entries from held
+  queued_add   [{issue, not_before, ...}]    add to queued (replaces an entry for the same issue)
+  queued_remove [issue numbers]      drop those entries from queued
   known_add    [issue numbers]       add to the known list when missing
   set          {key: value}          set keys in the state block (last_id, fix_rounds, ...)
   lines        {prefix: new line}    replace the first body line that starts with prefix
                                      (Settings and Priority lines, for example "MAX_SESSIONS:");
                                      table rows and the board-state line are never touched
 """
+import datetime
 import json
 import os
 import re
@@ -129,7 +136,20 @@ def edit(body, spec, repo):
         out.insert(removed_at, EMPTY_ROW)
 
     st.update(spec.get("set", {}))
-    st["started_today"] += spec.get("started_add", 0)
+    if "started_add" in spec:
+        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        if st.get("day") != today:
+            st["day"], st["started_today"] = today, 0
+        st["started_today"] += spec["started_add"]
+    for issue, sha in spec.get("reviewed", {}).items():
+        hit = [r for r in st["running"] if str(r["issue"]) == str(issue)]
+        if not hit:
+            raise SystemExit(f"reviewed: issue {issue} is not running")
+        for r in hit:
+            r["reviewed_sha"] = sha
+    for key in ("held", "queued"):
+        drop = set(spec.get(f"{key}_remove", [])) | {e["issue"] for e in spec.get(f"{key}_add", [])}
+        st[key] = [e for e in st.get(key, []) if e["issue"] not in drop] + list(spec.get(f"{key}_add", []))
     for k in spec.get("known_add", []):
         if k not in st["known"]:
             st["known"].append(k)

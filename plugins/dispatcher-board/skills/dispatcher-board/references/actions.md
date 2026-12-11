@@ -5,6 +5,7 @@ The poll prints one line per thing that needs attention. Handle them in this ord
 | Line | What to do |
 | - | - |
 | `ERR:config <key>`, `ERR:config file`, `ERR:no-state` | The config or the board state block cannot be read, or the config has an unknown or `allow...` key. Do nothing else this poll. Fix the named key or the state block, or tell the owner. |
+| `ERR:gh <path>` | A GitHub read failed, so this poll's lines may be incomplete. Act on no `DONE`, `GREEN` or `FILL` line this turn. If it repeats on the next poll, tell the owner which path fails. |
 | `ID:<comment id>` | A new comment by the owner's login, newer than `last_id`. Read it, apply it as an instruction, and post one comment that says what changed. Save the highest id as `last_id` after all are applied. |
 | `NEW:<issue>` | An open issue that is not in `known`. File it under a waiting group in the priority list and add it to `known`. Never start it on its own. If it is listed under `trackers`, `ideas` or `neverPick`, leave it alone. |
 | `BLOCKED:<issue>` | A running item's issue carries the owner label (`labels.owner`). Read the reason. If the owner must act, say so once on the board and park the item. Do not restart it until the owner answers. |
@@ -16,7 +17,7 @@ The poll prints one line per thing that needs attention. Handle them in this ord
 | `IDLE:<issue>:no-pr`, `IDLE:<issue>:pr<n>` | No push (no PR yet) or no PR update for 180 minutes while checks are not green or red. Nudge once. If it stays silent, replace it on the same branch with the briefing in the first prompt (templates/child-prompt.md). |
 | `UNHOLD:<issue>` | A `held` item's `not_before` has passed and every dependency in `deps` is closed. Move it into the priority list. |
 | `DUE:<issue>` | A `queued` item's veto window has ended (`not_before` has passed) with no veto. Carry out the decision, remove it from `queued`, and post what was done. |
-| `FILL:<n>` | `stop` is false and `n` sessions may start (free slots under `max`, capped by what `daily_cap` leaves today). Start up to `n` priority items that are not held, parked or in `neverPick`, each on its own branch, with a model that fits its size. A `PICK` or `EMPTY` line from `picker.command` may follow. Never start two sessions on the same item, branch or files. |
+| `FILL:<n>` | `stop` is false and `n` sessions may start (free slots under `max`, capped by what `daily_cap` leaves today). Start up to `n` priority items that are not held, parked or in `neverPick`, and whose `notBefore` date (config) has come, each on its own branch, with a model that fits its size. A `PICK` or `EMPTY` line from `picker.command` may follow. Never start two sessions on the same item, branch or files. |
 
 ## Fix rounds
 

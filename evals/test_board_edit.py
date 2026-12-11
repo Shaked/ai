@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 from pathlib import Path
@@ -89,6 +90,28 @@ class BoardEditTest(unittest.TestCase):
         running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
         new, _ = self.run_edit(self.body(ROW, running), {"state": {"5": "PR a | b"}})
         self.assertIn("| Opus | PR a \\| b |", new)
+
+    def test_reviewed_sets_the_sha_on_the_running_entry(self):
+        running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
+        _, state = self.run_edit(self.body(ROW, running), {"reviewed": {"5": "abc123"}})
+        self.assertEqual(state["running"][0]["reviewed_sha"], "abc123")
+
+    def test_started_add_tracks_the_day(self):
+        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "day": "2000-01-01", "started_today": 4}))
+        _, state = self.run_edit(body, {"started_add": 1})
+        self.assertEqual((state["day"], state["started_today"]), (today, 1))
+        body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "day": today, "started_today": 4}))
+        _, state = self.run_edit(body, {"started_add": 1})
+        self.assertEqual(state["started_today"], 5)
+
+    def test_held_and_queued_add_and_remove(self):
+        body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "held": [{"issue": 7, "deps": [3]}],
+                                                            "queued": [{"issue": 8, "not_before": "2026-01-01T00:00:00Z"}]}))
+        _, state = self.run_edit(body, {"held_add": [{"issue": 9, "not_before": "2026-02-01T00:00:00Z"}], "held_remove": [7],
+                                        "queued_add": [{"issue": 8, "not_before": "2026-03-01T00:00:00Z"}]})
+        self.assertEqual([h["issue"] for h in state["held"]], [9])
+        self.assertEqual(state["queued"], [{"issue": 8, "not_before": "2026-03-01T00:00:00Z"}])
 
     def test_unknown_or_allow_config_keys_are_refused(self):
         for cfg in ({"repo": "example/app", "surprise": 1},

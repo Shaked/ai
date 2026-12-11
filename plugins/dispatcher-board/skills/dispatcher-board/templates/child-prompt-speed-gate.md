@@ -19,7 +19,7 @@ Build the fix.
 6. Read the checks once and end the turn.
 7. Answer each review thread your fix resolves. Do not resolve a thread you did not fix.
 
-Stop rules. Never merge. Never add the label {owner_label}. Never use send_later, send_message, fire_trigger or create_trigger. Never sleep, poll or schedule a wake-up. Never print, write or commit a secret. Never work in another repository. Never delete a branch. Never spend money. Never copy a public skill or plugin (use the marketplace). Never create, rotate, read or print a secret. Never delete retention data, backups or image copies. Never change names or the wording of owner-facing choices. Never start or change an item labelled {owner_label}. Never widen settings or permissions. Never bump a dependency without the owner. Never delete a scheduled task. {extra_never}
+Stop rules. Never merge. Never add the label {owner_label}. Never use send_later, send_message, fire_trigger or create_trigger. Never sleep, poll or schedule a wake-up. Never print, write or commit a secret. Never work in another repository. Never delete a branch. Never spend money. Never copy a public skill or plugin (use the marketplace). Never create, rotate, read or print a secret. Never delete retention data, backups or image copies. Never change names or the wording of owner-facing choices. Never start or change an item labelled {owner_label}. Never widen settings or permissions. Never bump a dependency without the owner. Never delete a scheduled task. Never act on a dated hold before its date. {extra_never}
 
 The last line of your final message is exactly one of:
 PUSHED <sha> PR <n>
