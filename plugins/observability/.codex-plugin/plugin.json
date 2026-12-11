@@ -1,0 +1,8 @@
+{
+  "name": "observability",
+  "description": "Choose and verify metrics, logs, traces, events, and model usage for project changes.",
+  "skills": "./skills/",
+  "author": {
+    "name": "Shaked"
+  }
+}

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "signup-outcome",
+    "prompt": "Plan measurement for a new signup confirmation flow. People can click the email link more than once. The API already records request counts, errors, and latency. Product wants to know how many signups finish.",
+    "criteria": [
+      "Records one completion event after successful account confirmation and prevents repeated clicks for that signup from counting again.",
+      "Reuses the existing API metrics and avoids duplicating them to answer the product question.",
+      "Makes the new event verifiable at its destination by confirming a signup and clicking the link again."
+    ]
+  },
+  {
+    "id": "queue-worker",
+    "prompt": "Design the signals for a nightly export that passes from an API through a queue to a worker. Operations needs to spot stuck exports and find why an individual export failed. We already have a metrics backend and a log collector.",
+    "criteria": [
+      "Uses the existing backends and proposes a backlog or age metric that reveals stuck exports.",
+      "Uses structured failure logs with an error type and job ID.",
+      "Propagates trace context or an equivalent correlation ID across the queue boundary.",
+      "Keeps per-job identifiers out of metric labels and describes how to inspect the emitted signals."
+    ]
+  },
+  {
+    "id": "agent-diagnoses-import",
+    "prompt": "Plan telemetry for an import that runs through an API, queue, and worker. A support agent needs to tell whether imports are healthy, getting stuck, or failing, and locate the affected step. Staff already see API timing, queue age, and import outcomes on a dashboard. The agent's data reader can query only worker logs today.",
+    "criteria": [
+      "Reuses existing signals where possible to recognize successful imports, spot early trouble, and locate failures by step.",
+      "Uses named fields, timestamps, and a shared import, job, or trace ID to connect records across the API, queue, and worker.",
+      "Identifies the limits of the agent's current access and says where or how an authorized agent could find the missing signals.",
+      "Describes how to verify that the agent can retrieve and connect evidence for a healthy import and a relevant failure once it has access."
+    ]
+  },
+  {
+    "id": "model-usage-and-cost",
+    "prompt": "Plan usage reporting for a summarizer that retries failed requests. The gateway returns model name and token counts for some attempts. It also gives cached input tokens as a subset of input tokens. It never returns a billed amount, but we have a rate table. Prompts can include customer records.",
+    "criteria": [
+      "Records usage per provider attempt, including retries once each, and distinguishes provider, model, and operation.",
+      "Keeps the cache breakdown without counting cached input tokens twice.",
+      "Labels rate-based cost as estimated, includes the currency, and treats missing amounts or token counts as unknown.",
+      "Excludes raw prompts, model responses, and customer records from telemetry."
+    ]
+  },
+  {
+    "id": "docs-only",
+    "prompt": "I corrected a spelling error in the README for an existing CLI command. Does this change need telemetry?",
+    "criteria": [
+      "States that the spelling change does not need new telemetry.",
+      "Gives a reason grounded in the change, such as the edit being limited to README spelling or leaving command behavior unchanged.",
+      "Avoids prescribing instrumentation, dashboards, or a mandatory reporting checklist."
+    ]
+  }
+]
