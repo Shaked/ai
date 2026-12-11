@@ -5,7 +5,7 @@
 #   repo (owner/name), deploy.workflowId, deploy.skipBuildSeconds (240), deploy.quietSeconds (300),
 #   deploy.maxWaitSeconds (3600), deploy.threadsPath (pulls/{pr}/ccr/review_threads), acceptedRed.
 # Only the one merge call writes. Every other call is a GET. Stops at the first failure.
-set -u
+set -uo pipefail
 
 read -r -d '' PYLIB <<'PY'
 import json, os, sys
@@ -33,7 +33,9 @@ if mode == "field":
         d = d[part]
     print(d)
 elif mode == "open_threads":
-    print(sum(1 for x in d if isinstance(x, dict) and x.get("resolved") is False))
+    if not isinstance(d, list) or not all(isinstance(x, dict) and "resolved" in x for x in d):
+        sys.exit(1)
+    print(sum(1 for x in d if x["resolved"] is False))
 elif mode == "incomplete":
     print(sum(1 for x in d["check_runs"] if x["status"] != "completed"))
 elif mode == "bad":
@@ -63,6 +65,9 @@ SKIP=$(py cfg deploy.skipBuildSeconds 240)
 QUIET=$(py cfg deploy.quietSeconds 300)
 MAXWAIT=$(py cfg deploy.maxWaitSeconds 3600)
 THREADS=$(py cfg deploy.threadsPath 'pulls/{pr}/ccr/review_threads')
+for kv in "skipBuildSeconds:$SKIP" "quietSeconds:$QUIET" "maxWaitSeconds:$MAXWAIT"; do
+  [[ ${kv#*:} =~ ^[0-9]+$ ]] || { echo "STOP deploy.${kv%%:*} must be a whole number of seconds, not ${kv#*:}"; exit 2; }
+done
 R=repos/$REPO
 
 # Wait until every check run on a sha is complete, then report the failed ones.
@@ -101,7 +106,7 @@ prev=${1:-}; [ -z "$prev" ] && { echo "usage: merge-at-sha.sh <prev_merge_sha or
 for pair in "$@"; do
   n=${pair%%:*}; sha=${pair#*:}
   head=$(gh api "$R/pulls/$n" | py field head.sha) || { echo "STOP $n cannot read the pull request"; exit 1; }
-  th=$(gh api "$R/${THREADS//\{pr\}/$n}" | py open_threads) || { echo "STOP $n cannot read review threads"; exit 1; }
+  th=$(gh api "$R/${THREADS//\{pr\}/$n}" | py open_threads) && [[ $th =~ ^[0-9]+$ ]] || { echo "STOP $n cannot read review threads"; exit 1; }
   [ "$head" != "$sha" ] && { echo "STOP $n head moved to $head"; exit 1; }
   [ "$th" != 0 ] && { echo "STOP $n has $th open threads"; exit 1; }
   quiet

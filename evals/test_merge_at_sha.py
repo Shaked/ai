@@ -11,7 +11,7 @@ STUB = """#!/bin/bash
 echo "$*" >> "$STUB_LOG"
 case "$*" in
   *"-X PUT"*) echo '{"sha": "merged1"}' ;;
-  *review_threads*) cat "$STUB_THREADS" ;;
+  *review_threads*) cat "$STUB_THREADS"; exit "${STUB_THREADS_RC:-0}" ;;
   */pulls/*) echo "{\\"head\\": {\\"sha\\": \\"$STUB_HEAD\\"}}" ;;
   */check-runs*) echo '{"check_runs": []}' ;;
   */workflows/*) echo '{"total_count": 1, "workflow_runs": [{"status": "in_progress", "conclusion": null}]}' ;;
@@ -21,7 +21,7 @@ esac
 
 
 class MergeAtShaTest(unittest.TestCase):
-    def run_script(self, args, head=SHA, threads="[]", extra=None):
+    def run_script(self, args, head=SHA, threads="[]", extra=None, threads_rc=0):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             (d / "bin").mkdir()
@@ -31,7 +31,8 @@ class MergeAtShaTest(unittest.TestCase):
             (d / "threads.json").write_text(threads)
             (d / "cfg.json").write_text(json.dumps({"repo": "example/app", "deploy": {"workflowId": 123, **(extra or {})}}))
             env = {**os.environ, "PATH": f"{d / 'bin'}:{os.environ['PATH']}", "DISPATCHER_CONFIG": str(d / "cfg.json"),
-                   "STUB_LOG": str(d / "log"), "STUB_HEAD": head, "STUB_THREADS": str(d / "threads.json")}
+                   "STUB_LOG": str(d / "log"), "STUB_HEAD": head, "STUB_THREADS": str(d / "threads.json"),
+                   "STUB_THREADS_RC": str(threads_rc)}
             result = subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60)
             log = (d / "log").read_text() if (d / "log").exists() else ""
         return result, log
@@ -47,6 +48,23 @@ class MergeAtShaTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("STOP 9 has 1 open threads", result.stdout)
         self.assertNotIn("-X PUT", log)
+
+    def test_unreadable_review_threads_stop_without_a_merge_call(self):
+        result, log = self.run_script(["-", f"9:{SHA}"], threads='{"message":"Not Found"}', threads_rc=1)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("STOP 9 cannot read review threads", result.stdout)
+        self.assertNotIn("-X PUT", log)
+
+    def test_threads_without_resolved_field_stop_without_a_merge_call(self):
+        result, log = self.run_script(["-", f"9:{SHA}"], threads='[{"id": 1}]')
+        self.assertIn("STOP 9 cannot read review threads", result.stdout)
+        self.assertNotIn("-X PUT", log)
+
+    def test_non_integer_wait_setting_stops_before_any_call(self):
+        result, log = self.run_script(["-", f"9:{SHA}"], extra={"maxWaitSeconds": "1h"})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("STOP deploy.maxWaitSeconds must be a whole number", result.stdout)
+        self.assertEqual(log, "")
 
     def test_stuck_previous_deploy_stops_at_the_wait_cap(self):
         result, log = self.run_script(["prevsha", f"9:{SHA}"], extra={"maxWaitSeconds": 0})
