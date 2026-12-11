@@ -20,4 +20,4 @@
    ```
 5. Add the hourly trigger with templates/trigger-prompt.md as its prompt, for the dispatcher session. Add a check-in about every 20 minutes while sessions run, so a silent one is noticed. Never delete a trigger: disable it to stop.
 6. Run the poll once by hand. It should print nothing but the health line.
-7. Write the board edits from now on only with `scripts/board-edit.py`; nobody edits the body by hand.
+7. Write every board edit with `scripts/board-edit.py`; nobody edits the body by hand. Its spec also takes `set` (state keys such as `last_comment_id`) and `lines` (replace a Settings or Priority line by prefix).

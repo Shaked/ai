@@ -54,6 +54,21 @@ class MergeAtShaTest(unittest.TestCase):
         self.assertIn("STOP prev deploy not success", result.stdout)
         self.assertNotIn("-X PUT", log)
 
+    def test_paginated_and_unlisted_conclusions(self):
+        lib = SCRIPT.read_text().split("PYLIB" + "\n")[0]
+        py = lib.split("<<'PY'\n")[1].split("\nPY\n")[0]
+        pages = ('{"check_runs": [{"name": "a", "status": "completed", "conclusion": "success"}]}\n'
+                 '{"check_runs": [{"name": "b", "status": "queued", "conclusion": null},'
+                 '{"name": "c", "status": "completed", "conclusion": "action_required"}]}')
+        def run(mode):
+            with tempfile.TemporaryDirectory() as d:
+                cfg = Path(d) / "c.json"
+                cfg.write_text(json.dumps({"acceptedRed": []}))
+                return subprocess.run(["python3", "-c", py, mode], input=pages, text=True, capture_output=True,
+                                      env={**os.environ, "DISPATCHER_CONFIG": str(cfg)}).stdout.strip()
+        self.assertEqual(run("incomplete"), "1")
+        self.assertEqual(run("bad"), "c")
+
     def test_threads_path_comes_from_config(self):
         result, log = self.run_script(["-", f"9:{SHA}"], head="b" * 40, extra={"threadsPath": "pulls/{pr}/threads"})
         self.assertIn("repos/example/app/pulls/9/threads", log)

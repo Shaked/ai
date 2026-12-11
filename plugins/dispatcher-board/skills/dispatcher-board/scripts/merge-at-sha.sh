@@ -20,7 +20,14 @@ if mode == "cfg":
         v = v.get(part) if isinstance(v, dict) else None
     print(sys.argv[3] if v is None else v)
     sys.exit(0)
-d = json.load(sys.stdin)
+dec, text, pos, docs = json.JSONDecoder(), sys.stdin.read(), 0, []
+while text[pos:].strip():  # gh api --paginate prints one JSON document per page
+    doc, pos = dec.raw_decode(text, pos)
+    pos += len(text[pos:]) - len(text[pos:].lstrip())
+    docs.append(doc)
+d = docs[0]
+if mode in ("incomplete", "bad"):
+    d = {"check_runs": [x for doc in docs for x in doc["check_runs"]]}
 if mode == "field":
     for part in sys.argv[2].split("."):
         d = d[part]
@@ -37,8 +44,8 @@ elif mode == "bad":
             if run["name"] == name and (concl is None or run["conclusion"] == concl):
                 return True
         return False
-    bad = ("failure", "cancelled", "timed_out")
-    print(", ".join(x["name"] for x in d["check_runs"] if x["conclusion"] in bad and not is_accepted(x)))
+    good = ("success", "neutral", "skipped")
+    print(", ".join(x["name"] for x in d["check_runs"] if x["status"] == "completed" and x["conclusion"] not in good and not is_accepted(x)))
 elif mode == "deploy":
     if d["total_count"] == 0:
         print("none")
@@ -60,10 +67,10 @@ R=repos/$REPO
 
 # Wait until every check run on a sha is complete, then report the failed ones.
 waitci(){ local S=$1 start=$SECONDS c bad
-  until c=$(gh api "$R/commits/$S/check-runs?per_page=100" | py incomplete 2>/dev/null) && [ "$c" = 0 ]; do
+  until c=$(gh api --paginate "$R/commits/$S/check-runs?per_page=100" | py incomplete 2>/dev/null) && [ "$c" = 0 ]; do
     [ $((SECONDS-start)) -ge "$MAXWAIT" ] && { echo "wait: ci $S still running after $MAXWAIT s"; return 1; }
     sleep 45; done
-  bad=$(gh api "$R/commits/$S/check-runs?per_page=100" | py bad) || return 1
+  bad=$(gh api --paginate "$R/commits/$S/check-runs?per_page=100" | py bad) || return 1
   echo "ci $S: ${bad:-green}"; [ -z "$bad" ]; }
 
 # Merge when no pull request CI runs, so the deploy job gets a runner at once. Only runs created

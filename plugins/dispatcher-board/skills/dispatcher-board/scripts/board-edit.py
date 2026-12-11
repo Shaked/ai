@@ -13,6 +13,9 @@ Spec keys, all optional:
   add          [{session, issue, title, why, model, state, branch, started}]
   started_add  n                     add n to started_today
   known_add    [issue numbers]       add to the known list when missing
+  set          {key: value}          set keys in the state block (last_comment_id, fix_rounds, ...)
+  lines        {prefix: new line}    replace the first body line that starts with prefix
+                                     (Settings and Priority lines, for example "MAX_SESSIONS:")
 """
 import json
 import os
@@ -64,8 +67,12 @@ def edit(body, spec, repo):
                 line = " | ".join(parts)
         if "health" in spec and line.startswith("Health ("):
             line = spec["health"]
+        for prefix, text in spec.get("lines", {}).items():
+            if line.startswith(prefix):
+                line = text
         out.append(line)
 
+    st["running"] = [r for r in st["running"] if r["issue"] not in remove]
     new_rows = []
     for a in spec.get("add", []):
         s = a["session"]
@@ -77,7 +84,6 @@ def edit(body, spec, repo):
             "issue": a["issue"], "branch": a["branch"], "session": s,
             "model": a["model"].lower(), "started": a["started"],
         })
-    st["running"] = [r for r in st["running"] if r["issue"] not in remove]
 
     rows = [i for i, line in enumerate(out) if ROW.match(line)]
     empty = [i for i, line in enumerate(out) if line.strip() == EMPTY_ROW]
@@ -95,6 +101,7 @@ def edit(body, spec, repo):
     elif not rows and not empty and removed_at is not None:
         out.insert(removed_at, EMPTY_ROW)
 
+    st.update(spec.get("set", {}))
     st["started_today"] += spec.get("started_add", 0)
     for k in spec.get("known_add", []):
         if k not in st["known"]:

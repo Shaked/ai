@@ -59,6 +59,19 @@ class BoardEditTest(unittest.TestCase):
         self.assertIn("Health (new)", new)
         self.assertEqual(state["running"], [])
 
+    def test_replacement_for_the_same_issue_stays_in_state(self):
+        running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
+        new, state = self.run_edit(self.body(ROW, running), {"remove": [5], "add": [add(5, "session_c")]})
+        self.assertEqual([r["session"] for r in state["running"]], ["session_c"])
+        self.assertIn("session_c", new)
+        self.assertNotIn("session_a", new.split("<!--")[0])
+
+    def test_set_and_lines_update_cursor_and_settings(self):
+        body = "MAX_SESSIONS: 5\n" + self.body(EMPTY, [])
+        new, state = self.run_edit(body, {"set": {"last_comment_id": 77}, "lines": {"MAX_SESSIONS:": "MAX_SESSIONS: 3"}})
+        self.assertEqual(state["last_comment_id"], 77)
+        self.assertTrue(new.startswith("MAX_SESSIONS: 3\n"))
+
     def test_state_update_and_valid_json(self):
         running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
         new, state = self.run_edit(self.body(ROW, running), {"state": {"5": "PR open"}})
