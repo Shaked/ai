@@ -50,4 +50,4 @@ A one-line marker in the board body, `<!-- board-state {...} -->`, holding this 
 
 ## Picker hook
 
-`poll.sh` runs `picker.command` once, and only when it prints `FILL`. The picker prints `PICK slot <n>: #<issue>` or `EMPTY slot <n>: <reason>`. Start a child for each `PICK`. An `EMPTY` leaves the slot free and is not an error.
+The poll runs `picker.command` once, inside `poll.sh`, and only when it prints `FILL`. The picker prints `PICK slot <n>: #<issue>` or `EMPTY slot <n>: <reason>`. Start a child for each `PICK`. An `EMPTY` leaves the slot free and is not an error.
