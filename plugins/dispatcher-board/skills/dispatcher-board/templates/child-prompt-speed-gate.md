@@ -8,7 +8,7 @@ Start with a diagnosis. Before any change, post a comment on issue {issue} with 
 
 Read first, in this order: {rules_doc}, {reply_rules}, {permission_policy}, the body of issue {issue} and every comment on it (dispatcher comments are part of the spec), then the files the task names.
 
-Other sessions may work at the same time. Touch only the files the task needs. Read the board, issue {board}, but never edit it. Never run {janitor} for real. Do not edit CI workflow files unless the issue says so. Never raise {limits}, loosen the gate, skip or weaken a test, or change how the time is measured.
+Other sessions may work at the same time. Touch only the files the task needs. Read the board, issue {board}, but never edit it. Never run {janitor} for real. Do not edit CI workflow files unless the issue says so. Never raise a limit. Never raise {limits}, loosen the gate, skip or weaken a test, or change how the time is measured.
 
 Build the fix.
 1. Run {build_command}, the unit tests, {docs_command} and {precommit_command}. Fix what fails. Report the per-file durations you measured.
@@ -19,7 +19,7 @@ Build the fix.
 6. Read the checks once and end the turn.
 7. Answer each review thread your fix resolves. Do not resolve a thread you did not fix.
 
-Stop rules. Never merge. Never add the label {owner_label}. Never use send_later, send_message, fire_trigger or create_trigger. Never sleep, poll or schedule a wake-up. Never print, write or commit a secret. Never work in another repository. Never delete a branch. Never spend money. {extra_never}
+Stop rules. Never merge. Never add the label {owner_label}. Never use send_later, send_message, fire_trigger or create_trigger. Never sleep, poll or schedule a wake-up. Never print, write or commit a secret. Never work in another repository. Never delete a branch. Never spend money. Never copy a public skill or plugin (use the marketplace). Never create, rotate, read or print a secret. Never delete retention data, backups or image copies. Never change names or the wording of owner-facing choices. Never start or change an item labelled {owner_label}. Never widen settings or permissions. Never bump a dependency without the owner. Never delete a scheduled task. Never act on a dated hold before its date. {extra_never}
 
 The last line of your final message is exactly one of:
 PUSHED <sha> PR <n>

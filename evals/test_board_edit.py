@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 from pathlib import Path
@@ -21,10 +22,10 @@ def add(issue, session):
 
 
 class BoardEditTest(unittest.TestCase):
-    def run_edit(self, body, spec):
+    def run_edit(self, body, spec, cfg=None):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            (d / "cfg.json").write_text(json.dumps({"repo": "example/app"}))
+            (d / "cfg.json").write_text(json.dumps(cfg or {"repo": "example/app"}))
             (d / "spec.json").write_text(json.dumps(spec))
             (d / "cur.md").write_text(body)
             env = {**os.environ, "DISPATCHER_CONFIG": str(d / "cfg.json")}
@@ -68,8 +69,8 @@ class BoardEditTest(unittest.TestCase):
 
     def test_set_and_lines_update_cursor_and_settings(self):
         body = "MAX_SESSIONS: 5\n" + self.body(EMPTY, [])
-        new, state = self.run_edit(body, {"set": {"last_comment_id": 77}, "lines": {"MAX_SESSIONS:": "MAX_SESSIONS: 3"}})
-        self.assertEqual(state["last_comment_id"], 77)
+        new, state = self.run_edit(body, {"set": {"last_id": 77}, "lines": {"MAX_SESSIONS:": "MAX_SESSIONS: 3"}})
+        self.assertEqual(state["last_id"], 77)
         self.assertTrue(new.startswith("MAX_SESSIONS: 3\n"))
 
     def test_state_update_and_valid_json(self):
@@ -77,6 +78,66 @@ class BoardEditTest(unittest.TestCase):
         new, state = self.run_edit(self.body(ROW, running), {"state": {"5": "PR open"}})
         self.assertIn("| Opus | PR open |", new)
         self.assertEqual(state["running"][0]["issue"], 5)
+
+    def test_lines_replace_only_the_first_match_and_skip_rows_and_state(self):
+        body = "MAX_SESSIONS: 5\nMAX_SESSIONS: 9\n" + self.body(EMPTY, [])
+        new, state = self.run_edit(body, {"lines": {"MAX_SESSIONS:": "MAX_SESSIONS: 3", "|": "x", "<!--": "y"}})
+        self.assertTrue(new.startswith("MAX_SESSIONS: 3\nMAX_SESSIONS: 9\n"))
+        self.assertIn(EMPTY.strip(), new)
+        self.assertEqual(state["known"], [3])
+
+    def test_state_cell_escapes_pipes(self):
+        running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
+        new, _ = self.run_edit(self.body(ROW, running), {"state": {"5": "PR a | b"}})
+        self.assertIn("| Opus | PR a \\| b |", new)
+
+    def test_reviewed_sets_the_sha_on_the_running_entry(self):
+        running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
+        _, state = self.run_edit(self.body(ROW, running), {"reviewed": {"5": "abc123"}})
+        self.assertEqual(state["running"][0]["reviewed_sha"], "abc123")
+
+    def test_started_add_tracks_the_day(self):
+        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "day": "2000-01-01", "started_today": 4}))
+        _, state = self.run_edit(body, {"started_add": 1})
+        self.assertEqual((state["day"], state["started_today"]), (today, 1))
+        body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "day": today, "started_today": 4}))
+        _, state = self.run_edit(body, {"started_add": 1})
+        self.assertEqual(state["started_today"], 5)
+
+    def test_held_and_queued_add_and_remove(self):
+        body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "held": [{"issue": 7, "deps": [3]}],
+                                                            "queued": [{"issue": 8, "not_before": "2026-01-01T00:00:00Z"}]}))
+        _, state = self.run_edit(body, {"held_add": [{"issue": 9, "not_before": "2026-02-01T00:00:00Z"}], "held_remove": [7],
+                                        "queued_add": [{"issue": 8, "not_before": "2026-03-01T00:00:00Z"}]})
+        self.assertEqual([h["issue"] for h in state["held"]], [9])
+        self.assertEqual(state["queued"], [{"issue": 8, "not_before": "2026-03-01T00:00:00Z"}])
+
+    def test_bad_hold_specs_are_refused_and_write_nothing(self):
+        for spec in ({"held_add": [{"issue": 7, "not_before": "next week"}]},
+                     {"queued_add": [{"issue": 8}]},
+                     {"queued_add": [{"issue": 8, "not_before": "2026-03-01"}]},
+                     {"held_add": [{"issue": 7, "deps": ["3"]}]},
+                     {"held_add": [{"issue": "7"}]},
+                     {"held_remove": ["7"]}):
+            with tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                (d / "cfg.json").write_text(json.dumps({"repo": "example/app"}))
+                (d / "spec.json").write_text(json.dumps(spec))
+                (d / "cur.md").write_text(self.body(EMPTY, []))
+                result = subprocess.run([sys.executable, str(SCRIPT), d / "spec.json", d / "cur.md", d / "new.md"],
+                                        env={**os.environ, "DISPATCHER_CONFIG": str(d / "cfg.json")},
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0, spec)
+                self.assertFalse((d / "new.md").exists(), spec)
+
+    def test_unknown_or_allow_config_keys_are_refused(self):
+        for cfg in ({"repo": "example/app", "surprise": 1},
+                    {"repo": "example/app", "deploy": {"allowAnything": True}},
+                    {"repo": "example/app", "reply": [{"AllowList": []}]}):
+            with self.assertRaises(subprocess.CalledProcessError) as e:
+                self.run_edit(self.body(EMPTY, []), {}, cfg)
+            self.assertIn("unknown config key", e.exception.stderr)
 
 
 if __name__ == "__main__":

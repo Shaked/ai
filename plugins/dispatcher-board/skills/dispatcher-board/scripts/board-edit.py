@@ -4,19 +4,30 @@
 usage: board-edit.py <spec.json> <current-body.md> <new-body.md>
 
 The repository comes from the dispatcher config: $DISPATCHER_CONFIG, else
-./.claude/dispatcher-board.json (key "repo", for example "example/app").
+./.claude/dispatcher-board.json (key "repo", for example "example/app"). A config
+with an unknown top-level key, or any key starting with "allow", is refused.
 
 Spec keys, all optional:
   remove       [issue numbers]       drop those rows and their state entries
   state        {"<issue>": "text"}   replace the State cell of a row
   health       "Health (...) line"   replace the line that starts with "Health ("
   add          [{session, issue, title, why, model, state, branch, started}]
-  started_add  n                     add n to started_today
+  started_add  n                     add n to started_today; sets day to today (UTC) and
+                                     resets started_today first when the day changed
+  reviewed     {"<issue>": "<sha>"}  set reviewed_sha on that running entry (after a PASS)
+  held_add     [{issue, not_before, deps}]   add to held (replaces an entry for the same issue);
+                                     not_before YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, deps integers
+  held_remove  [issue numbers]       drop those entries from held
+  queued_add   [{issue, not_before, ...}]    add to queued (replaces an entry for the same issue);
+                                     not_before required, YYYY-MM-DDTHH:MM:SSZ
+  queued_remove [issue numbers]      drop those entries from queued
   known_add    [issue numbers]       add to the known list when missing
-  set          {key: value}          set keys in the state block (last_comment_id, fix_rounds, ...)
+  set          {key: value}          set keys in the state block (last_id, fix_rounds, ...)
   lines        {prefix: new line}    replace the first body line that starts with prefix
-                                     (Settings and Priority lines, for example "MAX_SESSIONS:")
+                                     (Settings and Priority lines, for example "MAX_SESSIONS:");
+                                     table rows and the board-state line are never touched
 """
+import datetime
 import json
 import os
 import re
@@ -25,12 +36,34 @@ import sys
 EMPTY_ROW = "| (none) | Nothing running | - | - |"
 ROW = re.compile(r"^\| \[([\w-]+)\]\([^)]*\) \| \[#(\d+) ")
 STATE = re.compile(r"<!-- board-state (\{.*?\}) -->", re.S)
+CONFIG_KEYS = {
+    "repo", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
+    "labels", "neverPick", "notBefore", "trackers", "ideas", "extraNever", "models", "childPrompt",
+    "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc",
+}
+
+
+def check_keys(v, top=True):
+    if isinstance(v, dict):
+        for k, x in v.items():
+            if top and k not in CONFIG_KEYS:
+                raise SystemExit(f"unknown config key {k}")
+            if str(k).lower().startswith("allow"):
+                raise SystemExit(f"unknown config key {k}")
+            check_keys(x, False)
+    elif isinstance(v, list):
+        for x in v:
+            check_keys(x, False)
 
 
 def repo_from_config():
     path = os.environ.get("DISPATCHER_CONFIG") or "./.claude/dispatcher-board.json"
     with open(path) as f:
-        repo = json.load(f).get("repo")
+        cfg = json.load(f)
+    if not isinstance(cfg, dict):
+        raise SystemExit(f"{path} is not a JSON object")
+    check_keys(cfg)
+    repo = cfg.get("repo")
     if not repo:
         raise SystemExit(f"no repo in {path}")
     return repo
@@ -40,7 +73,33 @@ def cell(text):
     return str(text).replace("|", "\\|")
 
 
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?$")
+STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
+def is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def check_hold_specs(spec):
+    for key in ("held", "queued"):
+        if not all(is_int(n) for n in spec.get(f"{key}_remove", [])):
+            raise SystemExit(f"{key}_remove: issue numbers must be integers")
+        for e in spec.get(f"{key}_add", []):
+            if not isinstance(e, dict) or not is_int(e.get("issue")):
+                raise SystemExit(f"{key}_add: every entry needs an integer issue")
+    for e in spec.get("held_add", []):
+        if "not_before" in e and not (isinstance(e["not_before"], str) and DAY.match(e["not_before"])):
+            raise SystemExit(f"held_add: not_before must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, not {e['not_before']!r}")
+        if "deps" in e and not (isinstance(e["deps"], list) and all(is_int(d) for d in e["deps"])):
+            raise SystemExit("held_add: deps must be a list of integer issue numbers")
+    for e in spec.get("queued_add", []):
+        if not (isinstance(e.get("not_before"), str) and STAMP.match(e["not_before"])):
+            raise SystemExit(f"queued_add: not_before is required as YYYY-MM-DDTHH:MM:SSZ, not {e.get('not_before')!r}")
+
+
 def edit(body, spec, repo):
+    check_hold_specs(spec)
     m = STATE.search(body)
     if not m:
         raise SystemExit("no <!-- board-state {...} --> block in the body")
@@ -52,7 +111,7 @@ def edit(body, spec, repo):
     states = spec.get("state", {})
     base = f"https://github.com/{repo}/issues/"
 
-    out, removed_at = [], None
+    out, removed_at, used = [], None, set()
     for line in body.split("\n"):
         mm = ROW.match(line)
         if mm:
@@ -63,13 +122,16 @@ def edit(body, spec, repo):
                 continue
             if str(n) in states:
                 parts = line.split(" | ")
-                parts[-1] = states[str(n)] + " |"
+                parts[-1] = cell(states[str(n)]) + " |"
                 line = " | ".join(parts)
         if "health" in spec and line.startswith("Health ("):
             line = spec["health"]
-        for prefix, text in spec.get("lines", {}).items():
-            if line.startswith(prefix):
-                line = text
+        elif not line.startswith("|") and "<!-- board-state" not in line:
+            for prefix, text in spec.get("lines", {}).items():
+                if prefix not in used and line.startswith(prefix):
+                    used.add(prefix)
+                    line = text
+                    break
         out.append(line)
 
     st["running"] = [r for r in st["running"] if r["issue"] not in remove]
@@ -102,7 +164,20 @@ def edit(body, spec, repo):
         out.insert(removed_at, EMPTY_ROW)
 
     st.update(spec.get("set", {}))
-    st["started_today"] += spec.get("started_add", 0)
+    if "started_add" in spec:
+        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        if st.get("day") != today:
+            st["day"], st["started_today"] = today, 0
+        st["started_today"] += spec["started_add"]
+    for issue, sha in spec.get("reviewed", {}).items():
+        hit = [r for r in st["running"] if str(r["issue"]) == str(issue)]
+        if not hit:
+            raise SystemExit(f"reviewed: issue {issue} is not running")
+        for r in hit:
+            r["reviewed_sha"] = sha
+    for key in ("held", "queued"):
+        drop = set(spec.get(f"{key}_remove", [])) | {e["issue"] for e in spec.get(f"{key}_add", [])}
+        st[key] = [e for e in st.get(key, []) if e["issue"] not in drop] + list(spec.get(f"{key}_add", []))
     for k in spec.get("known_add", []):
         if k not in st["known"]:
             st["known"].append(k)
