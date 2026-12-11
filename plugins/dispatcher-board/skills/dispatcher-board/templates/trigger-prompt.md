@@ -1,0 +1,1 @@
+Load the dispatcher-board skill and run its poll turn for the repository named in the dispatcher config (.claude/dispatcher-board.json, or the file named by DISPATCHER_CONFIG). If the poll prints nothing to act on, answer in one line and end the turn.
