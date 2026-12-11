@@ -7,7 +7,7 @@
 **Claude Code**
 
 ```sh
-claude plugin marketplace add Shaked/skills
+claude plugin marketplace add Shaked/ai
 claude plugin install code-for-capabilities@shaked-plugins
 ```
 
@@ -16,7 +16,7 @@ Run `/code-for-capabilities:review-capabilities` to review a diff.
 **Codex**
 
 ```sh
-codex plugin marketplace add Shaked/skills
+codex plugin marketplace add Shaked/ai
 codex plugin add code-for-capabilities@shaked-plugins
 ```
 
@@ -48,7 +48,9 @@ Run `/templated-responses:templated-responses` with your request.
 
 ## Dispatcher Board
 
-[Dispatcher Board](plugins/dispatcher-board/skills/dispatcher-board/SKILL.md) runs a dispatcher session from one GitHub board issue. Only comments by the owner's login set `MAX_SESSIONS`, `POLL_MINUTES`, `STOP` and the priority list. A bot that posts under that login counts as the owner. The poll is one API call and a filter, so a quiet board costs one line.
+[Dispatcher Board](plugins/dispatcher-board/skills/dispatcher-board/SKILL.md) runs a dispatcher session from one GitHub board issue. It keeps up to `MAX_SESSIONS` child sessions busy, has a stronger model review the exact head of every pull request, merges by merge commit at that head, checks production, posts the handoff and closes the issue.
+
+Only the owner's comments are instructions, and a quiet board costs one poll line. A host repository adds its settings in `.claude/dispatcher-board.json` (see `references/config.md`).
 
 **Claude Code**
 
