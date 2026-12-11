@@ -1,0 +1,113 @@
+#!/bin/bash
+# Merge validated pull requests one at a time, each at the exact sha that was validated.
+# usage: merge-at-sha.sh <prev_merge_sha or -> <n:sha> ...
+# Config: $DISPATCHER_CONFIG, else ./.claude/dispatcher-board.json. Keys used:
+#   repo (owner/name), deploy.workflowId, deploy.skipBuildSeconds (240), deploy.quietSeconds (300),
+#   deploy.maxWaitSeconds (3600), deploy.threadsPath (pulls/{pr}/ccr/review_threads), acceptedRed.
+# Only the one merge call writes. Every other call is a GET. Stops at the first failure.
+set -u
+
+read -r -d '' PYLIB <<'PY'
+import json, os, sys
+mode = sys.argv[1]
+def load_cfg():
+    path = os.environ.get("DISPATCHER_CONFIG") or "./.claude/dispatcher-board.json"
+    with open(path) as f:
+        return json.load(f)
+if mode == "cfg":
+    v = load_cfg()
+    for part in sys.argv[2].split("."):
+        v = v.get(part) if isinstance(v, dict) else None
+    print(sys.argv[3] if v is None else v)
+    sys.exit(0)
+dec, text, pos, docs = json.JSONDecoder(), sys.stdin.read(), 0, []
+while text[pos:].strip():  # gh api --paginate prints one JSON document per page
+    doc, pos = dec.raw_decode(text, pos)
+    pos += len(text[pos:]) - len(text[pos:].lstrip())
+    docs.append(doc)
+d = docs[0]
+if mode in ("incomplete", "bad"):
+    d = {"check_runs": [x for doc in docs for x in doc["check_runs"]]}
+if mode == "field":
+    for part in sys.argv[2].split("."):
+        d = d[part]
+    print(d)
+elif mode == "open_threads":
+    print(sum(1 for x in d if isinstance(x, dict) and x.get("resolved") is False))
+elif mode == "incomplete":
+    print(sum(1 for x in d["check_runs"] if x["status"] != "completed"))
+elif mode == "bad":
+    accepted = load_cfg().get("acceptedRed") or []
+    def is_accepted(run):
+        for a in accepted:
+            name, concl = (a, None) if isinstance(a, str) else (a.get("name"), a.get("conclusion"))
+            if run["name"] == name and (concl is None or run["conclusion"] == concl):
+                return True
+        return False
+    good = ("success", "neutral", "skipped")
+    print(", ".join(x["name"] for x in d["check_runs"] if x["status"] == "completed" and x["conclusion"] not in good and not is_accepted(x)))
+elif mode == "deploy":
+    if d["total_count"] == 0:
+        print("none")
+    else:
+        r = d["workflow_runs"][0]
+        print(r["conclusion"] if r["status"] == "completed" and r["conclusion"] else "pending")
+PY
+
+py(){ python3 -c "$PYLIB" "$@"; }
+
+if ! REPO=$(py cfg repo "" 2>/dev/null) || [ -z "$REPO" ]; then echo "STOP no repo in the dispatcher config"; exit 2; fi
+WF=$(py cfg deploy.workflowId "")
+[ -z "$WF" ] && { echo "STOP no deploy.workflowId in the dispatcher config"; exit 2; }
+SKIP=$(py cfg deploy.skipBuildSeconds 240)
+QUIET=$(py cfg deploy.quietSeconds 300)
+MAXWAIT=$(py cfg deploy.maxWaitSeconds 3600)
+THREADS=$(py cfg deploy.threadsPath 'pulls/{pr}/ccr/review_threads')
+R=repos/$REPO
+
+# Wait until every check run on a sha is complete, then report the failed ones.
+waitci(){ local S=$1 start=$SECONDS c bad
+  until c=$(gh api --paginate "$R/commits/$S/check-runs?per_page=100" | py incomplete 2>/dev/null) && [ "$c" = 0 ]; do
+    [ $((SECONDS-start)) -ge "$MAXWAIT" ] && { echo "wait: ci $S still running after $MAXWAIT s"; return 1; }
+    sleep 45; done
+  bad=$(gh api --paginate "$R/commits/$S/check-runs?per_page=100" | py bad) || return 1
+  echo "ci $S: ${bad:-green}"; [ -z "$bad" ]; }
+
+# Merge when no pull request CI runs, so the deploy job gets a runner at once. Only runs created
+# in the last hour count: GitHub keeps old runs listed as in_progress for good.
+quiet(){ local t=0 q st c since
+  while [ "$t" -lt "$QUIET" ]; do q=0
+    since=$(date -u -d '-60 min' +%FT%TZ 2>/dev/null || date -u -v-60M +%FT%TZ)
+    for st in in_progress queued; do
+      c=$(gh api "$R/actions/runs?event=pull_request&status=$st&created=>=$since&per_page=1" 2>/dev/null | py field total_count 2>/dev/null) || c=0
+      q=$((q+c)); done
+    [ "$q" = 0 ] && return 0; sleep 30; t=$((t+30)); done
+  echo "quiet: still $q pull request runs after $QUIET s, merging anyway"; }
+
+# A merge the host skips building has no deploy run: after SKIP seconds without one, wait for main CI only.
+waitdeploy(){ local S=$1 start=$SECONDS r
+  while :; do
+    r=$(gh api "$R/actions/workflows/$WF/runs?head_sha=$S&per_page=1" 2>/dev/null | py deploy 2>/dev/null) || r=pending
+    case $r in
+      none) if [ $((SECONDS-start)) -ge "$SKIP" ]; then echo "deploy $S: none (skipped build)"; waitci "$S"; return; fi;;
+      success|failure|cancelled|timed_out|skipped|neutral|action_required|startup_failure|stale) break;;
+    esac
+    [ $((SECONDS-start)) -ge "$MAXWAIT" ] && { echo "wait: deploy $S still running after $MAXWAIT s"; return 1; }
+    sleep 45; done
+  echo "deploy $S: $r"; [ "$r" = success ] && waitci "$S"; }
+
+prev=${1:-}; [ -z "$prev" ] && { echo "usage: merge-at-sha.sh <prev_merge_sha or -> <n:sha> ..."; exit 2; }; shift
+[ "$prev" != - ] && { waitdeploy "$prev" || { echo "STOP prev deploy not success"; exit 1; }; }
+for pair in "$@"; do
+  n=${pair%%:*}; sha=${pair#*:}
+  head=$(gh api "$R/pulls/$n" | py field head.sha) || { echo "STOP $n cannot read the pull request"; exit 1; }
+  th=$(gh api "$R/${THREADS//\{pr\}/$n}" | py open_threads) || { echo "STOP $n cannot read review threads"; exit 1; }
+  [ "$head" != "$sha" ] && { echo "STOP $n head moved to $head"; exit 1; }
+  [ "$th" != 0 ] && { echo "STOP $n has $th open threads"; exit 1; }
+  quiet
+  out=$(gh api -X PUT "$R/pulls/$n/merge" -f merge_method=merge -f sha="$sha") || { echo "STOP $n merge refused"; exit 1; }
+  m=$(echo "$out" | py field sha) || { echo "STOP $n merge refused"; exit 1; }
+  echo "merged $n as $m"
+  waitdeploy "$m" || { echo "STOP after $n: deploy not success"; exit 1; }
+done
+echo ALL-DONE
