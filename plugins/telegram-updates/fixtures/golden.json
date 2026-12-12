@@ -1,0 +1,34 @@
+{
+  "shop/status": {
+    "html": "✅ <b>shop</b> · <a href=\"https://github.com/example/app/actions/runs/1\">Production is live</a>\n9f3c2a1 Add saved carts",
+    "plain": "✅ shop · Production is live https://github.com/example/app/actions/runs/1\n9f3c2a1 Add saved carts"
+  },
+  "shop/needs-you": {
+    "html": "🙋 <b>shop</b> · <a href=\"https://github.com/example/app/pull/42#issuecomment-5001\">A PR needs you</a>\nCheckout fails for [email]\nNeeds you: Pick plan A or plan B, as [user] asked",
+    "plain": "🙋 shop · A PR needs you https://github.com/example/app/pull/42#issuecomment-5001\nCheckout fails for [email]\nNeeds you: Pick plan A or plan B, as [user] asked"
+  },
+  "shop/handoff": {
+    "html": "📦 <b>shop</b> · <a href=\"https://github.com/example/app/issues/43#issuecomment-5002\">Handoff: Search &lt;beta&gt; &amp; filters</a>\nTL;DR: search ships behind a flag; logs stay in [path]\nNeeds you: Turn on the flag when ready",
+    "plain": "📦 shop · Handoff: Search <beta> & filters https://github.com/example/app/issues/43#issuecomment-5002\nTL;DR: search ships behind a flag; logs stay in [path]\nNeeds you: Turn on the flag when ready"
+  },
+  "shop/incident": {
+    "html": "🚨 <b>shop</b> · Checkout errors over limit\n5xx at 4.1%, 3x over the 1.4% limit, since 09:10 UTC\n<a href=\"https://shop.example.net/status\">shop.example.net</a> · preview.notes.example.org",
+    "plain": "🚨 shop · Checkout errors over limit\n5xx at 4.1%, 3x over the 1.4% limit, since 09:10 UTC\nshop.example.net https://shop.example.net/status · preview.notes.example.org"
+  },
+  "notes/status": {
+    "html": "✅ <b>Notes &lt;App&gt;</b> · <a href=\"https://github.com/example/app/actions/runs/1\">Production is live</a>\n9f3c2a1 Add saved carts",
+    "plain": "✅ Notes <App> · Production is live https://github.com/example/app/actions/runs/1\n9f3c2a1 Add saved carts"
+  },
+  "notes/needs-you": {
+    "html": "🙋 <b>Notes &lt;App&gt;</b> · <a href=\"https://github.com/example/app/pull/42#issuecomment-5001\">A PR needs you</a>\nCheckout fails for [email]\nNeeds you: Pick plan A or plan B, as [user] asked",
+    "plain": "🙋 Notes <App> · A PR needs you https://github.com/example/app/pull/42#issuecomment-5001\nCheckout fails for [email]\nNeeds you: Pick plan A or plan B, as [user] asked"
+  },
+  "notes/handoff": {
+    "html": "📦 <b>Notes &lt;App&gt;</b> · <a href=\"https://github.com/example/app/issues/43#issuecomment-5002\">Handoff: Search &lt;beta&gt; &amp; filters</a>\nTL;DR: search ships behind a flag; logs stay in [path]\nNeeds you: Turn on the flag when ready",
+    "plain": "📦 Notes <App> · Handoff: Search <beta> & filters https://github.com/example/app/issues/43#issuecomment-5002\nTL;DR: search ships behind a flag; logs stay in [path]\nNeeds you: Turn on the flag when ready"
+  },
+  "notes/incident": {
+    "html": "🚨 <b>Notes &lt;App&gt;</b> · Checkout errors over limit\n5xx at 4.1%, 3x over the 1.4% limit, since 09:10 UTC\nshop.example.net · <a href=\"https://preview.notes.example.org/status\">preview.notes.example.org</a>",
+    "plain": "🚨 Notes <App> · Checkout errors over limit\n5xx at 4.1%, 3x over the 1.4% limit, since 09:10 UTC\nshop.example.net · preview.notes.example.org https://preview.notes.example.org/status"
+  }
+}

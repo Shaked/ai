@@ -19,6 +19,10 @@
     {
       "name": "shaked-stack",
       "source": "./plugins/shaked-stack"
+    },
+    {
+      "name": "telegram-updates",
+      "source": "./plugins/telegram-updates"
     }
   ],
   "metadata": {

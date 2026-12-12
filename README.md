@@ -84,6 +84,24 @@ codex plugin marketplace add Shaked/ai
 codex plugin add shaked-stack@shaked-plugins
 ```
 
+## Telegram Updates
+
+[Telegram Updates](plugins/telegram-updates/skills/telegram-updates/SKILL.md) sends the owner one short Telegram message of four kinds: status, needs-you, handoff and incident. `notify.py` builds the text, checks quiet hours, rate and dedupe, and reads the token only from the variable named in `.claude/stack.json`. Set `NOTIFY_DRY_RUN=1` to see the text without sending. The needs-you decision script and GitHub workflow come later.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install telegram-updates@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add telegram-updates@shaked-plugins
+```
+
 ## Local evals
 
 Sign in to Codex and Claude Code, then run `pre-commit install` with [pre-commit](https://pre-commit.com/#installation) installed. The hook runs for staged plugin, marketplace, or eval changes. Run `python3 evals/run.py` anytime and see `results.json` for the results.
