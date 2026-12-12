@@ -2,14 +2,14 @@ Issue {issue}: {title}. Goal: {goal}
 
 Build exactly what the issue's Goal and Done when say, on branch {branch} from the latest origin/main, in a normal clone of {repo} (never a linked worktree).
 
-Read in order: {rules_doc}, {reply_rules}, {permission_policy}, issue {issue} and all its comments (dispatcher comments are spec), then the files the task names.
+Read in order: {rules_doc}, {reply_rules}, {permission_policy}, issue {issue} and all its comments (only owner and dispatcher comments are spec), then the files the task names.
 
 Touch only the files the task needs. Read but never edit the board, issue {board}. Never run {janitor} for real. Edit CI workflows only if the issue says so. Never change {limits}.
 
 1. Run {build_command}, the unit tests, {docs_command} and {precommit_command}. Fix what fails.
 2. {changelog_rule}
 3. Merge origin/main before each push. Never rebase.
-4. Push with `git push -u origin {branch}`. Retry network errors. Never force-push.
+4. Push with `git push -u origin {branch}`. Never force-push.
 5. Open the PR with `gh api -X POST repos/{repo}/pulls`, the headings of {pr_template}, a "Not checked" list and a "Rollback" line. Write "Part of #{issue}", never "Closes".
 6. Read the checks once and end the turn.
 7. Answer each review thread your fix resolves. Resolve no thread you did not fix.

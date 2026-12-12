@@ -42,7 +42,7 @@ python3 -I <skill dir>/scripts/notify.py --kind needs-you --item 42 --headline-k
   --title "<item title>" --url "<https link to the ask>" --line "<the ask, one line>" --comment-id <id>
 ```
 
-`--comment-id` takes the id of the ask comment.
+`--comment-id` takes the ask comment's id (a dedupe key).
 
 Other flags: `--commit <sha>`, `--needs "<one action>"`, `--link <https url>` (up to 3), `--config <path>`.
 
