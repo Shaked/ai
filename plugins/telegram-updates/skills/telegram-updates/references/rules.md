@@ -1,6 +1,6 @@
 # Rate, quiet hours, dedupe
 
-The skip lines are listed in [SKILL.md](../SKILL.md). Only the `direct` transport sends in this step; `actions` prints `notify skipped: transport actions comes later`. A dry run reads the state but never writes it.
+The skip lines are listed in [SKILL.md](../SKILL.md). A dry run reads the state but never writes it.
 
 ## Dedupe
 

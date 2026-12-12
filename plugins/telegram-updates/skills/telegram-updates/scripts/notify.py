@@ -40,7 +40,7 @@ DEFAULTS = {
     "quietMode": {"incident": "loud", "needs-you": "silent", "handoff": "silent", "status": "skip"},
     "rate": {"perHour": 6, "perItemPerDay": 1}, "headlines": {},
 }
-SHARED = ("repo", "ownerLogin", "ownerName", "footer")
+SHARED = ("repo", "ownerLogin", "ownerName")
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 INVISIBLE = re.compile(r"[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 SCRUB = [
@@ -54,7 +54,7 @@ SCRUB = [
 ]
 
 
-SECRET_PARAM = re.compile(r"[?&#;](?:[\w-]*(?:token|key|secret|pass|auth|sig|code|session)[\w-]*)=", re.I)
+SECRET_PARAM = re.compile(r"[?&#;](?:[\w-]*(?:token|key|secret|pass|auth|sig|code|session|chat)[\w-]*)=", re.I)
 
 
 class ConfigError(Exception):
@@ -68,8 +68,21 @@ def clean(value, limit):
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def scrub(value, limit, names=()):
+def secret_values(cfg, env):
+    """The configured token and chat id and their parts, longest first; read only to hide them."""
+    found = set()
+    for name in (cfg["tokenEnv"], cfg["chatEnv"]):
+        value = env.get(name, "")
+        for part in (value, value.split(":", 1)[-1], value.lstrip("-"), value.removeprefix("-100")):
+            if len(part) >= 6:
+                found.add(part)
+    return sorted(found, key=len, reverse=True)
+
+
+def scrub(value, limit, names=(), secrets=()):
     text = clean(value, 1000)
+    for secret in secrets:
+        text = text.replace(secret, "[hidden]")
     for pattern, repl in SCRUB:
         text = pattern.sub(repl, text)
     for name in filter(None, names):
@@ -77,10 +90,16 @@ def scrub(value, limit, names=()):
     return clean(text, limit)
 
 
-def https_host(url):
+def https_host(url, secrets=()):
     """Host of a plain https URL; None with userinfo, a port, spaces, backslashes or secret-shaped text."""
     url = url or ""
+    try:
+        url.encode("utf-8")
+    except UnicodeEncodeError:
+        return None
     if len(url) > 500:
+        return None
+    if any(secret in u for secret in secrets for u in (url, urllib.parse.unquote(url))):
         return None
     if any(SECRET_PARAM.search(u) or any(p.search(u) for p, _ in SCRUB[:4]) for u in (url, urllib.parse.unquote(url))):
         return None
@@ -165,12 +184,13 @@ def load_config(path):
     app = cfg["appName"] or cfg["repo"].rsplit("/", 1)[-1]
     cfg["app"] = clean(app, 40) or "app"
     cfg["hosts"] = {HOSTING} | {https_host(cfg[k]) for k in ("siteUrl", "previewUrl") if cfg[k]}
+    cfg["secrets"] = []
     return cfg
 
 
-def link(url, label, hosts, plain):
+def link(url, label, cfg, plain):
     label = clean(label, 200)
-    ok = https_host(url) in hosts
+    ok = https_host(url, cfg["secrets"]) in cfg["hosts"]
     if plain:
         return f"{label} {url}" if ok else label
     return f'<a href="{html.escape(url)}">{html.escape(label)}</a>' if ok else html.escape(label)
@@ -178,9 +198,9 @@ def link(url, label, hosts, plain):
 
 def build(cfg, args, plain=False):
     """Return the message text; at most five lines."""
-    login = (cfg["ownerLogin"], cfg["ownerName"])
+    hide = {"names": (cfg["ownerLogin"], cfg["ownerName"]), "secrets": cfg["secrets"]}
     esc = (lambda s: s) if plain else html.escape
-    title = scrub(args.title, 120, login)
+    title = scrub(args.title, 120, **hide)
     kind = args.kind
     if kind in ("status", "needs-you"):
         if kind == "needs-you":
@@ -196,21 +216,21 @@ def build(cfg, args, plain=False):
     else:
         headline = title
     app = cfg["app"] if plain else f"<b>{html.escape(cfg['app'])}</b>"
-    lines = [f"{EMOJI[kind]} {app} · {link(args.url, headline, cfg['hosts'], plain)}"]
+    lines = [f"{EMOJI[kind]} {app} · {link(args.url, headline, cfg, plain)}"]
     if kind == "status":
         commit = re.sub(r"[^0-9a-f]", "", (args.commit or "").lower())[:7]
         lines.append(esc(f"{commit} {title}".strip()))
     elif kind == "needs-you":
         lines.append(esc(title))
-        ask = scrub(args.line, 120, login) or "open it and answer"
+        ask = scrub(args.line, 120, **hide) or "open it and answer"
         lines.append(esc(f"Needs you: {ask}"))
     else:
-        fact = scrub(args.line, 200 if kind == "handoff" else 120, login)
+        fact = scrub(args.line, 200 if kind == "handoff" else 120, **hide)
         if fact:
             lines.append(esc(fact))
         if args.needs:
-            lines.append(esc("Needs you: " + scrub(args.needs, 120, login)))
-    extra = [link(u, https_host(u) or "link", cfg["hosts"], plain) for u in args.link[:3]]
+            lines.append(esc("Needs you: " + scrub(args.needs, 120, **hide)))
+    extra = [link(u, https_host(u, cfg["secrets"]) or "link", cfg, plain) for u in args.link[:3]]
     if extra:
         lines.append(" · ".join(extra))
     return "\n".join(line for line in lines if line.strip())[:4000]
@@ -356,6 +376,7 @@ def main(argv=None, env=None, sender=post, now=None):
     if not cfg["enabled"] or not cfg["kinds"].get(args.kind):
         print("notify skipped: disabled")
         return 0
+    cfg["secrets"] = secret_values(cfg, env)
     try:
         html_text, plain_text = build(cfg, args), build(cfg, args, plain=True)
     except ValueError as error:
@@ -378,7 +399,7 @@ def main(argv=None, env=None, sender=post, now=None):
 
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         lock = os.open(path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    except OSError as exc:
+    except (OSError, ImportError, AttributeError) as exc:
         print(f"notify failed: {type(exc).__name__}")
         return fail
     try:

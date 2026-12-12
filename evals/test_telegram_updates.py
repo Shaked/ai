@@ -207,6 +207,13 @@ class Limits(Base):
                 code, text = self.run_notify(self.argv("incident", 91, "1"), XDG_STATE_HOME=str(home), **extra)
                 self.assertEqual((code, text), (len(extra), "notify failed: NotADirectoryError"))
 
+    def test_no_nofollow_flag(self):
+        import os
+        saved = os.O_NOFOLLOW
+        del os.O_NOFOLLOW
+        self.addCleanup(setattr, os, "O_NOFOLLOW", saved)
+        self.assertEqual(self.run_notify(self.argv("incident", 86, "1")), (0, "notify failed: AttributeError"))
+
     def test_symlinked_lock_is_not_followed(self):
         target = self.dir / "target"
         (self.state.parent / "sent.lock").symlink_to(target)
@@ -359,7 +366,8 @@ class Links(Base):
                "https://github.com/x\u200b", "http://github.com/x", "https://github.com/x?api_key=abc123",
                "https://github.com/x?access_token=abc", "https://github.com/x#sig=abc",
                "https://github.com/x?a%3D1%26api%5Fkey%3Dabc", "https://github.com/" + "x" * 500,
-               "https://github.com/o/r?a=x" + TOKEN, "https://github.com/o/r?a=999" + TOKEN]
+               "https://github.com/o/r?a=x" + TOKEN, "https://github.com/o/r?a=9999" + TOKEN,
+               "https://github.com/o/r?x=1&chat_id=" + CHAT]
         for url in bad:
             with self.subTest(url=url):
                 args = notify.parse(CASES["status"][:-2] + ["--url", url, "--link", url])
@@ -380,7 +388,7 @@ class Links(Base):
     def test_zero_width_cannot_split_a_secret(self):
         cfg = notify.load_config(self.config())
         glued = TOKEN.split(":")[1]
-        for title in (TOKEN[:5] + chr(0x200B) + TOKEN[5:], "x" + TOKEN, chr(0x0667) + TOKEN, "999" + TOKEN,
+        for title in (TOKEN[:5] + chr(0x200B) + TOKEN[5:], "x" + TOKEN, chr(0x0667) + TOKEN, "9999" + TOKEN,
                       TOKEN[:5] + chr(0xAD) + TOKEN[5:], TOKEN[:5] + chr(0x061C) + TOKEN[5:]):
             with self.subTest(title=title):
                 args = notify.parse(CASES["status"][:-2] + ["--title", title])
@@ -392,6 +400,25 @@ class Links(Base):
         cfg = notify.load_config(self.config())
         args = notify.parse(CASES["status"][:-2] + ["--title", "ask jane" + chr(0xFF20) + "example.com"])
         self.assertIn("[email]", notify.build(cfg, args, plain=True))
+
+    def test_configured_secret_values_are_hidden(self):
+        short_chat = "12345678"
+        env = {"TELEGRAM_BOT_TOKEN": TOKEN, "TELEGRAM_CHAT_ID": short_chat}
+        stub = Stub((200, {}))
+        half = TOKEN.split(":")[1]
+        argv = ["--kind", "incident", "--item", "88", "--title", "half " + half + " chat " + short_chat,
+                "--url", "https://github.com/o/r?x=" + half]
+        self.assertEqual(self.run_notify(argv, stub, secrets=False, **env), (0, "notify sent"))
+        text = stub.calls[0][1]["text"]
+        self.assertNotIn(half, text)
+        self.assertNotIn(short_chat, text)
+        self.assertNotIn("href", text)
+
+    def test_url_with_lone_surrogate_is_plain_text(self):
+        self.assertIsNone(notify.https_host("https://github.com/x" + chr(0xD800)))
+        stub = Stub((200, {}))
+        argv = ["--kind", "incident", "--item", "87", "--title", "t", "--url", "https://github.com/x" + chr(0xD800)]
+        self.assertEqual(self.run_notify(argv, stub), (0, "notify sent"))
 
     def test_lone_surrogate_is_dropped(self):
         stub = Stub((200, {}))

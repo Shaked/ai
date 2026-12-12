@@ -18,7 +18,7 @@ Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Ot
 | `rate` | `{"perHour": 6, "perItemPerDay": 1}` | See [rules.md](rules.md). |
 | `headlines` | `{}` | Extra status headlines: `{"<key>": "<words>"}`. |
 
-Shared top-level keys: `repo` (`owner/name`), `ownerLogin` (never sent), `ownerName`, `footer`.
+Shared top-level keys read here: `repo` (`owner/name`), `ownerLogin` and `ownerName` (both never sent).
 
 An unknown key in `telegram`, or any key starting with `allow` (in `telegram` at any depth, or at the top level), stops the script with `ERR:config <key>`, as does a value of the wrong type. The API host is fixed in the script; no key or variable changes it.
 
