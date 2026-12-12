@@ -38,7 +38,7 @@ Write a `'` inside a value as `'\''`.
 ## 4. Board config
 
 Without a board, skip steps 4 and 6. Otherwise write `.claude/dispatcher-board.json` from the same answers, only keys listed in the
-references/config.md in the dispatcher-board plugin's skill folder. An existing file is kept. The board number is added in step 6.
+references/config.md in the dispatcher-board skill folder. An existing file is kept. The board number is added in step 6.
 
 ## 5. Labels
 
