@@ -75,7 +75,7 @@ def repo_from_config():
         raise SystemExit(f"{path} is not a JSON object")
     check_keys(cfg)
     if "notify" in cfg and cfg["notify"] not in ("label", "workflow", "none"):
-        raise SystemExit("unknown config key notify")
+        raise SystemExit("ERR:config notify")
     repo = cfg.get("repo")
     if not repo:
         raise SystemExit(f"no repo in {path}")
