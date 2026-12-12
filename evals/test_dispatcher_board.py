@@ -187,7 +187,7 @@ class CommentFilters(PollCase):
 
 class RunningRows(PollCase):
     def test_moved_head_needs_review_again(self):
-        self.assertIn("GREEN:25:pr125:sha25:needs-review", self.poll())
+        self.assertIn("GREEN:24:pr124:sha24:reviewed", self.poll())
         self.routes[f"{R}/pulls?state=all&head=example:feat-green&per_page=1"][0]["head"]["sha"] = "sha99"
         self.routes[f"{R}/commits/sha99/check-runs?per_page=100"] = self.routes[f"{R}/commits/sha24/check-runs?per_page=100"]
         self.assertIn("GREEN:24:pr124:sha99:needs-review", self.poll())
@@ -211,6 +211,14 @@ class RunningRows(PollCase):
         self.config["acceptedRed"] = "build"
         self.assertEqual(self.poll(), ["ERR:config acceptedRed"])
 
+    def test_only_the_newest_run_of_a_check_counts(self):
+        runs = lambda *cs: {"check_runs": [{"id": i, "name": "gate", "status": "completed", "conclusion": c}
+                                           for i, c in enumerate(cs, 1)]}
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = runs("cancelled", "success")
+        self.assertIn("GREEN:26:pr126:sha26:needs-review", self.poll())
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = runs("success", "failure")
+        self.assertIn("RED:26:pr126:sha26", self.poll())
+
     def test_unfinished_check_stays_running_even_when_named(self):
         self.config["acceptedRed"] = ["CodeQL"]
         self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
@@ -230,6 +238,10 @@ class ConfigAndSafety(PollCase):
         self.assertEqual(self.poll(), ["ERR:config allowForce"])
         self.config = {**self.config, "allowAll": True}
         self.assertEqual(self.poll(), ["ERR:config allowAll"])
+
+    def test_empty_config_key_is_refused(self):
+        self.config[""] = 1
+        self.assertEqual(self.poll(), ['ERR:config ""'])
 
     def test_unknown_nested_key_is_refused(self):
         self.config["deploy"] = {"workflowId": 123, "maxWaitSeconds": 60, "threadsPath": "x", "bogus": 1}
@@ -253,6 +265,18 @@ class ConfigAndSafety(PollCase):
         state["last_id"] = "abc"
         self.set_state(state)
         self.assertEqual(self.poll(), ["ERR:no-state"])
+
+    def test_failed_board_read_prints_one_error(self):
+        del self.routes[f"{R}/issues/7"]
+        self.assertEqual(self.poll(), [f"ERR:gh {R}/issues/7"])
+
+    def test_board_issue_is_never_new(self):
+        state = self.state()
+        state.update(known=[], running=[])
+        self.set_state(state)
+        new = [x for x in self.poll() if x.startswith("NEW:")]
+        self.assertIn("NEW:12", new)
+        self.assertNotIn("NEW:7", new)
 
     def test_failed_gh_call_is_reported(self):
         del self.routes[f"{R}/issues/21"]

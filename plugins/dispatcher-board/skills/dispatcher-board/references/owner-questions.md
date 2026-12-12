@@ -23,6 +23,4 @@ Example first line: `Answer needed: the retention change waits until you reply; 
 
 If the runtime has no question tool, post the question as a board comment with the same shape and say so.
 
-## Everything else
-
-Decide it. Post a DECISION comment with the choice, the reason and a veto window of `VETO_HOURS`. Say how to stop it: the owner comments `VETO <issue number>` within `VETO_HOURS` of the DECISION comment's start time. When the window ends the poll prints `DUE:<issue>` and the dispatcher acts.
+Everything else: DECISION with veto (actions.md).

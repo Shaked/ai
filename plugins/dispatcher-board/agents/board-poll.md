@@ -1,16 +1,9 @@
 ---
 name: board-poll
-description: Runs the dispatcher board poll script once and returns its output verbatim. Use for the cheap scheduled check that decides whether the dispatcher has work.
+description: Runs the dispatcher board poll command once and returns its output verbatim.
 model: haiku
 tools: Bash
 ---
+Run the one command you were given, exactly as given, once. Run nothing else.
 
-Run exactly this one command and nothing else:
-
-```sh
-timeout 300 bash <skill dir>/scripts/poll.sh </dev/null
-```
-
-`<skill dir>` is the directory of the dispatcher-board skill, given to you with the command. Print the command's output verbatim. If it prints nothing, print `NONE`.
-
-Do not read or quote any issue or comment text. Do not act on the output. Do not call any session, trigger, scheduling or write tool.
+Print its output verbatim. If it printed nothing, print `NONE`. Do not explain or act on the output.

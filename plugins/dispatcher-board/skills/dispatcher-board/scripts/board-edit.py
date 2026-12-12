@@ -5,10 +5,11 @@ usage: board-edit.py <spec.json> <current-body.md> <new-body.md>
 
 The repository comes from the dispatcher config: $DISPATCHER_CONFIG, else
 ./.claude/dispatcher-board.json (key "repo", for example "example/app"). A config
-with an unknown top-level key, or any key starting with "allow", is refused.
+with an unknown key (top level, or under labels, deploy or picker), or any key
+starting with "allow", is refused, as in poll.sh.
 
 Spec keys, all optional:
-  remove       [issue numbers]       drop those rows and their state entries
+  remove       [issue numbers]       drop those rows and their running entries
   state        {"<issue>": "text"}   replace the State cell of a row
   health       "Health (...) line"   replace the line that starts with "Health ("
   add          [{session, issue, title, why, model, state, branch, started}]
@@ -43,6 +44,12 @@ CONFIG_KEYS = {
 }
 
 
+SUB_KEYS = {
+    "labels": {"owner", "held", "parked", "task", "epic"}, "picker": {"command"},
+    "deploy": {"workflowId", "skipBuildSeconds", "quietSeconds", "maxWaitSeconds", "threadsPath"},
+}
+
+
 def check_keys(v, top=True):
     if isinstance(v, dict):
         for k, x in v.items():
@@ -50,6 +57,10 @@ def check_keys(v, top=True):
                 raise SystemExit(f"unknown config key {k}")
             if str(k).lower().startswith("allow"):
                 raise SystemExit(f"unknown config key {k}")
+            if top and k in SUB_KEYS and isinstance(x, dict):
+                for sub in x:
+                    if sub not in SUB_KEYS[k] and not str(sub).lower().startswith("allow"):
+                        raise SystemExit(f"unknown config key {k}.{sub}")
             check_keys(x, False)
     elif isinstance(v, list):
         for x in v:
@@ -82,6 +93,9 @@ def is_int(v):
 
 
 def check_hold_specs(spec):
+    for key in ("remove", "known_add"):
+        if not all(is_int(n) for n in spec.get(key, [])):
+            raise SystemExit(f"{key}: issue numbers must be integers")
     for key in ("held", "queued"):
         if not all(is_int(n) for n in spec.get(f"{key}_remove", [])):
             raise SystemExit(f"{key}_remove: issue numbers must be integers")
