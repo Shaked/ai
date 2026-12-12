@@ -16,7 +16,7 @@ TIERS = {
     "planner": {"claude": "fable", "codex": "inherit-parent"},
 }
 WORD = re.compile(r"^[A-Za-z0-9-]+$")
-# Shapes of model ids and secrets, built from parts; the same shapes evals/test_skill_budget.py forbids.
+# Shapes of model ids and secrets, built from parts; as in evals/test_skill_budget.py, but the bot token needs no word boundary.
 IDLIKE = re.compile(
     "|".join(
         [
@@ -64,7 +64,7 @@ def load(path, quiet=False):
         with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
         if isinstance(data, dict):
-            problems(data)  # walk once; deep nesting -> RecursionError -> unreadable
+            problems(data)  # deep nesting -> RecursionError here -> unreadable
             return data
         raise ValueError("not an object")
     except (OSError, ValueError, RecursionError):  # UnicodeDecodeError is a ValueError
