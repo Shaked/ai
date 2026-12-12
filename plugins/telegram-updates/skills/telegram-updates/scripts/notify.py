@@ -6,7 +6,6 @@ Never prints the token or the chat id. NOTIFY_DRY_RUN=1 prints the text and send
 """
 
 import argparse
-import fcntl
 import html
 import json
 import os
@@ -43,13 +42,13 @@ SHARED = ("repo", "ownerLogin", "ownerName", "footer")
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 SCRUB = [
-    (re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{20,}"), "[hidden]"),
+    (re.compile(r"\b[0-9]{6,12}:[A-Za-z0-9_-]{20,}"), "[hidden]"),
     (re.compile(r"\b(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)\S+"), "[hidden]"),
     (re.compile(r"session_\w+"), "[hidden]"),
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[email]"),
     (re.compile(r"(?<![\w/])@[A-Za-z0-9-]+"), "[user]"),
     (re.compile(r"(?:~|/home|/Users|/tmp|/root)/\S*"), "[path]"),
-    (re.compile(r"-?\d{9,}"), "[number]"),
+    (re.compile(r"-?[0-9]{9,}"), "[number]"),
 ]
 
 
@@ -66,21 +65,23 @@ def clean(value, limit):
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def scrub(value, limit, login=""):
+def scrub(value, limit, names=()):
     text = clean(value, 1000)
     for pattern, repl in SCRUB:
         text = pattern.sub(repl, text)
-    if login:
-        text = re.sub(rf"\b{re.escape(login)}\b", "[user]", text, flags=re.IGNORECASE)
+    for name in filter(None, names):
+        text = re.sub(rf"\b{re.escape(name)}\b", "[user]", text, flags=re.IGNORECASE)
     return clean(text, limit)
 
 
 def https_host(url):
     """Host of a plain https URL; None with userinfo, a port, spaces, backslashes or secret-shaped text."""
     url = url or ""
-    if CONTROL.search(url) or INVISIBLE.search(url) or re.search(r"[\s\\]", url):
+    if len(url) > 500:
         return None
-    if any(pattern.search(url) for pattern, _ in SCRUB[:4]) or SECRET_PARAM.search(url):
+    if any(SECRET_PARAM.search(u) or any(p.search(u) for p, _ in SCRUB[:4]) for u in (url, urllib.parse.unquote(url))):
+        return None
+    if CONTROL.search(url) or INVISIBLE.search(url) or re.search(r"[\s\\]", url):
         return None
     try:
         p = urllib.parse.urlsplit(url)
@@ -149,7 +150,7 @@ def load_config(path):
         try:
             assert set(quiet) == {"start", "end", "tz"}
             ZoneInfo(quiet["tz"])
-            assert all(re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", quiet[k]) for k in ("start", "end"))
+            assert all(re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", quiet[k]) for k in ("start", "end"))
         except Exception:
             raise ConfigError("telegram.quietHours")
     app = cfg["appName"] or cfg["repo"].rsplit("/", 1)[-1]
@@ -168,7 +169,7 @@ def link(url, label, hosts, plain):
 
 def build(cfg, args, plain=False):
     """Return the message text; at most five lines."""
-    login = cfg["ownerLogin"]
+    login = (cfg["ownerLogin"], cfg["ownerName"])
     esc = (lambda s: s) if plain else html.escape
     title = scrub(args.title, 120, login)
     kind = args.kind
@@ -337,10 +338,22 @@ def main(argv=None, env=None, sender=post, now=None):
     path = state_path(env)
     if env.get("NOTIFY_DRY_RUN") == "1":
         return send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_text, fail)
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with open(path.with_suffix(".lock"), "a") as lock:
+    try:
+        import fcntl  # Unix only; a dry run never needs it
+
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        lock = os.open(path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError as exc:
+        print(f"notify failed: {type(exc).__name__}")
+        return fail
+    try:
         fcntl.flock(lock, fcntl.LOCK_EX)  # one check-send-record at a time
         return send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_text, fail)
+    except OSError as exc:
+        print(f"notify failed: {type(exc).__name__}")
+        return fail
+    finally:
+        os.close(lock)
 
 
 def send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_text, fail):

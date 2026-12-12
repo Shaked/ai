@@ -171,6 +171,20 @@ class Limits(Base):
                          (0, "notify skipped: transport actions comes later"))
         self.assertEqual((stub.calls, self.state.read_text()), ([], before))
 
+    def test_state_home_is_a_file(self):
+        home = self.dir / "file"
+        home.write_text("x")
+        for extra in ({}, {"NOTIFY_FAIL_ON_ERROR": "1"}):
+            with self.subTest(extra=extra):
+                code, text = self.run_notify(self.argv("incident", 91, "1"), XDG_STATE_HOME=str(home), **extra)
+                self.assertEqual((code, text), (len(extra), "notify failed: NotADirectoryError"))
+
+    def test_symlinked_lock_is_not_followed(self):
+        target = self.dir / "target"
+        (self.state.parent / "sent.lock").symlink_to(target)
+        self.assertEqual(self.run_notify(self.argv("incident", 92, "1")), (0, "notify failed: OSError"))
+        self.assertFalse(target.exists())
+
     def test_bad_state_line_does_not_hide_later_lines(self):
         self.state.write_text("not json\n" + self.state.read_text())
         self.assertEqual(self.run_notify(CASES["needs-you"]), (0, "notify skipped: duplicate"))
@@ -217,8 +231,10 @@ class Quiet(Base):
         self.assertEqual(notify.quiet_mode(cfg, "status", self.at(21, 59)), "loud")
 
     def test_single_digit_hour_is_an_error(self):
-        path = self.config("notes", quietHours={"start": "22:00", "end": "7:00", "tz": "Europe/Berlin"})
-        self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config telegram.quietHours"))
+        for end in ("7:00", "0\u0667:00"):
+            with self.subTest(end=end):
+                path = self.config("notes", quietHours={"start": "22:00", "end": end, "tz": "Europe/Berlin"})
+                self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config telegram.quietHours"))
 
     def test_loud_silent_skip(self):
         now = self.at(23)
@@ -279,7 +295,8 @@ class Links(Base):
         bad = ["https://evil.example.com\\@github.com/x", "https://evil.example.com@github.com/x",
                "https://github.com/x\nline", "https://github.com:8443/x", "https://github.com/x?t=" + TOKEN,
                "https://github.com/x\u200b", "http://github.com/x", "https://github.com/x?api_key=abc123",
-               "https://github.com/x?access_token=abc", "https://github.com/x#sig=abc"]
+               "https://github.com/x?access_token=abc", "https://github.com/x#sig=abc",
+               "https://github.com/x?a%3D1%26api%5Fkey%3Dabc", "https://github.com/" + "x" * 500]
         for url in bad:
             with self.subTest(url=url):
                 args = notify.parse(CASES["status"][:-2] + ["--url", url, "--link", url])
@@ -291,6 +308,11 @@ class Links(Base):
                     self.assertEqual(len(text.splitlines()), 3)
         self.assertEqual(notify.https_host("https://github.com/example/app/pull/1#issuecomment-7640204345"),
                          "github.com")
+
+    def test_owner_name_is_scrubbed(self):
+        cfg = notify.load_config(self.config())
+        args = notify.parse(CASES["status"][:-2] + ["--title", "Owner asked for this"])
+        self.assertNotIn("Owner", notify.build(cfg, args, plain=True))
 
     def test_zero_width_cannot_split_a_secret(self):
         cfg = notify.load_config(self.config())
@@ -325,7 +347,7 @@ class ScriptHygiene(unittest.TestCase):
     def test_requests_only_to_api(self):
         self.assertEqual(self.source.count("urllib.request.Request("), 1)
         self.assertIn('Request(f"{API}/bot{token}/{method}"', self.source)
-        self.assertEqual(len(re.findall(r"\.open\(|urlopen\(", self.source)), 1)
+        self.assertEqual(len(re.findall(r"(?<!os)\.open\(|urlopen\(", self.source)), 1)
         for module in ("http.client", "socket", "requests", "subprocess"):
             self.assertNotRegex(self.source, rf"^\s*(?:import|from) {module}\b", module)
         self.assertNotRegex(self.source, r"environ\[|getenv\(")

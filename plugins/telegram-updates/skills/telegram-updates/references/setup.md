@@ -27,6 +27,8 @@ Set `"telegram": {"enabled": true, "transport": "direct"}` in `.claude/stack.jso
 NOTIFY_DRY_RUN=1 python3 -I <skill dir>/scripts/notify.py --kind incident --item 1 --title "Setup check"
 ```
 
+Sending needs a Unix system (it locks the state file with `fcntl`); a dry run works anywhere.
+
 ## Turn it off
 
 Set `enabled` to `false`, or turn a kind off in `kinds`. To stop everything at once, delete the two secrets or revoke the token with `@BotFather` (`/revoke`).

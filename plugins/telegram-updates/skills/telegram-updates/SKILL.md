@@ -42,12 +42,12 @@ python3 -I <skill dir>/scripts/notify.py --kind needs-you --item 42 --headline-k
   --title "<item title>" --url "<https link to the ask>" --line "<the ask, one line>" --comment-id <id>
 ```
 
-Other flags: `--commit <sha>`, `--needs "<one action>"` (handoff, incident), `--link <https url>` (up to 3),
-`--config <path>` (default `.claude/stack.json`).
+Other flags: `--commit <sha>`, `--needs "<one action>"`, `--link <https url>` (up to 3), `--config <path>`.
 
 It prints one line: `notify sent`, `notify skipped: <reason>`
-(disabled, quiet hours, rate, duplicate, no Telegram secrets), `notify failed: <status>` or `ERR:config <key>`.
-A send error exits 0 unless `NOTIFY_FAIL_ON_ERROR=1`. Set `NOTIFY_DRY_RUN=1` to print the text without sending.
+(disabled, quiet hours, rate, duplicate, no Telegram secrets, transport actions comes later),
+`notify failed: <status>`, `ERR:config <key>` or `ERR:input <field>`.
+An error exits 0 unless `NOTIFY_FAIL_ON_ERROR=1`. Set `NOTIFY_DRY_RUN=1` to print the text without sending.
 
 Report the printed line as is. On `ERR:config`, fix the named key; never retry with another chat.
 
