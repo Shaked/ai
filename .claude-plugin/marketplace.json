@@ -26,6 +26,6 @@
     }
   ],
   "metadata": {
-    "description": "Shaked's plugins for code and policy review and structured responses."
+    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup and Telegram updates."
   }
 }

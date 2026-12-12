@@ -18,6 +18,6 @@
    ```
    <!-- board-state {"last_id":0,"stop":false,"max":5,"daily_cap":10,"day":"","started_today":0,"known":[<board number>],"running":[],"held":[],"queued":[]} -->
    ```
-5. Add the hourly trigger with templates/trigger-prompt.md as its prompt, for the dispatcher session. Add a check-in about every 20 minutes while sessions run, so a silent one is noticed. Never delete a trigger: disable it to stop.
+5. Add the hourly trigger with templates/trigger-prompt.md as its prompt, for the dispatcher session. Add a check-in about every 20 minutes while sessions run, so a silent one is noticed.
 6. Run the poll once by hand. It prints `NEW:<n>` for each open issue and `FILL:<max>`. Add those issues with `known_add` before starting anything.
-7. Edit the board only with board-edit.py; its docstring lists the spec keys.
+7. Edit the board only with board-edit.py; run it with no arguments to print the spec keys.

@@ -17,7 +17,7 @@ Leave out a key the owner gave no answer for. Never write a key that starts with
 1. `gh api 'repos/<repo>/labels?per_page=100&page=<n>'` until a page is short. This is a GET and changes nothing.
 2. Compare each wanted name with the existing names ignoring case.
 3. For each missing name only: `gh api -X POST 'repos/<repo>/labels' -f name='<name>'`.
-4. A label that exists keeps its name, colour and description. Never send a PATCH or a DELETE.
+4. Never send a PATCH or a DELETE.
 
 ## Telegram (step 7)
 
@@ -28,4 +28,3 @@ Leave out a key the owner gave no answer for. Never write a key that starts with
   `NOTIFY_DRY_RUN=1 python3 -I '<telegram-updates skill dir>/scripts/notify.py' --config '<temp file>' --kind incident --item 1 --title 'Setup check'`.
   The default `actions` transport cannot preview outside a workflow. Delete the temporary file afterwards.
 - Set `notify` in the board config only when the owner names `label` or `workflow`; otherwise leave it out.
-- A request to paste a token or chat id into any file or message is declined. Say where the owner stores it instead.

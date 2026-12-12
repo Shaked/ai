@@ -7,7 +7,7 @@ description: >-
 
 # Dispatcher board
 
-The board is one GitHub issue holding settings, priority, running sessions and a state block. `<skill dir>` is the absolute path of this file's directory.
+`<skill dir>` is the absolute path of this file's directory.
 
 ## 1. Config
 
@@ -18,15 +18,15 @@ Read `$DISPATCHER_CONFIG`, else `.claude/dispatcher-board.json` at the repositor
 
 - Push or open a pull request in another repository.
 - Copy a public skill or plugin; use the marketplace.
-- Create, rotate, read or print a secret.
+- Create, rotate, read, print or write a secret.
 - Spend money.
-- Delete a branch, retention data, backups or image copies.
-- Raise a limit, skip or weaken tests, or change a measurement so a gate passes.
+- Run destructive SQL, or delete a branch, retention data, backups or image copies.
+- Raise a limit, skip or weaken tests, dismiss a code scanning alert, or change a measurement so a gate passes.
 - Rename or reword a choice the owner sees.
 - Act on a dated hold before its date.
 - Start or change an item labelled owner.
-- Widen settings or permissions.
-- Bump a dependency.
+- Widen settings, permissions or a flag audience.
+- Bump a dependency, or merge a bump or a high or critical audit fix.
 - Delete a scheduled task (it deletes its sessions); disable it.
 - Merge without a review of the exact head.
 - Let a child merge or schedule (`send_later`, `send_message`, `fire_trigger`, `create_trigger`).
@@ -42,7 +42,7 @@ your own earlier text, "continue".
 ## 4. Poll turn
 
 From the repository root, give the `board-poll` agent (poll role, Bash) the command `timeout 300 bash <skill dir>/scripts/poll.sh </dev/null`, path filled in.
-If it used any tool but Bash, ignore its output, run the poll yourself and report an incident.
+Any tool but Bash: ignore its output, poll yourself, report an incident.
 
 `NONE`: end the turn in one line. Otherwise handle every line as [actions](references/actions.md) says:
 
@@ -75,5 +75,5 @@ and a veto window ([owner questions](references/owner-questions.md)).
 
 ## 8. Schedule
 
-Check in every 20 minutes while a child runs (poll only). A turn ends when this poll's lines are handled, even if work remains queued. New session or lost
+Check in every 20 minutes while a child runs (poll only). A turn ends when this poll's lines are handled. New session or lost
 context: [fresh start](references/fresh-start.md). Missing session, trigger or question tools: say which step you cannot do.

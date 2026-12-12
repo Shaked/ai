@@ -4,10 +4,7 @@ Skip lines: [SKILL.md](../SKILL.md). A dry run reads the state or run list, neve
 
 ## When each kind is sent
 
-- `needs-you`: only when `needs_you.py` prints `send <ask>`. The message is a record, never the ask: the question stays on the issue or PR.
-- `handoff`: a handoff comment is posted; the line is its TL;DR first line.
-- `incident`: something failed and is measured.
-- `status`: production live, preview ready, review started, PR merged, release published, issue closed.
+The table in [SKILL.md](../SKILL.md) says when. `needs-you` is sent only when `needs_you.py` prints `send <ask>`. A `handoff` line is the handoff comment's TL;DR first line.
 
 ## The needs-you decision
 
