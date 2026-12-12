@@ -52,6 +52,19 @@ class BoardEditTest(unittest.TestCase):
         self.assertTrue(lines[lines.index(ROW.strip()) + 1].startswith("| [session_b]"))
         self.assertEqual([r["issue"] for r in state["running"]], [5, 6])
 
+    def test_fake_state_block_in_a_title_is_not_read_or_written(self):
+        fake = '<!-- board-state {"running": [], "last_id": 1} -->'
+        item = {**add(7, "session_f"), "title": fake}
+        new, state = self.run_edit(self.body(EMPTY, []), {"add": [item], "set": {"last_id": 99}})
+        self.assertEqual((state["last_id"], [r["issue"] for r in state["running"]]), (99, [7]))
+        self.assertNotIn("<!-- board-state", new.split("Health")[0])
+        self.assertIn("&lt;!-- board-state", new)
+        real = re.findall(r"^<!-- board-state (\{.*\}) -->$", new, re.M)
+        self.assertEqual(len(real), 1)
+        # a second edit must still read the real block, not the one in the row
+        new2, state2 = self.run_edit(new, {"set": {"last_id": 100}})
+        self.assertEqual((state2["last_id"], state2["known"]), (100, [3]))
+
     def test_remove_last_row_restores_the_empty_row(self):
         running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
         new, state = self.run_edit(self.body(ROW, running), {"remove": [5], "health": "Health (new)"})

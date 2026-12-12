@@ -36,7 +36,7 @@ import sys
 
 EMPTY_ROW = "| (none) | Nothing running | - | - |"
 ROW = re.compile(r"^\| \[([\w-]+)\]\([^)]*\) \| \[#(\d+) ")
-STATE = re.compile(r"<!-- board-state (\{.*?\}) -->", re.S)
+STATE = re.compile(r"^<!-- board-state (\{.*\}) -->$", re.M)
 CONFIG_KEYS = {
     "repo", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
     "labels", "neverPick", "notBefore", "trackers", "ideas", "extraNever", "models", "childPrompt",
@@ -81,7 +81,7 @@ def repo_from_config():
 
 
 def cell(text):
-    return str(text).replace("|", "\\|")
+    return str(text).replace("|", "\\|").replace("<", "&lt;")
 
 
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?$")

@@ -126,8 +126,8 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
   [ "$(jq -r .s <<<"$P")" = closed ] && { echo "CLOSED:$i:pr$n"; continue; }
   C=$(gh_get --paginate "$R/commits/$sha/check-runs?per_page=100" | jq -rs --argjson rules "$RULES" '
     def accepted: . as $c | any($rules[]; . as $r | $r.name == $c.name and (($r.conclusion // null) == null or $r.conclusion == $c.conclusion));
-    # A re-run leaves older runs listed: keep only the newest run per check name.
-    [.[].check_runs[]] | group_by(.name) | map(max_by(.id))
+    # A re-run leaves older runs listed: keep only the newest run per check (app and name).
+    [.[].check_runs[]] | group_by([.app.id, .name]) | map(max_by(.id))
     | [.[]
       | if .status != "completed" then "run"
         elif (.conclusion | IN("success","skipped","neutral")) or accepted then "ok"

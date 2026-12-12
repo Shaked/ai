@@ -60,10 +60,11 @@ while text[pos:].strip():  # gh api --paginate prints one JSON document per page
     docs.append(doc)
 d = docs[0]
 if mode in ("incomplete", "bad"):
-    latest = {}  # a re-run leaves older runs listed: keep only the newest run per check name
+    latest = {}  # a re-run leaves older runs listed: keep only the newest run per check (app and name)
     for x in (x for doc in docs for x in doc["check_runs"]):
-        if x["name"] not in latest or (x.get("id") or 0) > (latest[x["name"]].get("id") or 0):
-            latest[x["name"]] = x
+        k = ((x.get("app") or {}).get("id"), x["name"])
+        if k not in latest or (x.get("id") or 0) >= (latest[k].get("id") or 0):
+            latest[k] = x
     d = {"check_runs": list(latest.values())}
 if mode == "field":
     for part in sys.argv[2].split("."):
@@ -170,6 +171,8 @@ for pair in "$@"; do
   out=$("$GH" api -X PUT "$R/pulls/$n/merge" -f merge_method=merge -f sha="$sha") || { echo "STOP $n merge refused"; exit 1; }
   m=$(echo "$out" | py field sha) || { echo "STOP $n merge refused"; exit 1; }
   echo "merged $n as $m"
-  waitdeploy "$m" || { echo "STOP after $n: deploy not success"; exit 1; }
+  waitdeploy "$m"; rc=$?
+  [ "$rc" = 2 ] && { echo "STOP after $n: deploy unknown: could not read main CI"; exit 1; }
+  [ "$rc" = 0 ] || { echo "STOP after $n: deploy not success"; exit 1; }
 done
 echo ALL-DONE

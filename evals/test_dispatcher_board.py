@@ -219,6 +219,18 @@ class RunningRows(PollCase):
         self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = runs("success", "failure")
         self.assertIn("RED:26:pr126:sha26", self.poll())
 
+    def test_same_check_name_from_two_apps_both_count(self):
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
+            {"id": 1, "app": {"id": 10}, "name": "gate", "status": "completed", "conclusion": "failure"},
+            {"id": 2, "app": {"id": 20}, "name": "gate", "status": "completed", "conclusion": "success"}]}
+        self.assertIn("RED:26:pr126:sha26", self.poll())
+
+    def test_runs_without_ids_keep_the_last_one(self):
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
+            {"name": "gate", "status": "completed", "conclusion": "failure"},
+            {"name": "gate", "status": "completed", "conclusion": "success"}]}
+        self.assertIn("GREEN:26:pr126:sha26:needs-review", self.poll())
+
     def test_unfinished_check_stays_running_even_when_named(self):
         self.config["acceptedRed"] = ["CodeQL"]
         self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
