@@ -1,5 +1,7 @@
 # Actions for each poll line
+
 Handle lines in the order printed. Write every board change with `python3 -I <skill dir>/scripts/board-edit.py <spec> <cur> <new>`. When a Settings line changes, set the matching state key (`max`, `stop`, `daily_cap`) in the same edit.
+
 | Line | Meaning: action |
 |---|---|
 | `ERR:config <key>` | Config missing (`file`), or a key missing, unknown, `allow...` or unparsable. Do nothing else; tell the owner. |
@@ -17,7 +19,11 @@ Handle lines in the order printed. Write every board change with `python3 -I <sk
 | `UNHOLD:<issue>` | Held date passed and `deps` closed. `held_remove`, add it to Priority. |
 | `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say what was done. |
 | `FILL:<n>` | `n` slots free under `max` and `daily_cap`. Start up to `n`: `PICK` lines first, else Priority items not held, parked, in `neverPick` or before their `notBefore`. Never two sessions on one item, branch or file set. Add `started_add`. |
+
 ## Fix rounds
+
 A validator FAIL or a `RED` sends the blocking items to the same session as one round. Keep counts in `fix_rounds` (`{"<issue>": n}`, written whole with `set`). After `MAX_FIX_ROUNDS`, post "## Blocked on you" on the issue and park it.
+
 ## DECISION with veto
+
 For a choice the owner may want to stop (start, park, reorder, risky merge), post templates/decision-comment.md and `queued_add` the issue with `not_before` = now + `VETO_HOURS`. An owner comment `VETO <issue>` cancels it (`queued_remove`). Never use this for money, secrets, deletion or product behaviour: ask the owner.

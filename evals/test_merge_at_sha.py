@@ -13,7 +13,7 @@ case "$*" in
   *"-X PUT"*) echo '{"sha": "merged1"}' ;;
   *review_threads*) cat "$STUB_THREADS"; exit "${STUB_THREADS_RC:-0}" ;;
   */pulls/*) echo "{\\"head\\": {\\"sha\\": \\"$STUB_HEAD\\"}}" ;;
-  */check-runs*) if [ -n "${STUB_CHECKS:-}" ]; then echo "$STUB_CHECKS"; else echo '{"check_runs": []}'; fi ;;
+  */check-runs*) if [ -n "${STUB_CHECKS:-}" ]; then echo "$STUB_CHECKS"; else echo '{"check_runs": []}'; fi; exit "${STUB_CHECKS_RC:-0}" ;;
   */workflows/*) echo "{\\"total_count\\": 1, \\"workflow_runs\\": [{\\"status\\": \\"${STUB_DEPLOY:-in_progress}\\", \\"conclusion\\": \\"success\\"}]}" ;;
   */actions/runs*) echo '{"total_count": 0}' ;;
 esac
@@ -68,7 +68,7 @@ class MergeAtShaTest(unittest.TestCase):
         self.assertEqual(log, "")
 
     def test_stuck_previous_deploy_stops_at_the_wait_cap(self):
-        result, log = self.run_script(["prevsha", f"9:{SHA}"], extra={"maxWaitSeconds": 0})
+        result, log = self.run_script(["c" * 40, f"9:{SHA}"], extra={"maxWaitSeconds": 0})
         self.assertEqual(result.returncode, 1)
         self.assertIn("STOP prev deploy not success", result.stdout)
         self.assertNotIn("-X PUT", log)
@@ -141,6 +141,35 @@ class MergeAtShaTest(unittest.TestCase):
             self.assertEqual(log, "")
         result, log = self.run_script(["-", f"9:{SHA}"], extra={"bogus": 1})
         self.assertIn("STOP config deploy.bogus refused", result.stdout)
+
+    def test_only_the_newest_run_of_a_check_counts(self):
+        def checks(*conclusions):
+            runs = [{"id": i, "name": "gate", "status": "completed", "conclusion": c} for i, c in enumerate(conclusions, 1)]
+            return json.dumps({"check_runs": runs})
+        result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_DEPLOY": "completed", "STUB_CHECKS": checks("cancelled", "success")})
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "ALL-DONE")
+        result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_CHECKS": checks("success", "failure")})
+        self.assertIn(f"STOP 9 checks not green on {SHA}", result.stdout)
+        self.assertNotIn("-X PUT", log)
+
+    def test_unreadable_checks_stop_after_three_tries(self):
+        result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_CHECKS_RC": "1"})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("STOP 9 cannot read checks", result.stdout)
+        self.assertEqual(log.count("check-runs"), 3)
+        self.assertNotIn("-X PUT", log)
+
+    def test_bad_prev_stops_before_any_call(self):
+        result, log = self.run_script(["prevsha", f"9:{SHA}"])
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("STOP bad prev prevsha", result.stdout)
+        self.assertEqual(log, "")
+
+    def test_empty_config_key_is_refused(self):
+        result, log = self.run_script(["-", f"9:{SHA}"], cfg_extra={"": 1})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('STOP config "" refused', result.stdout)
+        self.assertEqual(log, "")
 
     def test_threads_path_comes_from_config(self):
         result, log = self.run_script(["-", f"9:{SHA}"], head="b" * 40, extra={"threadsPath": "pulls/{pr}/threads"})

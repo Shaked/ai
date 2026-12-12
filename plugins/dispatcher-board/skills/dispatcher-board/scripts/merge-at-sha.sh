@@ -39,10 +39,13 @@ if mode == "check":
     v = load_cfg()
     if not isinstance(v, dict):
         print("file"); sys.exit(1)
-    b = bad_key(v) or next((k for k in v if k not in KEYS), None) or next(
-        (f"{k}.{s}" for k, known in SUB.items() if isinstance(v.get(k), dict) for s in v[k] if s not in known), None)
-    if b:
-        print(b); sys.exit(1)
+    b = bad_key(v)
+    if b is None:
+        b = next((k for k in v if k not in KEYS), None)
+    if b is None:
+        b = next((f"{k}.{s}" for k, known in SUB.items() if isinstance(v.get(k), dict) for s in v[k] if s not in known), None)
+    if b is not None:
+        print(b if b != "" else '""'); sys.exit(1)
     sys.exit(0)
 if mode == "cfg":
     v = load_cfg()
@@ -57,7 +60,11 @@ while text[pos:].strip():  # gh api --paginate prints one JSON document per page
     docs.append(doc)
 d = docs[0]
 if mode in ("incomplete", "bad"):
-    d = {"check_runs": [x for doc in docs for x in doc["check_runs"]]}
+    latest = {}  # a re-run leaves older runs listed: keep only the newest run per check name
+    for x in (x for doc in docs for x in doc["check_runs"]):
+        if x["name"] not in latest or (x.get("id") or 0) > (latest[x["name"]].get("id") or 0):
+            latest[x["name"]] = x
+    d = {"check_runs": list(latest.values())}
 if mode == "field":
     for part in sys.argv[2].split("."):
         d = d[part]
@@ -104,12 +111,19 @@ for kv in "skipBuildSeconds:$SKIP" "quietSeconds:$QUIET" "maxWaitSeconds:$MAXWAI
 done
 R=repos/$REPO
 
-# Wait until every check run on a sha is complete, then report the failed ones.
-waitci(){ local S=$1 start=$SECONDS c bad
-  until c=$("$GH" api --paginate "$R/commits/$S/check-runs?per_page=100" | py incomplete 2>/dev/null) && [ "$c" = 0 ]; do
+# Wait until the newest run of every check on a sha is complete, then report the failed ones.
+# Returns 2 after 3 failed reads in a row, 1 on a red check or the wait cap.
+waitci(){ local S=$1 start=$SECONDS c bad fails=0
+  while :; do
+    if c=$("$GH" api --paginate "$R/commits/$S/check-runs?per_page=100" | py incomplete 2>/dev/null); then
+      fails=0; [ "$c" = 0 ] && break
+    else
+      fails=$((fails+1)); [ "$fails" -ge 3 ] && { echo "ci $S: cannot read checks"; return 2; }
+      sleep 10; continue
+    fi
     [ $((SECONDS-start)) -ge "$MAXWAIT" ] && { echo "wait: ci $S still running after $MAXWAIT s"; return 1; }
     sleep 45; done
-  bad=$("$GH" api --paginate "$R/commits/$S/check-runs?per_page=100" | py bad) || return 1
+  bad=$("$GH" api --paginate "$R/commits/$S/check-runs?per_page=100" | py bad 2>/dev/null) || { echo "ci $S: cannot read checks"; return 2; }
   echo "ci $S: ${bad:-green}"; [ -z "$bad" ]; }
 
 # Merge when no pull request CI runs, so the deploy job gets a runner at once. Only runs created
@@ -136,6 +150,7 @@ waitdeploy(){ local S=$1 start=$SECONDS r
   echo "deploy $S: $r"; [ "$r" = success ] && waitci "$S"; }
 
 prev=${1:-}; [ -z "$prev" ] && { echo "usage: merge-at-sha.sh <prev_merge_sha or -> <n:sha> ..."; exit 2; }; shift
+[[ $prev == - || $prev =~ ^[0-9a-f]{40}$ ]] || { echo "STOP bad prev $prev"; exit 2; }
 for pair in "$@"; do
   n=${pair%%:*}; sha=${pair#*:}
   [[ $n =~ ^[0-9]+$ && $sha =~ ^[0-9a-f]{40}$ ]] || { echo "STOP bad pair $pair"; exit 2; }
@@ -143,7 +158,9 @@ done
 [ "$prev" != - ] && { waitdeploy "$prev" || { echo "STOP prev deploy not success"; exit 1; }; }
 for pair in "$@"; do
   n=${pair%%:*}; sha=${pair#*:}
-  waitci "$sha" || { echo "STOP $n checks not green on $sha"; exit 1; }
+  waitci "$sha"; rc=$?
+  [ "$rc" = 2 ] && { echo "STOP $n cannot read checks"; exit 1; }
+  [ "$rc" = 0 ] || { echo "STOP $n checks not green on $sha"; exit 1; }
   quiet
   # Read the head and the threads right before the merge call.
   head=$("$GH" api "$R/pulls/$n" | py field head.sha) || { echo "STOP $n cannot read the pull request"; exit 1; }

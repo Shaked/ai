@@ -93,8 +93,9 @@ def is_int(v):
 
 
 def check_hold_specs(spec):
-    if not all(is_int(n) for n in spec.get("remove", [])):
-        raise SystemExit("remove: issue numbers must be integers")
+    for key in ("remove", "known_add"):
+        if not all(is_int(n) for n in spec.get(key, [])):
+            raise SystemExit(f"{key}: issue numbers must be integers")
     for key in ("held", "queued"):
         if not all(is_int(n) for n in spec.get(f"{key}_remove", [])):
             raise SystemExit(f"{key}_remove: issue numbers must be integers")

@@ -120,7 +120,8 @@ class BoardEditTest(unittest.TestCase):
                      {"held_add": [{"issue": 7, "deps": ["3"]}]},
                      {"held_add": [{"issue": "7"}]},
                      {"held_remove": ["7"]},
-                     {"remove": ["7"]}):
+                     {"remove": ["7"]},
+                     {"known_add": ["7"]}):
             with tempfile.TemporaryDirectory() as d:
                 d = Path(d)
                 (d / "cfg.json").write_text(json.dumps({"repo": "example/app"}))

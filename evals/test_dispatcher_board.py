@@ -211,6 +211,14 @@ class RunningRows(PollCase):
         self.config["acceptedRed"] = "build"
         self.assertEqual(self.poll(), ["ERR:config acceptedRed"])
 
+    def test_only_the_newest_run_of_a_check_counts(self):
+        runs = lambda *cs: {"check_runs": [{"id": i, "name": "gate", "status": "completed", "conclusion": c}
+                                           for i, c in enumerate(cs, 1)]}
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = runs("cancelled", "success")
+        self.assertIn("GREEN:26:pr126:sha26:needs-review", self.poll())
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = runs("success", "failure")
+        self.assertIn("RED:26:pr126:sha26", self.poll())
+
     def test_unfinished_check_stays_running_even_when_named(self):
         self.config["acceptedRed"] = ["CodeQL"]
         self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
@@ -230,6 +238,10 @@ class ConfigAndSafety(PollCase):
         self.assertEqual(self.poll(), ["ERR:config allowForce"])
         self.config = {**self.config, "allowAll": True}
         self.assertEqual(self.poll(), ["ERR:config allowAll"])
+
+    def test_empty_config_key_is_refused(self):
+        self.config[""] = 1
+        self.assertEqual(self.poll(), ['ERR:config ""'])
 
     def test_unknown_nested_key_is_refused(self):
         self.config["deploy"] = {"workflowId": 123, "maxWaitSeconds": 60, "threadsPath": "x", "bogus": 1}

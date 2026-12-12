@@ -27,7 +27,7 @@ bad=$(jq -r --argjson k "$KEYS" '
    + [keys[] | select(. as $x | $k | index($x) | not)]
    + [sub_keys("labels"; ["owner","held","parked","task","epic"]),
       sub_keys("deploy"; ["workflowId","skipBuildSeconds","quietSeconds","maxWaitSeconds","threadsPath"]),
-      sub_keys("picker"; ["command"])]) | first // empty' <<<"$CONF")
+      sub_keys("picker"; ["command"])]) | first | if . == null then empty elif . == "" then "\"\"" else . end' <<<"$CONF")
 [ -n "$bad" ] && { echo "ERR:config $bad"; exit 0; }
 cfg() { jq -r "$1" <<<"$CONF"; }
 
@@ -126,7 +126,9 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
   [ "$(jq -r .s <<<"$P")" = closed ] && { echo "CLOSED:$i:pr$n"; continue; }
   C=$(gh_get --paginate "$R/commits/$sha/check-runs?per_page=100" | jq -rs --argjson rules "$RULES" '
     def accepted: . as $c | any($rules[]; . as $r | $r.name == $c.name and (($r.conclusion // null) == null or $r.conclusion == $c.conclusion));
-    [.[].check_runs[]
+    # A re-run leaves older runs listed: keep only the newest run per check name.
+    [.[].check_runs[]] | group_by(.name) | map(max_by(.id))
+    | [.[]
       | if .status != "completed" then "run"
         elif (.conclusion | IN("success","skipped","neutral")) or accepted then "ok"
         else "bad" end]
