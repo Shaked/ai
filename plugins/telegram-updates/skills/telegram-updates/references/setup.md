@@ -1,6 +1,6 @@
 # Setup (manual steps for the owner)
 
-An agent never does these steps. It never creates a bot, reads, prints or writes a secret, or changes the chat.
+Only the owner does these steps; see Never in [SKILL.md](../SKILL.md).
 
 ## 1. Bot
 

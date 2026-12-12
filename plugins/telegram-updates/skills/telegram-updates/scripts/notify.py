@@ -44,7 +44,7 @@ SHARED = ("repo", "ownerLogin", "ownerName", "footer")
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 INVISIBLE = re.compile(r"[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 SCRUB = [
-    (re.compile(r"(?<![0-9])[0-9]{6,12}:[A-Za-z0-9_-]{20,}"), "[hidden]"),
+    (re.compile(r"[0-9]{6,}:[A-Za-z0-9_-]{20,}"), "[hidden]"),
     (re.compile(r"(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)\S+"), "[hidden]"),
     (re.compile(r"session_\w+"), "[hidden]"),
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[email]"),
@@ -117,13 +117,16 @@ def allow_keys(node, path):
 def load_config(path):
     try:
         data = json.loads(Path(path).read_text()) if Path(path).is_file() else {}
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         raise ConfigError("file")
     if not isinstance(data, dict) or not isinstance(data.get("telegram", {}), dict):
         raise ConfigError("telegram")
     allow_keys({k: None for k in data}, "")
     tg = data.get("telegram", {})
-    allow_keys(tg, "telegram.")
+    try:
+        allow_keys(tg, "telegram.")
+    except RecursionError:
+        raise ConfigError("telegram")
     cfg = json.loads(json.dumps(DEFAULTS))
     for key, value in tg.items():
         if key not in DEFAULTS:
@@ -214,7 +217,9 @@ def build(cfg, args, plain=False):
 
 
 def state_path(env):
-    base = env.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    base = env.get("XDG_STATE_HOME", "")
+    if not os.path.isabs(base):  # a relative value would write inside the working directory
+        base = str(Path.home() / ".local" / "state")
     return Path(base) / "telegram-updates" / "sent.jsonl"
 
 
@@ -238,9 +243,15 @@ def read_state(path, now):
 def write_state(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as handle:
-        handle.write("".join(json.dumps({"key": k, "time": int(t)}) + "\n" for k, t in rows))
-    os.chmod(handle.name, 0o600)
-    os.replace(handle.name, path)
+        try:
+            handle.write("".join(json.dumps({"key": k, "time": int(t)}) + "\n" for k, t in rows))
+            handle.close()
+            os.chmod(handle.name, 0o600)
+            os.replace(handle.name, path)
+        except BaseException:
+            handle.close()
+            os.unlink(handle.name)
+            raise
 
 
 def limit_reason(cfg, kind, key, rows, now):
@@ -249,7 +260,8 @@ def limit_reason(cfg, kind, key, rows, now):
     item = key.rsplit(":", 1)[0] + ":"
     if sum(1 for k, t in rows if k.startswith(item) and now - t < 86400) >= cfg["rate"]["perItemPerDay"]:
         return "rate"
-    if kind != "incident" and sum(1 for _, t in rows if now - t < 3600) >= cfg["rate"]["perHour"]:
+    recent = sum(1 for k, t in rows if not k.startswith("incident:") and now - t < 3600)
+    if kind != "incident" and recent >= cfg["rate"]["perHour"]:
         return "rate"
     return None
 
@@ -303,8 +315,13 @@ def deliver(sender, token, chat, html_text, plain_text, silent):
     return status
 
 
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError("args")
+
+
 def parse(argv):
-    p = argparse.ArgumentParser(description="Send one short Telegram message.")
+    p = Parser(description="Send one short Telegram message.")
     p.add_argument("--kind", required=True, choices=KINDS)
     p.add_argument("--item", required=True)
     p.add_argument("--title", default="")
@@ -322,8 +339,12 @@ def parse(argv):
 def main(argv=None, env=None, sender=post, now=None):
     env = os.environ if env is None else env
     now = time.time() if now is None else now
-    args = parse(argv)
     fail = 1 if env.get("NOTIFY_FAIL_ON_ERROR") == "1" else 0
+    try:
+        args = parse(argv)
+    except ValueError:
+        print("ERR:input args")
+        return fail
     try:
         cfg = load_config(args.config)
     except ConfigError as error:
@@ -390,7 +411,10 @@ def send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_tex
     if error:
         print(f"notify failed: {error}")
         return fail
-    write_state(path, [(k, t) for k, t in read_state(path, now) if now - t < 2 * 86400] + [(key, now)])
+    try:
+        write_state(path, [(k, t) for k, t in read_state(path, now) if now - t < 2 * 86400] + [(key, now)])
+    except OSError:
+        pass  # the message went out; report it as sent, not as a failure
     print("notify sent")
     return 0
 

@@ -171,6 +171,34 @@ class Limits(Base):
                          (0, "notify skipped: transport actions comes later"))
         self.assertEqual((stub.calls, self.state.read_text()), ([], before))
 
+    def test_relative_state_home_is_ignored(self):
+        self.assertEqual(notify.state_path({"XDG_STATE_HOME": "rel"}),
+                         Path.home() / ".local" / "state" / "telegram-updates" / "sent.jsonl")
+
+    def test_state_write_error_after_send_still_says_sent(self):
+        original = notify.write_state
+
+        def broken(path, rows):
+            raise PermissionError("read-only")
+
+        notify.write_state = broken
+        self.addCleanup(setattr, notify, "write_state", original)
+        self.assertEqual(self.run_notify(self.argv("incident", 93, "1"), NOTIFY_FAIL_ON_ERROR="1"), (0, "notify sent"))
+
+    def test_state_write_cleans_temp_file(self):
+        rows = [("k", float("inf"))]  # int(inf) fails inside write_state
+        self.assertRaises(OverflowError, notify.write_state, self.state, rows)
+        self.assertEqual(sorted(p.name for p in self.state.parent.iterdir()), ["sent.jsonl"])
+
+    def test_incidents_do_not_fill_per_hour(self):
+        rows = [{"key": f"incident:example/shop#{i}:a", "time": NOW - 60} for i in range(10)]
+        self.state.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        self.assertEqual(self.run_notify(self.argv("status", 94, "1")), (0, "notify sent"))
+
+    def test_bad_flags(self):
+        self.assertEqual(self.run_notify(["--kind", "foo", "--item", "1"]), (0, "ERR:input args"))
+        self.assertEqual(self.run_notify(["--kind", "status"], NOTIFY_FAIL_ON_ERROR="1"), (1, "ERR:input args"))
+
     def test_state_home_is_a_file(self):
         home = self.dir / "file"
         home.write_text("x")
@@ -272,6 +300,17 @@ class Config(Base):
         path.write_text(json.dumps(data))
         return path
 
+    def test_deep_nesting(self):
+        deep = "[" * 100000 + "]" * 100000
+        path = self.dir / "deep.json"
+        path.write_text('{"telegram": {"labels": {"x": ' + deep + "}}}")
+        self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config file"))
+        node = {}
+        for _ in range(5000):
+            node = {"x": node}
+        path = self.write({"telegram": {"labels": node}})
+        self.assertEqual(self.run_notify(CASES["status"], config=path)[1][:10], "ERR:config")
+
     def test_unknown_key(self):
         path = self.write({"telegram": {"enabled": True, "chatId": "x"}})
         self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config telegram.chatId"))
@@ -319,7 +358,7 @@ class Links(Base):
                "https://github.com/x\u200b", "http://github.com/x", "https://github.com/x?api_key=abc123",
                "https://github.com/x?access_token=abc", "https://github.com/x#sig=abc",
                "https://github.com/x?a%3D1%26api%5Fkey%3Dabc", "https://github.com/" + "x" * 500,
-               "https://github.com/o/r?a=x" + TOKEN]
+               "https://github.com/o/r?a=x" + TOKEN, "https://github.com/o/r?a=999" + TOKEN]
         for url in bad:
             with self.subTest(url=url):
                 args = notify.parse(CASES["status"][:-2] + ["--url", url, "--link", url])
@@ -340,7 +379,7 @@ class Links(Base):
     def test_zero_width_cannot_split_a_secret(self):
         cfg = notify.load_config(self.config())
         glued = TOKEN.split(":")[1]
-        for title in (TOKEN[:5] + chr(0x200B) + TOKEN[5:], "x" + TOKEN, chr(0x0667) + TOKEN,
+        for title in (TOKEN[:5] + chr(0x200B) + TOKEN[5:], "x" + TOKEN, chr(0x0667) + TOKEN, "999" + TOKEN,
                       TOKEN[:5] + chr(0xAD) + TOKEN[5:], TOKEN[:5] + chr(0x061C) + TOKEN[5:]):
             with self.subTest(title=title):
                 args = notify.parse(CASES["status"][:-2] + ["--title", title])
