@@ -62,7 +62,10 @@ def init(args):
 def load(path, quiet=False):
     try:
         with open(path, encoding="utf-8-sig") as f:
-            return json.load(f)
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+        raise ValueError("not an object")
     except (OSError, ValueError, RecursionError):  # UnicodeDecodeError is a ValueError
         if not quiet:
             print(READ_ERR, file=sys.stderr)

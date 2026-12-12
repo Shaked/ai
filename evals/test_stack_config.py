@@ -158,7 +158,7 @@ class StackConfigTest(unittest.TestCase):
     def test_unreadable_files_give_one_line_no_traceback(self):
         self.init()
         deep = ("[" * 100000 + "]" * 100000).encode()
-        for data in (b"\xff\xfe\x00\x80binary", b"{not json", b"", deep):
+        for data in (b"\xff\xfe\x00\x80binary", b"{not json", b"", deep, b"[]", b"5", b'"x"', b"null"):
             Path(self.path).write_bytes(data)
             for cmd in ("check", "render-rule"):
                 code, out = run(cmd, "--path", self.path)
