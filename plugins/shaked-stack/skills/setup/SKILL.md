@@ -25,7 +25,7 @@ and any tier change. Skip what the owner already gave.
 ## 3. Config
 
 ```sh
-python3 -I <skill dir>/scripts/stack-config.py init --repo <repo> --owner-login <login> --owner-name <name>
+python3 -I <skill dir>/scripts/stack-config.py init --repo "<repo>" --owner-login "<login>" --owner-name "<name>"
 ```
 
 This writes `.claude/stack.json` ([references/config.md](references/config.md)).
@@ -34,13 +34,13 @@ It never overwrites. If the file exists, show the missing keys and ask before an
 ## 8. Model rule
 
 Skills name roles only: poll, child, validator, planner
-([references/model-roles.md](references/model-roles.md)). Write the rule:
+([references/model-roles.md](references/model-roles.md)). Run check first; create `.claude/rules/` if missing. Write the rule:
 
 ```sh
 python3 -I <skill dir>/scripts/stack-config.py render-rule > .claude/rules/stack-models.md
 ```
 
-Codex: add `--runtime codex` and write `.agents/stack-models.md`. Never put a model name in a skill.
+Codex: add `--runtime codex` and write `.agents/stack-models.md` (create `.agents/` if missing).
 
 ## 9. Check
 

@@ -28,11 +28,13 @@ def defaults(args):
 def init(args):
     if os.path.exists(args.path):
         try:
-            have = json.load(open(args.path))
+            with open(args.path) as f:
+                have = json.load(f)
         except (OSError, ValueError):
             have = {}
         missing = [k for k in KEYS if not isinstance(have, dict) or k not in have]
-        print(f"ERR:exists {args.path}; not overwritten; missing keys: {', '.join(missing) or 'none'}")
+        print(f"ERR:exists {args.path}; not overwritten; missing keys: {', '.join(missing) or 'none'}",
+              file=sys.stderr)
         return 1
     os.makedirs(os.path.dirname(os.path.abspath(args.path)), exist_ok=True)
     with open(args.path, "x") as f:
@@ -47,7 +49,7 @@ def load(path):
         with open(path) as f:
             return json.load(f)
     except (OSError, ValueError) as e:
-        print(f"ERR:config unreadable ({type(e).__name__})")
+        print(f"ERR:config unreadable ({type(e).__name__})", file=sys.stderr)
         return None
 
 
@@ -70,15 +72,20 @@ def problems(cfg):
     roles, tiers = cfg.get("roles"), cfg.get("tiers")
     if not isinstance(roles, dict) or not isinstance(tiers, dict):
         return out + ["roles/tiers"]
+    out += [f"roles.{r}" for r in roles if r not in ROLES]
+    out += [f"roles.{r} missing" for r in ROLES if r not in roles]
     for r, t in roles.items():
         if not isinstance(t, str) or not WORD.match(t):
             out.append(f"roles.{r}")
         elif t not in tiers:
             out.append(f"roles.{r}->{t}")
     for t, spec in tiers.items():
+        if not WORD.match(str(t)):
+            out.append("tiers.?")
         if not isinstance(spec, dict):
             out.append(f"tiers.{t}")
             continue
+        out += [f"tiers.{t}.{rt}" for rt in spec if rt not in ("claude", "codex")]
         for rt, name in spec.items():
             if not isinstance(name, str) or not WORD.match(name):
                 out.append(f"tiers.{t}.{rt}")
@@ -91,7 +98,7 @@ def check(args):
         return 1
     bad = problems(cfg)
     for b in dict.fromkeys(bad):
-        print(f"ERR:config {b}")
+        print(f"ERR:config {b}".replace("\n", " ")[:80])
     if not bad:
         print("ok")
     return 1 if bad else 0
@@ -102,14 +109,14 @@ def render(args):
     if cfg is None:
         return 1
     if problems(cfg):
-        print("ERR:config invalid; run check")
+        print("ERR:config invalid; run check", file=sys.stderr)
         return 1
-    print("# Stack models\n")
+    runtime = "Codex" if args.runtime == "codex" else "Claude Code"
+    print(f"# Stack models ({runtime})\n")
     print("Skills name roles only. This file maps roles to models; the host's own model rule wins.\n")
     for role in sorted(cfg["roles"]):
         spec = cfg["tiers"][cfg["roles"][role]]
-        print(f"{role}: {spec.get('claude', 'inherit-parent')} (Claude Code), "
-              f"{spec.get('codex', 'inherit-parent')} (Codex)")
+        print(f"{role}: {spec.get(args.runtime, 'inherit-parent')}")
     return 0
 
 

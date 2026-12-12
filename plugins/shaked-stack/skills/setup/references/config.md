@@ -12,7 +12,7 @@ Written into the host repository by `stack-config.py init`. These keys and no ot
 | tiers | tier to `{claude, codex}` |
 | telegram | `{"enabled": false}` by default |
 
-Defaults: poll=small, child=medium, validator=high, planner=planner. Tier values are in [model-roles.md](model-roles.md). Use `inherit-parent` where Codex has no name.
+Defaults: poll=small, child=medium, validator=high, planner=planner. Tier values: see model-roles.md.
 
 ```json
 {

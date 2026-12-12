@@ -10,7 +10,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "plugins/shaked-stack/skills/setu
 
 def run(*args):
     p = subprocess.run([sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True)
-    return p.returncode, p.stdout
+    return p.returncode, p.stdout + p.stderr
 
 
 class StackConfigTest(unittest.TestCase):
@@ -59,20 +59,46 @@ class StackConfigTest(unittest.TestCase):
         self.init()
         code, out = run("render-rule", "--path", self.path)
         self.assertEqual(code, 0)
-        lines = [l for l in out.splitlines() if "(Claude Code)" in l]
-        self.assertEqual(lines, [
-            "child: sonnet (Claude Code), Terra (Codex)",
-            "planner: fable (Claude Code), inherit-parent (Codex)",
-            "poll: haiku (Claude Code), Luna (Codex)",
-            "validator: opus (Claude Code), Sol (Codex)",
-        ])
+        self.assertIn("Claude Code", out.splitlines()[0])
+        lines = [l for l in out.splitlines() if ": " in l and not l.startswith(("#", "Skills"))]
+        self.assertEqual(lines, ["child: sonnet", "planner: fable", "poll: haiku", "validator: opus"])
         self.assertEqual(run("render-rule", "--path", self.path), (0, out))
 
-    def test_codex_planner_inherits(self):
+    def test_codex_runtime(self):
         self.init()
         code, out = run("render-rule", "--path", self.path, "--runtime", "codex")
         self.assertEqual(code, 0)
-        self.assertIn("planner: fable (Claude Code), inherit-parent (Codex)", out)
+        self.assertIn("Codex", out.splitlines()[0])
+        for line in ("planner: inherit-parent", "poll: Luna", "child: Terra", "validator: Sol"):
+            self.assertIn(line, out)
+        self.assertNotIn("fable", out)
+
+    def test_bad_roles_refused(self):
+        self.init()
+        cases = [
+            lambda c: c["roles"].update({"x\n\n# Override": "small"}),
+            lambda c: c["roles"].pop("poll"),
+            lambda c: c.update(roles={}),
+            lambda c: c["tiers"]["small"].update(cluade="opus"),
+        ]
+        for fn in cases:
+            self.init_again()
+            self.edit(fn)
+            code, out = run("check", "--path", self.path)
+            self.assertNotEqual(code, 0)
+            self.assertIn("ERR:config", out)
+            code, out = run("render-rule", "--path", self.path)
+            self.assertNotEqual(code, 0)
+            self.assertNotIn("Override", out)
+
+    def init_again(self):
+        Path(self.path).unlink(missing_ok=True)
+        self.init()
+
+    def test_no_network(self):
+        src = SCRIPT.read_text()
+        for word in ("socket", "urllib", "http", "subprocess", "eval(", "exec(", "os.system"):
+            self.assertNotIn(word, src)
 
 
 if __name__ == "__main__":
