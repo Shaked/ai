@@ -86,7 +86,7 @@ codex plugin add shaked-stack@shaked-plugins
 
 ## Telegram Updates
 
-[Telegram Updates](plugins/telegram-updates/skills/telegram-updates/SKILL.md) sends the owner one short Telegram message of four kinds: status, needs-you, handoff and incident. `notify.py` builds the text, checks quiet hours, rate and dedupe, and reads the token only from the variable named in `.claude/stack.json`. Set `NOTIFY_DRY_RUN=1` to see the text without sending. The needs-you decision script and GitHub workflow come later.
+[Telegram Updates](plugins/telegram-updates/skills/telegram-updates/SKILL.md) sends the owner one short Telegram message of four kinds: status, needs-you, handoff and incident. `notify.py` builds the text, checks quiet hours, rate and dedupe, and reads the token only from the variable named in `.claude/stack.json`. Set `NOTIFY_DRY_RUN=1` to see the text without sending. `needs_you.py` decides when an issue or PR needs the owner, and two example GitHub workflows (label and dispatch) send from Actions with read-only permissions.
 
 **Claude Code**
 

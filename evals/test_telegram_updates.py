@@ -165,10 +165,10 @@ class Limits(Base):
         self.assertEqual(self.run_notify(self.argv("incident", 70, "2")), (0, "notify skipped: rate"))
         self.assertEqual(self.run_notify(self.argv("incident", 72, "3")), (0, "notify sent"))
 
-    def test_actions_transport_comes_later(self):
+    def test_actions_transport_outside_actions_sends_nothing(self):
         stub, before = Stub(), self.state.read_text()
         self.assertEqual(self.run_notify(CASES["status"], stub, config=self.config(transport="actions")),
-                         (0, "notify skipped: transport actions comes later"))
+                         (0, "notify skipped: could not read runs"))
         self.assertEqual((stub.calls, self.state.read_text()), ([], before))
 
     def test_relative_state_home_is_ignored(self):
@@ -447,14 +447,15 @@ class ScriptHygiene(unittest.TestCase):
 
     def test_one_api_host(self):
         urls = set(re.findall(r"\w+://[^\s\"'/]+", self.source))
-        self.assertEqual(urls, {"https://api.telegram.org"})
+        self.assertEqual(urls, {"https://api.telegram.org", "https://api.github.com"})
         hosts = set(re.findall(r"\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|me)\b", self.source))
-        self.assertEqual(hosts, {"api.telegram.org", "github.com"})  # github.com: link allowlist only
+        self.assertEqual(hosts, {"api.telegram.org", "api.github.com", "github.com"})  # github.com: links only
 
     def test_requests_only_to_api(self):
-        self.assertEqual(self.source.count("urllib.request.Request("), 1)
+        self.assertEqual(self.source.count("urllib.request.Request("), 2)
         self.assertIn('Request(f"{API}/bot{token}/{method}"', self.source)
-        self.assertEqual(len(re.findall(r"(?<!os)\.open\(|urlopen\(", self.source)), 1)
+        self.assertIn('Request(f"{GITHUB_API}/{path}", headers=headers, method="GET")', self.source)
+        self.assertEqual(len(re.findall(r"(?<!os)\.open\(|urlopen\(", self.source)), 2)
         for module in ("http.client", "socket", "requests", "subprocess"):
             self.assertNotRegex(self.source, rf"^\s*(?:import|from) {module}\b", module)
         self.assertNotRegex(self.source, r"environ\[|getenv\(")

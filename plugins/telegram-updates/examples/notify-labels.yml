@@ -1,0 +1,59 @@
+# Copy to .github/workflows/notify-labels.yml, and notify.py and needs_you.py to .github/telegram-updates/.
+# Sends one needs-you message when the owner adds the needs-you label and the item still waits for them.
+# Every value from the event is data: it reaches the scripts only through env and "$VAR", never ${{ }} in run.
+name: notify-labels
+run-name: notify needs-you:${{ github.repository }}#${{ github.event.issue.number || github.event.pull_request.number }}:${{ github.run_id }}
+# The labeled webhook carries no timeline event id, so github.run_id stands for this label event.
+# notify.py gets the same id through --comment-id, so its dedupe key equals the run-name.
+
+on:
+  issues:
+    types: [labeled]
+  pull_request:  # never pull_request_target; fork PRs get no secrets, so they send nothing
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  notify:
+    # 'owner' must equal telegram.labels.needsYou. Owner-only: a label added by anyone else does nothing.
+    # For an organization repository, put the owner's login in place of github.repository_owner.
+    if: github.event.label.name == 'owner' && github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    concurrency:
+      group: notify-labels-${{ github.event.issue.number || github.event.pull_request.number }}-owner
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}  # the default branch only, never PR code
+          persist-credentials: false
+      - name: Decide and send
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOTIFY_WORKFLOW_FILE: notify-labels.yml
+          NOTIFY_FAIL_ON_ERROR: "1"
+          OWNER: ${{ github.repository_owner }}
+          ITEM: ${{ github.event.issue.number || github.event.pull_request.number }}
+          TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
+          URL: ${{ github.event.issue.html_url || github.event.pull_request.html_url }}
+          HEADLINE: ${{ github.event.pull_request && 'pr' || 'issue' }}
+          KEY_ID: ${{ github.run_id }}
+        run: |
+          set -eu
+          dir=.github/telegram-updates
+          # Sleeps telegram.settleSeconds (default 300), then reads the item and its timeline (GET only).
+          decision=$(python3 -I "$dir/needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --wait)
+          case "$decision" in
+            "send "*)
+              python3 -I "$dir/notify.py" --kind needs-you --item="$ITEM" --headline-key="$HEADLINE" \
+                --title="$TITLE" --url="$URL" --line="${decision#send }" --comment-id="$KEY_ID" ;;
+            *) printf '%s\n' "$decision" ;;
+          esac

@@ -22,7 +22,8 @@ import urllib.request
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API = "https://api.telegram.org"  # the only host this script calls; no setting changes it
+API = "https://api.telegram.org"  # the only host messages go to; no setting changes it
+GITHUB_API = "https://api.github.com"  # actions transport: GET of the workflow's own runs only
 HOSTING = "github.com"  # link allowlist only, never called
 KINDS = ("status", "needs-you", "handoff", "incident")
 EMOJI = {"status": "✅", "needs-you": "\U0001F64B", "handoff": "\U0001F4E6", "incident": "\U0001F6A8"}
@@ -71,9 +72,10 @@ def clean(value, limit):
 def secret_values(cfg, env):
     """The configured token and chat id and their parts, longest first; read only to hide them."""
     found = set()
-    for name in (cfg["tokenEnv"], cfg["chatEnv"]):
+    for name in (cfg["tokenEnv"], cfg["chatEnv"], "GITHUB_TOKEN"):
         value = env.get(name, "")
-        for part in (value, value.split(":", 1)[-1], value.lstrip("-"), value.removeprefix("-100")):
+        parts = (value, value.split(":", 1)[-1], value.split("_", 1)[-1], value.lstrip("-"), value.removeprefix("-100"))
+        for part in parts:
             if len(part) >= 6:
                 found.add(part)
     return sorted(found, key=len, reverse=True)
@@ -335,6 +337,62 @@ def deliver(sender, token, chat, html_text, plain_text, silent):
     return status
 
 
+def github_get(path, token):
+    """GET one GitHub API path; the parsed JSON. Raises on any failure. Never follows redirects."""
+    headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+               "User-Agent": "telegram-updates", "Authorization": f"Bearer {token}"}
+    request = urllib.request.Request(f"{GITHUB_API}/{path}", headers=headers, method="GET")
+    with urllib.request.build_opener(NoRedirect).open(request, timeout=15) as response:
+        return json.loads(response.read(20_000_000))
+
+
+def run_time(value):
+    try:
+        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).timestamp()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def run_rows(env, key, now, fetch):
+    """(key, time) rows from this workflow's successful runs in the last two days; None when unreadable.
+
+    A run's name is `notify <key>`. A successful earlier attempt of this same run counts as a row for key.
+    """
+    repo, token = env.get("GITHUB_REPOSITORY", ""), env.get("GITHUB_TOKEN", "")
+    workflow = env.get("NOTIFY_WORKFLOW_FILE", "") or "notify-dispatch.yml"
+    run_id, attempt = env.get("GITHUB_RUN_ID", ""), env.get("GITHUB_RUN_ATTEMPT", "") or "1"
+    if not (re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo) and ".." not in repo and token
+            and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}\.ya?ml", workflow) and re.fullmatch(r"[0-9]{0,20}", run_id)
+            and re.fullmatch(r"[1-9][0-9]?", attempt)):
+        return None
+    since = datetime.fromtimestamp(now - 2 * 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rows = []
+    try:
+        for number in range(1, int(attempt)):
+            if not run_id:
+                return None
+            if fetch(f"repos/{repo}/actions/runs/{run_id}/attempts/{number}", token).get("conclusion") == "success":
+                rows.append((key, now))
+        for page in range(1, 11):
+            data = fetch(f"repos/{repo}/actions/workflows/{workflow}/runs?status=success&per_page=100"
+                         f"&page={page}&created=%3E%3D{since}", token)
+            runs = data.get("workflow_runs")
+            if not isinstance(runs, list):
+                return None
+            for run in runs:
+                name, t = run.get("display_title"), run_time(run.get("created_at"))
+                if str(run.get("id")) == run_id or run.get("conclusion") != "success" or t is None:
+                    continue
+                if isinstance(name, str) and name.startswith("notify ") and math.isfinite(t) and t <= now + 60:
+                    rows.append((name[len("notify "):], t))
+            if len(runs) < 100:
+                return rows
+    except Exception:  # never print the error: it can hold the request
+        return None
+    return None  # more runs than read: fail safe
+
+
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         raise ValueError("args")
@@ -356,7 +414,7 @@ def parse(argv):
     return p.parse_args(argv)
 
 
-def main(argv=None, env=None, sender=post, now=None):
+def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
     env = os.environ if env is None else env
     now = time.time() if now is None else now
     fail = 1 if env.get("NOTIFY_FAIL_ON_ERROR") == "1" else 0
@@ -387,13 +445,23 @@ def main(argv=None, env=None, sender=post, now=None):
         print("notify skipped: quiet hours")
         return 0
     marker = re.sub(r"[^A-Za-z0-9]", "", args.comment_id or args.commit)[:40] or "-"
-    key = f"{args.kind}:{cfg['repo']}#{args.item}:{marker}"
+    message = (html_text, plain_text, mode)
     if cfg["transport"] != "direct":
-        print("notify skipped: transport actions comes later")
-        return 0
+        # The workflow's run-name is `notify <key>`; GITHUB_REPOSITORY is what the run-name holds.
+        key = f"{args.kind}:{env.get('GITHUB_REPOSITORY', '')}#{args.item}:{marker}"
+        rows = run_rows(env, key, now, fetch)
+        if rows is None:
+            print("notify skipped: could not read runs")
+            return 0
+        return send_once(cfg, args, env, sender, now, key, rows, message, fail, record=None)
+    key = f"{args.kind}:{cfg['repo']}#{args.item}:{marker}"
     path = state_path(env)
+
+    def record():
+        write_state(path, [(k, t) for k, t in read_state(path, now) if now - t < 2 * 86400] + [(key, now)])
+
     if env.get("NOTIFY_DRY_RUN") == "1":
-        return send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_text, fail)
+        return send_once(cfg, args, env, sender, now, key, read_state(path, now), message, fail, record)
     try:
         import fcntl  # Unix only; a dry run never needs it
 
@@ -404,7 +472,7 @@ def main(argv=None, env=None, sender=post, now=None):
         return fail
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)  # one check-send-record at a time
-        return send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_text, fail)
+        return send_once(cfg, args, env, sender, now, key, read_state(path, now), message, fail, record)
     except OSError as exc:
         print(f"notify failed: {type(exc).__name__}")
         return fail
@@ -412,8 +480,10 @@ def main(argv=None, env=None, sender=post, now=None):
         os.close(lock)
 
 
-def send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_text, fail):
-    reason = limit_reason(cfg, args.kind, key, read_state(path, now), now)
+def send_once(cfg, args, env, sender, now, key, rows, message, fail, record):
+    """The one dedupe, rate and send path for both transports. rows: (key, time) already sent."""
+    html_text, plain_text, mode = message
+    reason = limit_reason(cfg, args.kind, key, rows, now)
     if reason:
         print(f"notify skipped: {reason}")
         return 0
@@ -433,7 +503,8 @@ def send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_tex
         print(f"notify failed: {error}")
         return fail
     try:
-        write_state(path, [(k, t) for k, t in read_state(path, now) if now - t < 2 * 86400] + [(key, now)])
+        if record:  # direct only; for actions the successful run itself is the record
+            record()
     except OSError:
         pass  # the message went out; report it as sent, not as a failure
     print("notify sent")
