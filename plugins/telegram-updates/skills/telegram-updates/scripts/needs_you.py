@@ -144,7 +144,9 @@ def label_name(event):
 
 
 def was_announced(events, ask, comments, owner, settle, label):
-    labeled = sorted(e["at"] for e in events if e["event"] == "labeled" and same(label_name(e), label) and e["at"] > ask["at"])
+    # With an owner set, only the owner's label events ran the workflow (its owner-only `if:`); a missing actor is not the owner.
+    labeled = sorted(e["at"] for e in events if e["event"] == "labeled" and same(label_name(e), label)
+                     and e["at"] > ask["at"] and (not owner or same(login(e.get("actor")), owner)))
     for i, start in enumerate(labeled[:-1]):
         due = start + settle
         if labeled[i + 1] <= due:

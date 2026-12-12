@@ -50,8 +50,9 @@ def timeline(rows):
             out.append({"event": "commented", "created_at": iso(row[1]), "user": {"login": row[2]},
                         "body": row[3], "html_url": f"https://github.com/example/shop/issues/42#issuecomment-{i}"})
         else:
+            actor = row[3] if len(row) > 3 else TABLE["owner"]  # null: the event has no actor
             out.append({"event": row[0], "created_at": iso(row[1]), "label": {"name": row[2]},
-                        "actor": {"login": TABLE["owner"]}})
+                        "actor": None if actor is None else {"login": actor}})
     return out
 
 
