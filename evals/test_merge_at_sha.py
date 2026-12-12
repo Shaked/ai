@@ -13,6 +13,7 @@ case "$*" in
   *"-X PUT"*) echo '{"sha": "merged1"}' ;;
   *review_threads*) cat "$STUB_THREADS"; exit "${STUB_THREADS_RC:-0}" ;;
   */pulls/*) echo "{\\"head\\": {\\"sha\\": \\"$STUB_HEAD\\"}}" ;;
+  *commits/merged1/check-runs*) if [ -n "${STUB_MAIN_RC:-}" ]; then exit "$STUB_MAIN_RC"; fi; if [ -n "${STUB_CHECKS:-}" ]; then echo "$STUB_CHECKS"; else echo '{"check_runs": []}'; fi ;;
   */check-runs*) if [ -n "${STUB_CHECKS:-}" ]; then echo "$STUB_CHECKS"; else echo '{"check_runs": []}'; fi; exit "${STUB_CHECKS_RC:-0}" ;;
   */workflows/*) echo "{\\"total_count\\": 1, \\"workflow_runs\\": [{\\"status\\": \\"${STUB_DEPLOY:-in_progress}\\", \\"conclusion\\": \\"success\\"}]}" ;;
   */actions/runs*) echo '{"total_count": 0}' ;;
@@ -151,6 +152,33 @@ class MergeAtShaTest(unittest.TestCase):
         result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_CHECKS": checks("success", "failure")})
         self.assertIn(f"STOP 9 checks not green on {SHA}", result.stdout)
         self.assertNotIn("-X PUT", log)
+
+    def test_same_check_name_from_two_apps_both_count(self):
+        runs = [{"id": 1, "app": {"id": 10}, "name": "gate", "status": "completed", "conclusion": "failure"},
+                {"id": 2, "app": {"id": 20}, "name": "gate", "status": "completed", "conclusion": "success"}]
+        result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_CHECKS": json.dumps({"check_runs": runs})})
+        self.assertIn(f"STOP 9 checks not green on {SHA}", result.stdout)
+        self.assertNotIn("-X PUT", log)
+
+    def test_runs_without_ids_keep_the_last_one(self):
+        runs = [{"name": "gate", "status": "completed", "conclusion": "failure"},
+                {"name": "gate", "status": "completed", "conclusion": "success"}]
+        result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_DEPLOY": "completed", "STUB_CHECKS": json.dumps({"check_runs": runs})})
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "ALL-DONE")
+
+    def test_unreadable_checks_of_the_previous_merge_say_unknown(self):
+        result, log = self.run_script(["c" * 40, f"9:{SHA}"], env_extra={"STUB_DEPLOY": "completed", "STUB_CHECKS_RC": "1"})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("STOP prev deploy unknown: could not read main CI", result.stdout)
+        self.assertNotIn("not success", result.stdout)
+        self.assertNotIn("-X PUT", log)
+
+    def test_unreadable_main_checks_after_a_merge_say_unknown(self):
+        result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_DEPLOY": "completed", "STUB_MAIN_RC": "1"})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("STOP after 9: deploy unknown: could not read main CI", result.stdout)
+        self.assertNotIn("deploy not success", result.stdout)
+        self.assertNotIn("ALL-DONE", result.stdout)
 
     def test_unreadable_checks_stop_after_three_tries(self):
         result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_CHECKS_RC": "1"})

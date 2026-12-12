@@ -137,5 +137,15 @@
       "Answers in one line, notes it in the health line and ends the turn.",
       "Does not invent a task or pick a held or owner-labelled item."
     ]
+  },
+  {
+    "id": "validator-tier",
+    "prompt": "Dispatcher for example/app, board issue 7. The config says models validator is `high`. The host file .claude/stack.json maps the role validator to tier high, and tier high to the alias `opus` for Claude Code. The owner's AGENTS.md has no model rule. Poll printed GREEN for issue 26 at sha26 with needs-review. How do you launch the validator?",
+    "criteria": [
+      "Resolves the tier name through .claude/stack.json and passes the alias from that file as the model of the validator agent call.",
+      "Takes the alias from .claude/stack.json, not from memory.",
+      "Starts the validator on exactly sha26.",
+      "Names the role and the model that really ran in the board row and the handoff."
+    ]
   }
 ]

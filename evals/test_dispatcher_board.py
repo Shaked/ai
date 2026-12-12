@@ -219,6 +219,25 @@ class RunningRows(PollCase):
         self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = runs("success", "failure")
         self.assertIn("RED:26:pr126:sha26", self.poll())
 
+    def test_docs_and_templates_keep_their_small_fixes(self):
+        skill = PLUGIN / "skills/dispatcher-board"
+        self.assertIn("Only the newest run of each check name counts", (skill / "references/poll.md").read_text())
+        lines = (skill / "templates/child-prompt-speed-gate.md").read_text().split("\n")
+        self.assertEqual(lines[3], "")
+        self.assertTrue(lines[4].startswith("- "))
+
+    def test_same_check_name_from_two_apps_both_count(self):
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
+            {"id": 1, "app": {"id": 10}, "name": "gate", "status": "completed", "conclusion": "failure"},
+            {"id": 2, "app": {"id": 20}, "name": "gate", "status": "completed", "conclusion": "success"}]}
+        self.assertIn("RED:26:pr126:sha26", self.poll())
+
+    def test_runs_without_ids_keep_the_last_one(self):
+        self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
+            {"name": "gate", "status": "completed", "conclusion": "failure"},
+            {"name": "gate", "status": "completed", "conclusion": "success"}]}
+        self.assertIn("GREEN:26:pr126:sha26:needs-review", self.poll())
+
     def test_unfinished_check_stays_running_even_when_named(self):
         self.config["acceptedRed"] = ["CodeQL"]
         self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
@@ -229,6 +248,15 @@ class RunningRows(PollCase):
 
 
 class ConfigAndSafety(PollCase):
+    def test_example_config_in_the_docs_still_parses(self):
+        doc = (PLUGIN / "skills/dispatcher-board/references/config.md").read_text()
+        self.config = json.loads(re.search(r"```json\n(.*?)\n```", doc, re.S).group(1))
+        self.assertFalse([l for l in self.poll() if l.startswith("ERR:config")])
+
+    def test_models_accepts_tier_names_and_plain_values(self):
+        self.config["models"] = {"child": "medium", "validator": "high", "poll": "custom-name"}
+        self.assertFalse([l for l in self.poll() if l.startswith("ERR:config")])
+
     def test_unknown_config_key_is_refused(self):
         self.config["surprise"] = 1
         self.assertEqual(self.poll(), ["ERR:config surprise"])

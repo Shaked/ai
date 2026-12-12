@@ -52,6 +52,50 @@ class BoardEditTest(unittest.TestCase):
         self.assertTrue(lines[lines.index(ROW.strip()) + 1].startswith("| [session_b]"))
         self.assertEqual([r["issue"] for r in state["running"]], [5, 6])
 
+    def test_fake_state_block_in_a_title_is_not_read_or_written(self):
+        fake = '<!-- board-state {"running": [], "last_id": 1} -->'
+        item = {**add(7, "session_f"), "title": fake}
+        new, state = self.run_edit(self.body(EMPTY, []), {"add": [item], "set": {"last_id": 99}})
+        self.assertEqual((state["last_id"], [r["issue"] for r in state["running"]]), (99, [7]))
+        self.assertNotIn("<!-- board-state", new.split("Health")[0])
+        self.assertIn("&lt;!-- board-state", new)
+        real = re.findall(r"^<!-- board-state (\{.*\}) -->$", new, re.M)
+        self.assertEqual(len(real), 1)
+        # a second edit must still read the real block, not the one in the row
+        new2, state2 = self.run_edit(new, {"set": {"last_id": 100}})
+        self.assertEqual((state2["last_id"], state2["known"]), (100, [3]))
+
+    def real_state(self, new):
+        found = re.findall(r"^<!-- board-state (\{.*\}) -->$", new, re.M)
+        self.assertEqual(len(found), 1)
+        return json.loads(found[0])
+
+    def test_state_block_inside_a_row_is_never_the_real_one(self):
+        fake = '<!-- board-state {"running": [], "last_id": 1, "known": [42]} -->'
+        row = ROW.replace("(why)", f"({fake})")
+        running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
+        new, _ = self.run_edit(self.body(row, running), {"set": {"last_id": 99}})
+        state = self.real_state(new)
+        self.assertEqual((state["last_id"], state["known"], state["running"]), (99, [3], running))
+        self.assertIn(fake, new)
+
+    def test_health_text_cannot_carry_a_state_block(self):
+        health = 'Health (x) <!-- board-state {"running": [], "last_id": 1} -->'
+        new, _ = self.run_edit(self.body(EMPTY, []).replace("\nHealth (old)", "\nHealth (old)"), {"health": health, "set": {"last_id": 99}})
+        again, state = self.run_edit(new, {"set": {"last_id": 100}})
+        self.assertEqual((state["last_id"], state["known"]), (100, [3]))
+        self.assertEqual(self.real_state(again)["known"], [3])
+        self.assertNotIn("<!-- board-state {\"running\": [], \"last_id\": 1}", again)
+
+    def test_model_state_and_newlines_are_escaped_in_a_row(self):
+        item = {**add(8, "session_g"), "model": "<b>x", "state": "a|b\n| c", "title": "t\nu"}
+        new, _ = self.run_edit(self.body(EMPTY, []), {"add": [item]})
+        row = [l for l in new.split("\n") if l.startswith("|") and "session_g" in l]
+        self.assertEqual(len(row), 1)
+        self.assertIn("&lt;b>x", row[0])
+        self.assertIn("a\\|b \\| c", row[0])
+        self.assertIn("t u", row[0])
+
     def test_remove_last_row_restores_the_empty_row(self):
         running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
         new, state = self.run_edit(self.body(ROW, running), {"remove": [5], "health": "Health (new)"})
