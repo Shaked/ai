@@ -1,0 +1,45 @@
+{
+  "plugins/code-for-capabilities/skills/code-for-capabilities/SKILL.md": {
+    "reason": "trim planned: long lines 3>0",
+    "over": [
+      "long lines"
+    ]
+  },
+  "plugins/dispatcher-board/skills/dispatcher-board/SKILL.md": {
+    "reason": "trim planned: words 793>700, long lines 10>0",
+    "over": [
+      "words",
+      "long lines"
+    ]
+  },
+  "plugins/templated-responses/skills/templated-responses/SKILL.md": {
+    "reason": "trim planned: long lines 11>0",
+    "over": [
+      "long lines"
+    ]
+  },
+  "plugins/dispatcher-board/skills/dispatcher-board/references/actions.md": {
+    "reason": "trim planned: words 779>700",
+    "over": [
+      "words"
+    ]
+  },
+  "plugins/dispatcher-board/skills/dispatcher-board/references/config.md": {
+    "reason": "trim planned: words 769>700",
+    "over": [
+      "words"
+    ]
+  },
+  "plugins/dispatcher-board/skills/dispatcher-board/templates/child-prompt-speed-gate.md": {
+    "reason": "trim planned: words 489>350",
+    "over": [
+      "words"
+    ]
+  },
+  "plugins/dispatcher-board/skills/dispatcher-board/templates/child-prompt.md": {
+    "reason": "trim planned: words 412>350",
+    "over": [
+      "words"
+    ]
+  }
+}
