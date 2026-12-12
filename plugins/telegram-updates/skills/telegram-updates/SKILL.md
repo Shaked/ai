@@ -45,7 +45,7 @@ python3 -I <skill dir>/scripts/notify.py --kind needs-you --item 42 --headline-k
 Other flags: `--commit <sha>`, `--needs "<one action>"`, `--link <https url>` (up to 3), `--config <path>`.
 
 It prints one line: `notify sent`, `notify skipped: <reason>`
-(disabled, quiet hours, rate, duplicate, no Telegram secrets, transport actions comes later),
+(disabled, quiet hours, rate, duplicate, no Telegram secrets, could not read runs),
 `notify failed: <status>`, `ERR:config <key>` or `ERR:input <field>`.
 An error exits 0 unless `NOTIFY_FAIL_ON_ERROR=1`. Set `NOTIFY_DRY_RUN=1` to print the text without sending.
 
@@ -54,7 +54,14 @@ Report the printed line as is. On `ERR:config`, fix the named key; never retry w
 ## Details
 
 - Config keys and defaults: [references/config.md](references/config.md)
-- Rate, quiet hours, dedupe: [references/rules.md](references/rules.md)
-- Bot, chat, secrets, turning it off, no message: [references/setup.md](references/setup.md)
+- When each kind is sent, the needs-you decision, rate, quiet hours, dedupe: [references/rules.md](references/rules.md)
+- Bot, secrets, workflows, turning it off, no message: [references/setup.md](references/setup.md)
 
-The needs-you decision script and the GitHub workflow (`actions` transport) come later.
+## In GitHub Actions
+
+With transport actions, send only through the example workflows.
+
+- needs-you: [notify-labels.yml](../../examples/notify-labels.yml) runs `scripts/needs_you.py` when the owner
+  adds the needs-you label, and sends only when it prints `send <ask>`.
+- Others: run [notify-dispatch.yml](../../examples/notify-dispatch.yml) with only a kind (handoff, incident,
+  status) and an item number. It reads the item itself; never pass message text.
