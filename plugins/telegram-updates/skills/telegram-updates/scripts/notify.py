@@ -8,12 +8,14 @@ Never prints the token or the chat id. NOTIFY_DRY_RUN=1 prints the text and send
 import argparse
 import html
 import json
+import math
 import os
 from pathlib import Path
 import re
 import sys
 import tempfile
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -40,10 +42,10 @@ DEFAULTS = {
 }
 SHARED = ("repo", "ownerLogin", "ownerName", "footer")
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
-INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
+INVISIBLE = re.compile(r"[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 SCRUB = [
-    (re.compile(r"\b[0-9]{6,12}:[A-Za-z0-9_-]{20,}"), "[hidden]"),
-    (re.compile(r"\b(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)\S+"), "[hidden]"),
+    (re.compile(r"(?<![0-9])[0-9]{6,12}:[A-Za-z0-9_-]{20,}"), "[hidden]"),
+    (re.compile(r"(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)\S+"), "[hidden]"),
     (re.compile(r"session_\w+"), "[hidden]"),
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[email]"),
     (re.compile(r"(?<![\w/])@[A-Za-z0-9-]+"), "[user]"),
@@ -60,7 +62,8 @@ class ConfigError(Exception):
 
 
 def clean(value, limit):
-    text = CONTROL.sub(" ", INVISIBLE.sub("", value or "")).strip()
+    text = (value or "").encode("utf-8", "ignore").decode()  # drops lone surrogates
+    text = CONTROL.sub(" ", INVISIBLE.sub("", unicodedata.normalize("NFKC", text))).strip()
     text = re.sub(r"\s+", " ", text)
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
@@ -106,6 +109,9 @@ def allow_keys(node, path):
             if key.startswith("allow"):
                 raise ConfigError(f"{path}{key}")
             allow_keys(value, f"{path}{key}.")
+    elif isinstance(node, list):
+        for value in node:
+            allow_keys(value, path)
 
 
 def load_config(path):
@@ -212,18 +218,20 @@ def state_path(env):
     return Path(base) / "telegram-updates" / "sent.jsonl"
 
 
-def read_state(path):
+def read_state(path, now):
     try:
         lines = path.read_text().splitlines()
-    except OSError:
+    except (OSError, ValueError):
         return []
     rows = []
     for line in lines:
         try:
             row = json.loads(line)
-            rows.append((str(row["key"]), float(row["time"])))
-        except (ValueError, KeyError, TypeError):
+            key, t = str(row["key"]), float(row["time"])
+        except (ValueError, KeyError, TypeError, OverflowError):
             continue
+        if math.isfinite(t) and 0 < t <= now + 60:
+            rows.append((key, t))
     return rows
 
 
@@ -269,12 +277,18 @@ def post(token, method, fields):
     opener = urllib.request.build_opener(NoRedirect)
     try:
         with opener.open(request, timeout=15) as response:
-            return response.status, json.loads(response.read() or b"{}")
+            return response.status, as_json(response.read())
     except urllib.error.HTTPError as error:
-        try:
-            return error.code, json.loads(error.read() or b"{}")
-        except ValueError:
-            return error.code, {}
+        return error.code, as_json(error.read())
+
+
+def as_json(raw):
+    """The reply body as a dict; {} when it is not JSON. A 200 counts as sent whatever the body."""
+    try:
+        body = json.loads(raw or b"{}")
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
 
 
 def deliver(sender, token, chat, html_text, plain_text, silent):
@@ -282,7 +296,7 @@ def deliver(sender, token, chat, html_text, plain_text, silent):
               "disable_notification": "true" if silent else "false",
               "link_preview_options": '{"is_disabled": true}'}
     status, body = sender(token, "sendMessage", fields)
-    if status == 400 and "parse" in str(body.get("description", "")).lower():
+    if status == 400 and "parse" in str((body or {}).get("description", "")).lower():
         fields["text"] = plain_text
         del fields["parse_mode"]
         status, body = sender(token, "sendMessage", fields)
@@ -357,7 +371,7 @@ def main(argv=None, env=None, sender=post, now=None):
 
 
 def send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_text, fail):
-    reason = limit_reason(cfg, args.kind, key, read_state(path), now)
+    reason = limit_reason(cfg, args.kind, key, read_state(path, now), now)
     if reason:
         print(f"notify skipped: {reason}")
         return 0
@@ -376,7 +390,7 @@ def send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_tex
     if error:
         print(f"notify failed: {error}")
         return fail
-    write_state(path, [(k, t) for k, t in read_state(path) if now - t < 2 * 86400] + [(key, now)])
+    write_state(path, [(k, t) for k, t in read_state(path, now) if now - t < 2 * 86400] + [(key, now)])
     print("notify sent")
     return 0
 

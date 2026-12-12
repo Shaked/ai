@@ -185,6 +185,26 @@ class Limits(Base):
         self.assertEqual(self.run_notify(self.argv("incident", 92, "1")), (0, "notify failed: OSError"))
         self.assertFalse(target.exists())
 
+    def test_binary_state_file(self):
+        self.state.write_bytes(b"\xff\xfe not utf-8\n")
+        self.assertEqual(self.run_notify(self.argv("incident", 96, "1")), (0, "notify sent"))
+        self.assertEqual(self.run_notify(self.argv("incident", 97, "1"), NOTIFY_DRY_RUN="1")[0], 0)
+
+    def test_infinite_and_future_rows_are_ignored(self):
+        rows = [{"key": "status:example/shop#1:a", "time": "Infinity"}]
+        rows += [{"key": f"status:example/shop#{i}:a", "time": NOW + 10 ** 6} for i in range(2, 9)]
+        text = "".join(json.dumps(r) + "\n" for r in rows).replace('"Infinity"', "Infinity") + '{"key": "k", "time": 1e400}\n'
+        self.state.write_text(text)
+        self.assertEqual(self.run_notify(self.argv("status", 98, "1")), (0, "notify sent"))
+        kept = self.state.read_text()
+        self.assertNotIn("Infinity", kept)
+        self.assertNotIn("#2:", kept)
+
+    def test_non_json_200_counts_as_sent(self):
+        self.assertEqual(notify.as_json(b"<html>"), {})
+        self.assertEqual(self.run_notify(self.argv("incident", 99, "1"), Stub((200, {}))), (0, "notify sent"))
+        self.assertEqual(self.run_notify(self.argv("incident", 99, "1")), (0, "notify skipped: duplicate"))
+
     def test_bad_state_line_does_not_hide_later_lines(self):
         self.state.write_text("not json\n" + self.state.read_text())
         self.assertEqual(self.run_notify(CASES["needs-you"]), (0, "notify skipped: duplicate"))
@@ -259,6 +279,8 @@ class Config(Base):
     def test_allow_key_at_any_depth(self):
         path = self.write({"telegram": {"rate": {"allowBurst": 9}}})
         self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config telegram.rate.allowBurst"))
+        path = self.write({"telegram": {"labels": {"x": [{"allowAll": True}]}}})
+        self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config telegram.labels.x.allowAll"))
         path = self.write({"allowHosts": ["x"], "telegram": {}})
         self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config allowHosts"))
 
@@ -296,7 +318,8 @@ class Links(Base):
                "https://github.com/x\nline", "https://github.com:8443/x", "https://github.com/x?t=" + TOKEN,
                "https://github.com/x\u200b", "http://github.com/x", "https://github.com/x?api_key=abc123",
                "https://github.com/x?access_token=abc", "https://github.com/x#sig=abc",
-               "https://github.com/x?a%3D1%26api%5Fkey%3Dabc", "https://github.com/" + "x" * 500]
+               "https://github.com/x?a%3D1%26api%5Fkey%3Dabc", "https://github.com/" + "x" * 500,
+               "https://github.com/o/r?a=x" + TOKEN]
         for url in bad:
             with self.subTest(url=url):
                 args = notify.parse(CASES["status"][:-2] + ["--url", url, "--link", url])
@@ -316,8 +339,25 @@ class Links(Base):
 
     def test_zero_width_cannot_split_a_secret(self):
         cfg = notify.load_config(self.config())
-        args = notify.parse(CASES["status"][:-2] + ["--title", TOKEN[:5] + "\u200b" + TOKEN[5:]])
-        self.assertIn("[hidden]", notify.build(cfg, args, plain=True))
+        glued = TOKEN.split(":")[1]
+        for title in (TOKEN[:5] + chr(0x200B) + TOKEN[5:], "x" + TOKEN, chr(0x0667) + TOKEN,
+                      TOKEN[:5] + chr(0xAD) + TOKEN[5:], TOKEN[:5] + chr(0x061C) + TOKEN[5:]):
+            with self.subTest(title=title):
+                args = notify.parse(CASES["status"][:-2] + ["--title", title])
+                text = notify.build(cfg, args, plain=True)
+                self.assertIn("[hidden]", text)
+                self.assertNotIn(glued, text)
+
+    def test_fullwidth_at_is_scrubbed(self):
+        cfg = notify.load_config(self.config())
+        args = notify.parse(CASES["status"][:-2] + ["--title", "ask jane" + chr(0xFF20) + "example.com"])
+        self.assertIn("[email]", notify.build(cfg, args, plain=True))
+
+    def test_lone_surrogate_is_dropped(self):
+        stub = Stub((200, {}))
+        argv = ["--kind", "incident", "--item", "95", "--title", "broken " + chr(0xD800) + "text"]
+        self.assertEqual(self.run_notify(argv, stub), (0, "notify sent"))
+        self.assertIn("broken text", stub.calls[0][1]["text"])
 
 
 class Headlines(Base):
