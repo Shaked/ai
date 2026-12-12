@@ -115,15 +115,16 @@ class StackConfigTest(unittest.TestCase):
 
     def test_telegram_section_refuses_secret_shapes_and_bad_type(self):
         self.init()
-        self.edit(lambda c: c.update(telegram={"enabled": False, "x": "123456789:" + "a" * 30}))
-        self.edit(lambda c: c["telegram"].update(x="sk" + "-" + "a" * 24))
-        self.check_err("ERR:config telegram value")
+        for bad in ("123456789:" + "a" * 30, "sk" + "-" + "a" * 24):
+            with self.subTest(bad=bad[:4]):
+                self.edit(lambda c: c.update(telegram={"enabled": False, "token": bad}))
+                self.check_err("ERR:config telegram value")
         self.edit(lambda c: c.update(telegram={"enabled": "yes"}))
         self.check_err("ERR:config telegram")
 
     def test_model_id_shaped_values_refused(self):
         self.init()
-        for bad in ("cl" + "aude-opus-5", "g" + "pt-4o", "sk-" + "a" * 24, "-100" + "1" * 10):
+        for bad in ("123456789:" + "a" * 30, "cl" + "aude-opus-5", "g" + "pt-4o", "sk-" + "a" * 24, "-100" + "1" * 10):
             with self.subTest(bad=bad):
                 self.init_again()
                 self.edit(lambda c: c["tiers"]["high"].update(claude=bad))
@@ -209,6 +210,12 @@ class PluginFilesTest(unittest.TestCase):
         members = {m["name"]: m for m in json.loads((PLUGIN / "stack.json").read_text())["members"]}
         self.assertFalse(members["telegram-updates"]["required"])
         self.assertNotIn("status", members["telegram-updates"])
+
+    def test_dry_run_uses_direct_transport_config(self):
+        text = (PLUGIN / "skills/setup/references/steps.md").read_text()
+        line = next(l for l in text.splitlines() if "NOTIFY_DRY_RUN=1" in l)
+        self.assertIn("--config", line)
+        self.assertIn('"transport": "direct"', text)
 
     def test_skill_commands_single_quote_placeholders(self):
         text = (PLUGIN / "skills/setup/SKILL.md").read_text()

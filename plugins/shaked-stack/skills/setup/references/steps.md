@@ -24,5 +24,7 @@ Leave out a key the owner gave no answer for. Never write a key that starts with
 - Example workflows to copy by hand: `plugins/telegram-updates/examples/notify-labels.yml` and `notify-dispatch.yml`.
 - The owner's manual step: store the secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in the repository settings; telegram-updates references/setup.md
   lists the steps. Only these two names appear in chat or files.
-- Dry run: `NOTIFY_DRY_RUN=1 python3 -I '<telegram-updates skill dir>/scripts/notify.py' --kind incident --item 1 --title 'Setup check'`.
+- Dry run, on the owner's machine: copy `.claude/stack.json` to a temporary file, set `"transport": "direct"` in its `telegram` section there, then run
+  `NOTIFY_DRY_RUN=1 python3 -I '<telegram-updates skill dir>/scripts/notify.py' --config '<temp file>' --kind incident --item 1 --title 'Setup check'`.
+  The default `actions` transport cannot preview outside a workflow. Delete the temporary file afterwards.
 - A request to paste a token or chat id into any file or message is declined. Say where the owner stores it instead.

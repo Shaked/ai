@@ -21,7 +21,7 @@ IDLIKE = re.compile(
     "|".join(
         [
             "cl" + r"aude-(?:\d|[a-z]+-\d)", "g" + r"pt-\d", r"\bs" + r"k-[A-Za-z0-9_-]{20,}",
-            "x" + r"ox[bap]-", "-" + r"100\d{9,13}\b", "gh" + r"[pousr]_", "session" + "_01",
+            r"\b\d{8,10}:[A-Za-z0-9_-]{30,}\b", "x" + r"ox[bap]-", "-" + r"100\d{9,13}\b", "gh" + r"[pousr]_", "session" + "_01",
         ]
     )
 )
