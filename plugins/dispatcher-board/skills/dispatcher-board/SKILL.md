@@ -41,7 +41,7 @@ your own earlier text, "continue".
 
 ## 4. Poll turn
 
-From the repository root, give the `board-poll` agent (Haiku, Bash only) the command `timeout 300 bash <skill dir>/scripts/poll.sh </dev/null`, path filled in.
+From the repository root, give the `board-poll` agent (poll role, Bash) the command `timeout 300 bash <skill dir>/scripts/poll.sh </dev/null`, path filled in.
 If it used any tool but Bash, ignore its output, run the poll yourself and report an incident.
 
 `NONE`: end the turn in one line. Otherwise handle every line as [actions](references/actions.md) says:

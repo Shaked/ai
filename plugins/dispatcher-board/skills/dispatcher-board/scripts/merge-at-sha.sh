@@ -156,7 +156,11 @@ for pair in "$@"; do
   n=${pair%%:*}; sha=${pair#*:}
   [[ $n =~ ^[0-9]+$ && $sha =~ ^[0-9a-f]{40}$ ]] || { echo "STOP bad pair $pair"; exit 2; }
 done
-[ "$prev" != - ] && { waitdeploy "$prev" || { echo "STOP prev deploy not success"; exit 1; }; }
+if [ "$prev" != - ]; then
+  waitdeploy "$prev"; rc=$?
+  [ "$rc" = 2 ] && { echo "STOP prev deploy unknown: could not read main CI"; exit 1; }
+  [ "$rc" = 0 ] || { echo "STOP prev deploy not success"; exit 1; }
+fi
 for pair in "$@"; do
   n=${pair%%:*}; sha=${pair#*:}
   waitci "$sha"; rc=$?

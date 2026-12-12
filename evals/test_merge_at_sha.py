@@ -166,6 +166,13 @@ class MergeAtShaTest(unittest.TestCase):
         result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_DEPLOY": "completed", "STUB_CHECKS": json.dumps({"check_runs": runs})})
         self.assertEqual(result.stdout.strip().splitlines()[-1], "ALL-DONE")
 
+    def test_unreadable_checks_of_the_previous_merge_say_unknown(self):
+        result, log = self.run_script(["c" * 40, f"9:{SHA}"], env_extra={"STUB_DEPLOY": "completed", "STUB_CHECKS_RC": "1"})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("STOP prev deploy unknown: could not read main CI", result.stdout)
+        self.assertNotIn("not success", result.stdout)
+        self.assertNotIn("-X PUT", log)
+
     def test_unreadable_main_checks_after_a_merge_say_unknown(self):
         result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_DEPLOY": "completed", "STUB_MAIN_RC": "1"})
         self.assertEqual(result.returncode, 1)

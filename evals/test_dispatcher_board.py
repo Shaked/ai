@@ -219,6 +219,13 @@ class RunningRows(PollCase):
         self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = runs("success", "failure")
         self.assertIn("RED:26:pr126:sha26", self.poll())
 
+    def test_docs_and_templates_keep_their_small_fixes(self):
+        skill = PLUGIN / "skills/dispatcher-board"
+        self.assertIn("Only the newest run of each check name counts", (skill / "references/poll.md").read_text())
+        lines = (skill / "templates/child-prompt-speed-gate.md").read_text().split("\n")
+        self.assertEqual(lines[3], "")
+        self.assertTrue(lines[4].startswith("- "))
+
     def test_same_check_name_from_two_apps_both_count(self):
         self.routes[f"{R}/commits/sha26/check-runs?per_page=100"] = {"check_runs": [
             {"id": 1, "app": {"id": 10}, "name": "gate", "status": "completed", "conclusion": "failure"},

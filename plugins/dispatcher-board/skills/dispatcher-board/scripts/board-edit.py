@@ -81,7 +81,11 @@ def repo_from_config():
 
 
 def cell(text):
-    return str(text).replace("|", "\\|").replace("<", "&lt;")
+    return text_line(text).replace("|", "\\|")
+
+
+def text_line(text):
+    return str(text).replace("<", "&lt;").replace("\n", " ")
 
 
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?$")
@@ -139,7 +143,7 @@ def edit(body, spec, repo):
                 parts[-1] = cell(states[str(n)]) + " |"
                 line = " | ".join(parts)
         if "health" in spec and line.startswith("Health ("):
-            line = spec["health"]
+            line = text_line(spec["health"])
         elif not line.startswith("|") and "<!-- board-state" not in line:
             for prefix, text in spec.get("lines", {}).items():
                 if prefix not in used and line.startswith(prefix):
@@ -154,7 +158,7 @@ def edit(body, spec, repo):
         s = a["session"]
         new_rows.append(
             f"| [{s}](https://claude.ai/code/{s}) | [#{a['issue']} {cell(a['title'])}]({base}{a['issue']}) "
-            f"({cell(a['why'])}) | {a['model']} | {a['state']} |"
+            f"({cell(a['why'])}) | {cell(a['model'])} | {cell(a['state'])} |"
         )
         st["running"].append({
             "issue": a["issue"], "branch": a["branch"], "session": s,

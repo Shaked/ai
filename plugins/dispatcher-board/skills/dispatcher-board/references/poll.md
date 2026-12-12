@@ -7,7 +7,7 @@
 One line in the board body:
 
 ```
-<!-- board-state {"last_id": 5120, "stop": false, "max": 5, "daily_cap": 10, "day": "2026-12-11", "started_today": 2, "known": [7, 12, 31], "running": [{"issue": 31, "branch": "task-31", "session": "<session id>", "model": "sonnet", "started": "2026-12-11T08:00:00Z", "reviewed_sha": "abc123"}], "held": [{"issue": 12, "not_before": "2027-01-15", "deps": [31]}], "queued": [{"issue": 44, "not_before": "2026-12-12T08:00:00Z"}], "fix_rounds": {"31": 1}} -->
+<!-- board-state {"last_id": 5120, "stop": false, "max": 5, "daily_cap": 10, "day": "2026-12-11", "started_today": 2, "known": [7, 12, 31], "running": [{"issue": 31, "branch": "task-31", "session": "<session id>", "model": "<model>", "started": "2026-12-11T08:00:00Z", "reviewed_sha": "abc123"}], "held": [{"issue": 12, "not_before": "2027-01-15", "deps": [31]}], "queued": [{"issue": 44, "not_before": "2026-12-12T08:00:00Z"}], "fix_rounds": {"31": 1}} -->
 ```
 
 `reviewed_sha`, `not_before` and `deps` are optional. `GREEN ...:reviewed` means `reviewed_sha` in the state block equals this sha.

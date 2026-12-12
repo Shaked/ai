@@ -30,7 +30,7 @@ For a choice the owner may want to stop (start, park, reorder, risky merge), pos
 
 ## Model for a launch
 
-Take the role's `models` value (config.md). A tier name (`small`, `medium`, `high`, `planner`) is resolved through `.claude/stack.json`; any other value is used as written. The owner's dated model rule in the host's AGENTS.md wins over config.
+Resolve the role's `models` value as config.md says.
 
 - Claude Code child session: pass the resolved alias as `model` to the session-creating tool. Pass effort only when the owner asked for a level. If the tool refuses the alias, use the next lower tier and say so in the board row.
 - Sub-agent (validator, poll): the same alias in the agent call's model field.
