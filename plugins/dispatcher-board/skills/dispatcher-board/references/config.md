@@ -32,6 +32,7 @@ File: `$DISPATCHER_CONFIG`, else `./.claude/dispatcher-board.json` at the host r
 | `productionCheck` | string | `""` | Command that must show production serving the merged sha. |
 | `reply.handoffTemplate`, `reply.lint` | string, string[] | `""`, `[]` | Handoff template path and commands that must pass on its text. |
 | `picker.command` | string | `""` | Run on `FILL`; prints `PICK slot <n>: #<issue>` or `EMPTY slot <n>: <reason>`. |
+| `notify` | `label`, `workflow`, `none` | `none` | Telegram record of owner asks and handoffs (actions.md, Telegram record). Any other value is `ERR:config notify`. |
 | `rulesDoc` | string | `""` | Host rules given to children. |
 
 ## Example

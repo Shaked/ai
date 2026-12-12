@@ -16,7 +16,7 @@ gh_get() {
   gh_try "$@" || { echo "ERR:gh $path" >&3; return 1; }
 }
 
-KEYS='["repo","board","ownerLogin","ownerName","dispatcherPrefix","footer","botPrefix","botAllowed","labels","neverPick","notBefore","trackers","ideas","extraNever","models","childPrompt","validator","limits","acceptedRed","deploy","productionCheck","reply","picker","rulesDoc"]'
+KEYS='["repo","board","ownerLogin","ownerName","dispatcherPrefix","footer","botPrefix","botAllowed","labels","neverPick","notBefore","trackers","ideas","extraNever","models","childPrompt","validator","limits","acceptedRed","deploy","productionCheck","reply","picker","rulesDoc","notify"]'
 
 if ! CONF=$(jq -c . "$CFG" 2>/dev/null) || [ "$(jq -r type <<<"$CONF")" != object ]; then
   echo "ERR:config file"; exit 0
@@ -27,7 +27,8 @@ bad=$(jq -r --argjson k "$KEYS" '
    + [keys[] | select(. as $x | $k | index($x) | not)]
    + [sub_keys("labels"; ["owner","held","parked","task","epic"]),
       sub_keys("deploy"; ["workflowId","skipBuildSeconds","quietSeconds","maxWaitSeconds","threadsPath"]),
-      sub_keys("picker"; ["command"])]) | first | if . == null then empty elif . == "" then "\"\"" else . end' <<<"$CONF")
+      sub_keys("picker"; ["command"]),
+      (if has("notify") and (.notify | IN("label","workflow","none") | not) then "notify" else empty end)]) | first | if . == null then empty elif . == "" then "\"\"" else . end' <<<"$CONF")
 [ -n "$bad" ] && { echo "ERR:config $bad"; exit 0; }
 cfg() { jq -r "$1" <<<"$CONF"; }
 

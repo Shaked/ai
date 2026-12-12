@@ -177,6 +177,12 @@ class BoardEditTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, spec)
                 self.assertFalse((d / "new.md").exists(), spec)
 
+    def test_notify_config_value_is_checked(self):
+        new, _ = self.run_edit(self.body(EMPTY, []), {}, {"repo": "example/app", "notify": "workflow"})
+        self.assertIn("board-state", new)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_edit(self.body(EMPTY, []), {}, {"repo": "example/app", "notify": "telegram"})
+
     def test_unknown_or_allow_config_keys_are_refused(self):
         for cfg in ({"repo": "example/app", "surprise": 1},
                     {"repo": "example/app", "deploy": {"allowAnything": True}},

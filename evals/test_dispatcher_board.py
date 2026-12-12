@@ -257,6 +257,18 @@ class ConfigAndSafety(PollCase):
         self.config["models"] = {"child": "medium", "validator": "high", "poll": "custom-name"}
         self.assertFalse([l for l in self.poll() if l.startswith("ERR:config")])
 
+    def test_notify_accepts_its_three_values_and_absence(self):
+        self.config.pop("notify", None)
+        self.assertFalse([l for l in self.poll() if l.startswith("ERR:config")])
+        for value in ("label", "workflow", "none"):
+            self.config["notify"] = value
+            self.assertFalse([l for l in self.poll() if l.startswith("ERR:config")], value)
+
+    def test_bad_notify_value_is_a_config_error(self):
+        for value in ("telegram", "", None, True, ["label"]):
+            self.config["notify"] = value
+            self.assertEqual(self.poll(), ["ERR:config notify"], value)
+
     def test_unknown_config_key_is_refused(self):
         self.config["surprise"] = 1
         self.assertEqual(self.poll(), ["ERR:config surprise"])

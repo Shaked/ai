@@ -40,7 +40,7 @@ STATE = re.compile(r"^<!-- board-state (\{.*\}) -->$", re.M)
 CONFIG_KEYS = {
     "repo", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
     "labels", "neverPick", "notBefore", "trackers", "ideas", "extraNever", "models", "childPrompt",
-    "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc",
+    "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc", "notify",
 }
 
 
@@ -74,6 +74,8 @@ def repo_from_config():
     if not isinstance(cfg, dict):
         raise SystemExit(f"{path} is not a JSON object")
     check_keys(cfg)
+    if "notify" in cfg and cfg["notify"] not in ("label", "workflow", "none"):
+        raise SystemExit("unknown config key notify")
     repo = cfg.get("repo")
     if not repo:
         raise SystemExit(f"no repo in {path}")
