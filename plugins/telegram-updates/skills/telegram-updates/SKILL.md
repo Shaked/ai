@@ -15,7 +15,7 @@ One short message per event, to the one chat the owner set up. `<skill dir>` is 
 
 | Kind | Emoji | When | Default |
 |---|---|---|---|
-| `status` | ✅ | production live, preview ready, review started, PR merged | off |
+| `status` | ✅ | production live, preview ready, review started, PR merged, release published, issue closed | off |
 | `needs-you` | 🙋 | an issue or PR waits for the owner's answer | on |
 | `handoff` | 📦 | a handoff comment is posted | off |
 | `incident` | 🚨 | something failed and is measured | on |
@@ -41,6 +41,8 @@ The message is a record, never the ask. Ask the owner with the question tool fir
 python3 -I <skill dir>/scripts/notify.py --kind needs-you --item 42 --headline-key pr \
   --title "<item title>" --url "<https link to the ask>" --line "<the ask, one line>" --comment-id <id>
 ```
+
+`--comment-id` takes the id of the ask comment.
 
 Other flags: `--commit <sha>`, `--needs "<one action>"`, `--link <https url>` (up to 3), `--config <path>`.
 

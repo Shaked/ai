@@ -2,10 +2,10 @@
 
 ## Validator on the exact head
 
-1. Read the head sha of the PR from the API. Fill templates/validator-prompt.md with the PR, issue, sha, `validator.extraChecks` and `acceptedRed` from the config, and start it on the strongest model, read-only.
+1. Read the head sha of the PR from the API. Fill templates/validator-prompt.md with the PR, issue, sha, `validator.extraChecks` and `acceptedRed` from the config, and start it on the validator role's model, read-only.
 2. A verdict counts only for that sha. If the head moves, the old verdict is void: run the validator again on the new head. After a fix round, always review again.
 3. FAIL: send the blocking items as one fix round (actions.md). PASS: record the sha with the `reviewed` spec (`{"reviewed": {"<issue>": "<sha>"}}`), so the poll prints `GREEN ...:reviewed`.
-4. Anything under "Notes" that needs the owner (money, secrets, data deletion, product behaviour) goes to the owner. Do not merge until the owner answers.
+4. Anything under "Notes" that needs the owner (owner-questions.md) goes to the owner. Do not merge until the owner answers.
 
 ## Accepted reds
 

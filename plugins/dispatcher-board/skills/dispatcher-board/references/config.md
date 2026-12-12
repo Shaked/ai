@@ -19,8 +19,8 @@ File: `$DISPATCHER_CONFIG`, else `./.claude/dispatcher-board.json` at the host r
 | `notBefore` | object | `{}` | Issue number to ISO date; no start before it. |
 | `trackers`, `ideas` | integer[] | `[]` | Issues that are not tasks. |
 | `extraNever` | string[] | `[]` | Extra never-list lines. |
-| `models` | object | `{}` | Model per role: `child`, `validator`, `poll`. A value that is `small`, `medium`, `high` or `planner` is a tier, resolved through the host file `.claude/stack.json` (role to tier, tier to model per runtime; see shaked-stack setup, model-roles.md). Any other value is used as written. The owner's dated model rule in the host's AGENTS.md wins; config must match it. |
-| `childPrompt` | string | `""` | First prompt for children. Empty: templates/child-prompt.md. |
+| `models` | object | `{}` | Model per role: `child`, `validator`, `poll`. The tier names are `small`, `medium`, `high` and `planner`. stack-config.py accepts any tier name, but the dispatcher resolves only these four, each resolved through the host file `.claude/stack.json` (role to tier, tier to model per runtime; see shaked-stack setup, model-roles.md). Any other value is used as written. The owner's dated model rule in the host's AGENTS.md wins; config must match it. |
+| `childPrompt` | string | `""` | First prompt for children. Empty: templates/child-prompt.md, filled from `repo`, `board`, `rulesDoc` ({rules_doc}), `limits`, `labels.owner` ({owner_label}) and `extraNever` ({extra_never}); the dispatcher fills {issue}, {title}, {goal} and {branch}. No key fills {build_command}, {docs_command}, {precommit_command}, {changelog_rule}, {pr_template}, {reply_rules}, {permission_policy} or {janitor}: a host that needs them sets its own `childPrompt`. For a failing speed gate, add templates/child-prompt-speed-gate.md as it says. |
 | `validator.extraChecks` | string[] | `[]` | Extra checks the validator runs. |
 | `limits` | object | `{}` | Host limits, reported and never raised. |
 | `acceptedRed` | array of check names or `{name, conclusion}` | `[]` | Red checks counted as ok (poll.md). |

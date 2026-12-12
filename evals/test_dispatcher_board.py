@@ -340,5 +340,23 @@ class ConfigAndSafety(PollCase):
         self.assertIsNone(re.search(r"(?:^|\s)(?:-X|--method|-f|-F|--field|--raw-field|--input)\b", text, re.MULTILINE))
 
 
+class NeverList(unittest.TestCase):
+    """A later trim must not drop these never lines."""
+
+    SKILL = PLUGIN / "skills/dispatcher-board"
+
+    def test_skill_never_list_keeps_its_lines(self):
+        text = (self.SKILL / "SKILL.md").read_text()
+        for phrase in ("Run destructive SQL", "dismiss a code scanning alert", "a flag audience",
+                       "a high or critical audit fix", "print or write a secret", "Bump a dependency"):
+            self.assertIn(phrase, text)
+
+    def test_child_prompt_never_list_keeps_its_lines(self):
+        text = (self.SKILL / "templates/child-prompt.md").read_text()
+        for phrase in ("Never run destructive SQL", "dismiss a code scanning alert", "a flag audience",
+                       "print, write or commit a secret", "Never bump a dependency"):
+            self.assertIn(phrase, text)
+
+
 if __name__ == "__main__":
     unittest.main()
