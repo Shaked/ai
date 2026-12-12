@@ -262,6 +262,7 @@ class Actions(unittest.TestCase):
             return 200, {}
 
         env = {"XDG_STATE_HOME": str(self.dir / "state"), "TELEGRAM_BOT_TOKEN": TOKEN, "TELEGRAM_CHAT_ID": CHAT,
+               "GITHUB_ACTIONS": "true",
                "GITHUB_TOKEN": GH_TOKEN, "GITHUB_REPOSITORY": "example/shop", "GITHUB_RUN_ID": "555",
                "NOTIFY_WORKFLOW_FILE": "notify-labels.yml", **env}
         env = {k: v for k, v in env.items() if v is not None}
@@ -351,6 +352,16 @@ class Actions(unittest.TestCase):
                 fetch = self.runs()
                 self.assertEqual(self.run_notify(self.ask(), fetch, **env)[1], "notify skipped: could not read runs")
                 self.assertEqual(fetch.calls, [])
+
+    def test_outside_a_workflow_run_sends_nothing(self):
+        for env in ({"GITHUB_RUN_ID": None}, {"GITHUB_RUN_ID": ""}, {"GITHUB_ACTIONS": None}, {"GITHUB_ACTIONS": "1"}):
+            with self.subTest(env=env):
+                fetch, lines, sent = self.runs(), [], 0
+                for n in range(10):
+                    _, text, messages = self.run_notify(self.ask(item=100 + n), fetch, **env)
+                    lines.append(text)
+                    sent += len(messages)
+                self.assertEqual((set(lines), sent, fetch.calls), ({"notify skipped: could not read runs"}, 0, []))
 
     def test_default_workflow_file(self):
         fetch = self.runs()
@@ -474,7 +485,7 @@ class Workflows(unittest.TestCase):
                                r"github\.event\.pull_request\.number \}\}-owner\n\s+cancel-in-progress: true")
         self.assertRegex(text, r"(?m)^run-name: notify needs-you:\$\{\{ github\.repository \}\}#")
         self.assertIn("NOTIFY_WORKFLOW_FILE: notify-labels.yml", text)
-        self.assertRegex(text, r"# Org repository: .*OWNER below.*notify-dispatch\.yml's OWNER")
+        self.assertRegex(text, r"# Org repository: .*OWNER below.*notify-dispatch\.yml's OWNER, or it fails or repeats\.")
         self.assertIn('needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --wait', text)
         self.assertIn('--line="${decision#send }" --comment-id="$KEY_ID"', text)
 
@@ -509,6 +520,12 @@ class Docs(unittest.TestCase):
         self.assertIn("With `actions`, `needs-you` is exempt", rules)
         self.assertIn("Any `[bot]` login is trusted as an author: do not add a workflow that posts comments quoting user text.", rules)
         self.assertIn("never counts as announced", rules)
+        self.assertIn("A label run that was skipped for rate or quiet hours still counts as announced; "
+                      "a new ask sends again.", rules)
+        self.assertIn("Bad flags print `skip bad input`; a failed or too-long read prints "
+                      "`skip could not read the item` (nothing sent).", rules)
+        skill = (PLUGIN / "skills" / "telegram-updates" / "SKILL.md").read_text()
+        self.assertIn("With transport actions, send only through the example workflows.", skill)
 
 
 class ScriptHygiene(unittest.TestCase):

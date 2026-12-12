@@ -362,8 +362,10 @@ def run_rows(env, key, now, fetch):
     repo, token = env.get("GITHUB_REPOSITORY", ""), env.get("GITHUB_TOKEN", "")
     workflow = env.get("NOTIFY_WORKFLOW_FILE", "") or "notify-dispatch.yml"
     run_id, attempt = env.get("GITHUB_RUN_ID", ""), env.get("GITHUB_RUN_ATTEMPT", "") or "1"
-    if not (re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo) and ".." not in repo and token
-            and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}\.ya?ml", workflow) and re.fullmatch(r"[0-9]{0,20}", run_id)
+    # Outside a workflow run there is no run list to dedupe against: fail safe rather than send without limit.
+    if not (env.get("GITHUB_ACTIONS") == "true" and re.fullmatch(r"[0-9]{1,20}", run_id)
+            and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo) and ".." not in repo and token
+            and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}\.ya?ml", workflow)
             and re.fullmatch(r"[1-9][0-9]?", attempt)):
         return None
     since = datetime.fromtimestamp(now - 2 * 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
