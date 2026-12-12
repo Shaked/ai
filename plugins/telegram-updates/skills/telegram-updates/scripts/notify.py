@@ -6,6 +6,7 @@ Never prints the token or the chat id. NOTIFY_DRY_RUN=1 prints the text and send
 """
 
 import argparse
+import fcntl
 import html
 import json
 import os
@@ -52,6 +53,9 @@ SCRUB = [
 ]
 
 
+SECRET_PARAM = re.compile(r"[?&#;](?:[\w-]*(?:token|key|secret|pass|auth|sig|code|session)[\w-]*)=", re.I)
+
+
 class ConfigError(Exception):
     pass
 
@@ -76,7 +80,7 @@ def https_host(url):
     url = url or ""
     if CONTROL.search(url) or INVISIBLE.search(url) or re.search(r"[\s\\]", url):
         return None
-    if any(pattern.search(url) for pattern, _ in SCRUB[:4]):
+    if any(pattern.search(url) for pattern, _ in SCRUB[:4]) or SECRET_PARAM.search(url):
         return None
     try:
         p = urllib.parse.urlsplit(url)
@@ -331,6 +335,15 @@ def main(argv=None, env=None, sender=post, now=None):
         print("notify skipped: transport actions comes later")
         return 0
     path = state_path(env)
+    if env.get("NOTIFY_DRY_RUN") == "1":
+        return send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_text, fail)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(path.with_suffix(".lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # one check-send-record at a time
+        return send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_text, fail)
+
+
+def send_once(cfg, args, env, sender, now, path, key, mode, html_text, plain_text, fail):
     reason = limit_reason(cfg, args.kind, key, read_state(path), now)
     if reason:
         print(f"notify skipped: {reason}")

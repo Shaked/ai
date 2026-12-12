@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import threading
+import time
 import unittest
 
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "telegram-updates"
@@ -176,7 +178,27 @@ class Limits(Base):
     def test_state_written_private(self):
         self.assertEqual(self.run_notify(self.argv("incident", 71, "1")), (0, "notify sent"))
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(sorted(p.name for p in self.state.parent.iterdir()), ["sent.jsonl"])
+        self.assertEqual(sorted(p.name for p in self.state.parent.iterdir()), ["sent.jsonl", "sent.lock"])
+
+    def test_overlapping_runs_send_once(self):
+        argv = [*self.argv("incident", 90, "1"), "--config", str(self.config())]
+        env = {"XDG_STATE_HOME": str(self.dir), "TELEGRAM_BOT_TOKEN": TOKEN, "TELEGRAM_CHAT_ID": CHAT}
+        calls = []
+
+        def slow(token, method, fields):
+            calls.append(method)
+            time.sleep(0.2)
+            return 200, {}
+
+        out = io.StringIO()
+        with redirect_stdout(out):
+            runs = [threading.Thread(target=notify.main, args=(argv, env, slow, NOW)) for _ in range(2)]
+            for run in runs:
+                run.start()
+            for run in runs:
+                run.join()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(sorted(out.getvalue().split("\n")[:2]), ["notify sent", "notify skipped: duplicate"])
 
 
 class Quiet(Base):
@@ -256,7 +278,8 @@ class Links(Base):
         cfg = notify.load_config(self.config())
         bad = ["https://evil.example.com\\@github.com/x", "https://evil.example.com@github.com/x",
                "https://github.com/x\nline", "https://github.com:8443/x", "https://github.com/x?t=" + TOKEN,
-               "https://github.com/x\u200b", "http://github.com/x"]
+               "https://github.com/x\u200b", "http://github.com/x", "https://github.com/x?api_key=abc123",
+               "https://github.com/x?access_token=abc", "https://github.com/x#sig=abc"]
         for url in bad:
             with self.subTest(url=url):
                 args = notify.parse(CASES["status"][:-2] + ["--url", url, "--link", url])
