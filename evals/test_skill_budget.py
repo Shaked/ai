@@ -20,10 +20,11 @@ BUDGETS = {
 DESCRIPTION_WORDS = 60
 LINE_CHARS = 160
 SUFFIXES = {".md", ".json", ".py", ".sh"}
-MODEL_ID = re.compile(r"claude-[a-z]+-\d|gpt-\d|claude-(?:opus|sonnet|haiku|fable)-\d")
+MODEL_ID = re.compile(r"claude-(?:\d|[a-z]+-\d)|gpt-\d")
 SECRET = re.compile(
-    r"session_01[A-Za-z0-9]{6,}|\b\d{8,10}:[A-Za-z0-9_-]{30,}\b|ghp_[A-Za-z0-9]{20,}"
-    r"|sk-[A-Za-z0-9]{20,}|xox[bap]-"
+    r"session_01[A-Za-z0-9]{6,}|\b\d{8,10}:[A-Za-z0-9_-]{30,}\b"
+    r"|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}"
+    r"|xox[bap]-|-100\d{9,13}\b|\bchat[_ ]?id\W{1,3}-?\d{6,}"
 )
 
 
@@ -81,9 +82,10 @@ def text_problems(root):
         rel = path.relative_to(root).as_posix()
         is_agent = path.suffix == ".md" and path.parent.name == "agents"
         for number, line in enumerate(path.read_text().splitlines(), 1):
-            if is_agent and line.startswith("model:") and not MODEL_ID.search(line):
-                continue
+            alias_line = is_agent and line.startswith("model:")
             for regex, measure in ((MODEL_ID, "model id"), (SECRET, "secret")):
+                if alias_line and regex is MODEL_ID and not regex.search(line):
+                    continue
                 match = regex.search(line)
                 if match:
                     yield f"{rel}:{number}", measure, match.group(0), "none allowed"
@@ -136,16 +138,35 @@ class BudgetRules(unittest.TestCase):
         self.assertEqual(check(root, {}), [f"plugins/{self.COMMAND}: lines is 30, limit 25"])
 
     def test_model_id_fails(self):
-        root = self.tree({"plug/notes.md": "use claude-opus-5 here\n"})
-        self.assertIn("model id", check(root, {})[0])
+        samples = ["claude-opus-5", "claude-3-5-sonnet-20241022", "gpt-4o", "gpt-5"]
+        for sample in samples:
+            with self.subTest(sample=sample):
+                root = self.tree({"plug/notes.md": f"use {sample} here\n"})
+                self.assertIn("model id", check(root, {})[0])
 
     def test_agent_alias_passes(self):
         root = self.tree({"plug/agents/a.md": "---\nmodel: haiku\n---\nhi\n"})
         self.assertEqual(check(root, {}), [])
 
-    def test_token_fails(self):
-        root = self.tree({"plug/run.sh": "T=ghp_" + "a" * 24 + "\n"})
+    def test_agent_alias_line_still_scanned_for_secrets(self):
+        root = self.tree({"plug/agents/a.md": "---\nmodel: haiku # ghp_" + "a" * 24 + "\n---\n"})
         self.assertIn("secret", check(root, {})[0])
+
+    def test_token_fails(self):
+        samples = [
+            "ghp_" + "a" * 24, "gho_" + "a" * 24, "ghs_" + "a" * 24, "github_pat_" + "a" * 24,
+            "sk-" + "a" * 24, "sk-ant-api03-" + "a" * 24, "sk-proj-" + "a" * 24,
+            "xoxb-123", "session_01ABCdef123", "123456789:" + "a" * 30,
+            "-1001234567890", "chat_id: 123456789",
+        ]
+        for sample in samples:
+            with self.subTest(sample=sample):
+                root = self.tree({"plug/run.sh": f"T={sample}\n"})
+                self.assertIn("secret", check(root, {})[0])
+
+    def test_plain_words_pass(self):
+        text = "claude-code-remote claude-api gpt-oss session_id sk-learn chat id\n"
+        self.assertEqual(check(self.tree({"plug/notes.md": text}), {}), [])
 
     def test_allowed_over_limit_passes(self):
         root = self.tree({self.COMMAND: self.LONG})

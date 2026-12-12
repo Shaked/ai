@@ -1,67 +1,45 @@
 {
   "plugins/code-for-capabilities/skills/code-for-capabilities/SKILL.md": {
-    "reason": "trim planned",
+    "reason": "trim planned: long lines 3>0",
     "over": [
       "long lines"
-    ],
-    "limits": {
-      "long lines": 0
-    }
+    ]
   },
   "plugins/dispatcher-board/skills/dispatcher-board/SKILL.md": {
-    "reason": "trim planned",
+    "reason": "trim planned: words 793>700, long lines 10>0",
     "over": [
       "words",
       "long lines"
-    ],
-    "limits": {
-      "words": 700,
-      "long lines": 0
-    }
+    ]
   },
   "plugins/templated-responses/skills/templated-responses/SKILL.md": {
-    "reason": "trim planned",
+    "reason": "trim planned: long lines 11>0",
     "over": [
       "long lines"
-    ],
-    "limits": {
-      "long lines": 0
-    }
+    ]
   },
   "plugins/dispatcher-board/skills/dispatcher-board/references/actions.md": {
-    "reason": "trim planned",
+    "reason": "trim planned: words 779>700",
     "over": [
       "words"
-    ],
-    "limits": {
-      "words": 700
-    }
+    ]
   },
   "plugins/dispatcher-board/skills/dispatcher-board/references/config.md": {
-    "reason": "trim planned",
+    "reason": "trim planned: words 769>700",
     "over": [
       "words"
-    ],
-    "limits": {
-      "words": 700
-    }
+    ]
   },
   "plugins/dispatcher-board/skills/dispatcher-board/templates/child-prompt-speed-gate.md": {
-    "reason": "trim planned",
+    "reason": "trim planned: words 489>350",
     "over": [
       "words"
-    ],
-    "limits": {
-      "words": 350
-    }
+    ]
   },
   "plugins/dispatcher-board/skills/dispatcher-board/templates/child-prompt.md": {
-    "reason": "trim planned",
+    "reason": "trim planned: words 412>350",
     "over": [
       "words"
-    ],
-    "limits": {
-      "words": 350
-    }
+    ]
   }
 }
