@@ -313,10 +313,7 @@ class Config(Base):
         path.write_text('{"telegram": {"labels": {"x": ' + deep + "}}}")
         code, text = self.run_notify(CASES["status"], config=path)  # the JSON parser or the key walk may stop it
         self.assertEqual((code, text[:10]), (0, "ERR:config"))
-        node = {}
-        for _ in range(5000):
-            node = {"x": node}
-        path = self.write({"telegram": {"labels": node}})
+        path.write_text('{"telegram": {"labels": ' + '{"x": ' * 5000 + "{}" + "}" * 5000 + "}}")
         self.assertEqual(self.run_notify(CASES["status"], config=path)[1][:10], "ERR:config")
 
     def test_unknown_key(self):
