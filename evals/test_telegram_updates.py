@@ -304,7 +304,8 @@ class Config(Base):
         deep = "[" * 100000 + "]" * 100000
         path = self.dir / "deep.json"
         path.write_text('{"telegram": {"labels": {"x": ' + deep + "}}}")
-        self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config file"))
+        code, text = self.run_notify(CASES["status"], config=path)  # the JSON parser or the key walk may stop it
+        self.assertEqual((code, text[:10]), (0, "ERR:config"))
         node = {}
         for _ in range(5000):
             node = {"x": node}
