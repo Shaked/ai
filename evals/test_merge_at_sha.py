@@ -13,24 +13,25 @@ case "$*" in
   *"-X PUT"*) echo '{"sha": "merged1"}' ;;
   *review_threads*) cat "$STUB_THREADS"; exit "${STUB_THREADS_RC:-0}" ;;
   */pulls/*) echo "{\\"head\\": {\\"sha\\": \\"$STUB_HEAD\\"}}" ;;
-  */check-runs*) echo '{"check_runs": []}' ;;
-  */workflows/*) echo '{"total_count": 1, "workflow_runs": [{"status": "in_progress", "conclusion": null}]}' ;;
+  */check-runs*) if [ -n "${STUB_CHECKS:-}" ]; then echo "$STUB_CHECKS"; else echo '{"check_runs": []}'; fi ;;
+  */workflows/*) echo "{\\"total_count\\": 1, \\"workflow_runs\\": [{\\"status\\": \\"${STUB_DEPLOY:-in_progress}\\", \\"conclusion\\": \\"success\\"}]}" ;;
   */actions/runs*) echo '{"total_count": 0}' ;;
 esac
 """
 
 
 class MergeAtShaTest(unittest.TestCase):
-    def run_script(self, args, head=SHA, threads="[]", extra=None, threads_rc=0):
+    def run_script(self, args, head=SHA, threads="[]", extra=None, threads_rc=0, env_extra=None, cfg_extra=None):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             (d / "bin").mkdir()
-            gh = d / "bin/gh"
+            gh = d / "bin/gh-stub"
             gh.write_text(STUB)
             gh.chmod(0o755)
             (d / "threads.json").write_text(threads)
-            (d / "cfg.json").write_text(json.dumps({"repo": "example/app", "deploy": {"workflowId": 123, **(extra or {})}}))
-            env = {**os.environ, "PATH": f"{d / 'bin'}:{os.environ['PATH']}", "DISPATCHER_CONFIG": str(d / "cfg.json"),
+            cfg = {"repo": "example/app", "deploy": {"workflowId": 123, **(extra or {})}, **(cfg_extra or {})}
+            (d / "cfg.json").write_text(json.dumps(cfg))
+            env = {**os.environ, "GH": str(gh), "DISPATCHER_CONFIG": str(d / "cfg.json"), **(env_extra or {}),
                    "STUB_LOG": str(d / "log"), "STUB_HEAD": head, "STUB_THREADS": str(d / "threads.json"),
                    "STUB_THREADS_RC": str(threads_rc)}
             result = subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60)
@@ -73,7 +74,7 @@ class MergeAtShaTest(unittest.TestCase):
         self.assertNotIn("-X PUT", log)
 
     def test_paginated_and_unlisted_conclusions(self):
-        lib = SCRIPT.read_text().split("PYLIB" + "\n")[0]
+        lib = SCRIPT.read_text()
         py = lib.split("<<'PY'\n")[1].split("\nPY\n")[0]
         pages = ('{"check_runs": [{"name": "a", "status": "completed", "conclusion": "success"}]}\n'
                  '{"check_runs": [{"name": "b", "status": "queued", "conclusion": null},'
@@ -86,6 +87,60 @@ class MergeAtShaTest(unittest.TestCase):
                                       env={**os.environ, "DISPATCHER_CONFIG": str(cfg)}).stdout.strip()
         self.assertEqual(run("incomplete"), "1")
         self.assertEqual(run("bad"), "c")
+
+    def test_happy_path_merges_at_the_sha(self):
+        result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_DEPLOY": "completed"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("merged 9 as merged1", result.stdout)
+        self.assertIn("deploy merged1: success", result.stdout)
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "ALL-DONE")
+        put = [line for line in log.splitlines() if "-X PUT" in line]
+        self.assertEqual(len(put), 1)
+        self.assertIn(f"sha={SHA}", put[0])
+
+    def test_zero_quiet_seconds_still_merges(self):
+        result, log = self.run_script(["-", f"9:{SHA}"], extra={"quietSeconds": 0}, env_extra={"STUB_DEPLOY": "completed"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "ALL-DONE")
+
+    def test_bad_pair_stops_before_any_call(self):
+        for pair in ("9", "x:" + SHA, "9:abc", f"9:{SHA}; rm"):
+            result, log = self.run_script(["-", pair])
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("STOP bad pair", result.stdout)
+            self.assertEqual(log, "")
+
+    def test_red_checks_on_the_sha_stop_without_a_merge_call(self):
+        checks = '{"check_runs": [{"name": "build", "status": "completed", "conclusion": "failure"}]}'
+        result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_CHECKS": checks})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"STOP 9 checks not green on {SHA}", result.stdout)
+        self.assertNotIn("-X PUT", log)
+
+    def test_head_and_threads_are_read_after_the_quiet_wait(self):
+        result, log = self.run_script(["-", f"9:{SHA}"], env_extra={"STUB_DEPLOY": "completed"})
+        lines = log.splitlines()
+        quiet = max(i for i, line in enumerate(lines) if "actions/runs?event=pull_request" in line)
+        head = next(i for i, line in enumerate(lines) if line.endswith("/pulls/9"))
+        threads = next(i for i, line in enumerate(lines) if "review_threads" in line)
+        put = next(i for i, line in enumerate(lines) if "-X PUT" in line)
+        self.assertLess(quiet, head)
+        self.assertEqual((head + 1, threads + 1), (threads, put))
+        self.assertIn("--paginate", lines[threads])
+
+    def test_open_threads_on_a_later_page_stop(self):
+        result, log = self.run_script(["-", f"9:{SHA}"], threads='[{"resolved": true}]\n[{"resolved": false}]')
+        self.assertIn("STOP 9 has 1 open threads", result.stdout)
+        self.assertNotIn("-X PUT", log)
+
+    def test_unknown_config_key_is_refused(self):
+        for cfg, key in (({"surprise": 1}, "surprise"), ({"limits": {"allowForce": True}}, "allowForce")):
+            result, log = self.run_script(["-", f"9:{SHA}"], cfg_extra=cfg)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(f"STOP config {key} refused", result.stdout)
+            self.assertEqual(log, "")
+        result, log = self.run_script(["-", f"9:{SHA}"], extra={"bogus": 1})
+        self.assertIn("STOP config deploy.bogus refused", result.stdout)
 
     def test_threads_path_comes_from_config(self):
         result, log = self.run_script(["-", f"9:{SHA}"], head="b" * 40, extra={"threadsPath": "pulls/{pr}/threads"})

@@ -119,7 +119,8 @@ class BoardEditTest(unittest.TestCase):
                      {"queued_add": [{"issue": 8, "not_before": "2026-03-01"}]},
                      {"held_add": [{"issue": 7, "deps": ["3"]}]},
                      {"held_add": [{"issue": "7"}]},
-                     {"held_remove": ["7"]}):
+                     {"held_remove": ["7"]},
+                     {"remove": ["7"]}):
             with tempfile.TemporaryDirectory() as d:
                 d = Path(d)
                 (d / "cfg.json").write_text(json.dumps({"repo": "example/app"}))
@@ -134,7 +135,8 @@ class BoardEditTest(unittest.TestCase):
     def test_unknown_or_allow_config_keys_are_refused(self):
         for cfg in ({"repo": "example/app", "surprise": 1},
                     {"repo": "example/app", "deploy": {"allowAnything": True}},
-                    {"repo": "example/app", "reply": [{"AllowList": []}]}):
+                    {"repo": "example/app", "reply": [{"AllowList": []}]},
+                    {"repo": "example/app", "deploy": {"bogus": 1}}):
             with self.assertRaises(subprocess.CalledProcessError) as e:
                 self.run_edit(self.body(EMPTY, []), {}, cfg)
             self.assertIn("unknown config key", e.exception.stderr)

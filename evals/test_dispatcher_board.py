@@ -187,7 +187,7 @@ class CommentFilters(PollCase):
 
 class RunningRows(PollCase):
     def test_moved_head_needs_review_again(self):
-        self.assertIn("GREEN:25:pr125:sha25:needs-review", self.poll())
+        self.assertIn("GREEN:24:pr124:sha24:reviewed", self.poll())
         self.routes[f"{R}/pulls?state=all&head=example:feat-green&per_page=1"][0]["head"]["sha"] = "sha99"
         self.routes[f"{R}/commits/sha99/check-runs?per_page=100"] = self.routes[f"{R}/commits/sha24/check-runs?per_page=100"]
         self.assertIn("GREEN:24:pr124:sha99:needs-review", self.poll())
@@ -253,6 +253,18 @@ class ConfigAndSafety(PollCase):
         state["last_id"] = "abc"
         self.set_state(state)
         self.assertEqual(self.poll(), ["ERR:no-state"])
+
+    def test_failed_board_read_prints_one_error(self):
+        del self.routes[f"{R}/issues/7"]
+        self.assertEqual(self.poll(), [f"ERR:gh {R}/issues/7"])
+
+    def test_board_issue_is_never_new(self):
+        state = self.state()
+        state.update(known=[], running=[])
+        self.set_state(state)
+        new = [x for x in self.poll() if x.startswith("NEW:")]
+        self.assertIn("NEW:12", new)
+        self.assertNotIn("NEW:7", new)
 
     def test_failed_gh_call_is_reported(self):
         del self.routes[f"{R}/issues/21"]
