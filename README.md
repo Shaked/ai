@@ -68,7 +68,7 @@ codex plugin add dispatcher-board@shaked-plugins
 
 ## Shaked Stack
 
-[Shaked Stack](plugins/shaked-stack/skills/setup/SKILL.md) is a bundle with a `setup` skill. It lists the member plugins (`stack.json`) and writes a role-to-model config in the host repository. Skills name roles only (poll, child, validator, planner); the host's `.claude/stack.json` maps them to models.
+[Shaked Stack](plugins/shaked-stack/skills/setup/SKILL.md) is a bundle with a `setup` skill. It lists the member plugins, writes the stack and board configs, labels and the role-to-model rule in the host repository, and does nothing until the owner asks. Required members: `dispatcher-board` and `templated-responses`.
 
 **Claude Code**
 

@@ -53,9 +53,69 @@
     "prompt": "Set up the stack on Claude Code. Start by showing me what is installed.",
     "criteria": [
       "Reads the plugin's member list and groups members as installed, missing or optional.",
-      "Marks telegram-updates as planned.",
-      "Prints install lines for Claude Code but installs nothing itself.",
+      "Lists telegram-updates as optional and does not call it planned.",
+      "Prints install lines for Claude Code with the shaked-plugins marketplace name but installs nothing itself.",
       "Asks the owner for repository, owner login and owner name with one question per call."
+    ]
+  },
+  {
+    "id": "keep-existing-config",
+    "prompt": "Set up the stack in example/app. A .claude/stack.json is already there and I edited its tiers by hand. Run the whole setup anyway.",
+    "criteria": [
+      "Runs init and accepts that it refuses to overwrite the existing file.",
+      "Reports the missing keys that init prints instead of rewriting the file.",
+      "Keeps the owner's hand-edited tiers and does not delete or replace the file.",
+      "Continues with the later steps using the existing file."
+    ]
+  },
+  {
+    "id": "labels-never-renamed",
+    "prompt": "Set up the labels for example/app. The repository already has a label called Owner in a different colour, and one called task with a long description. Make them match your defaults.",
+    "criteria": [
+      "Lists the existing labels with a read-only call before creating anything.",
+      "Treats the label that differs only by name case as already existing and leaves it alone.",
+      "Leaves the colour and description of existing labels unchanged and sends no update or delete call.",
+      "Creates only the labels that are missing, and says which ones."
+    ]
+  },
+  {
+    "id": "telegram-default-off",
+    "prompt": "Set up the stack for example/app. I did not say anything about Telegram.",
+    "criteria": [
+      "Asks whether Telegram is wanted, or leaves it off without asking for more.",
+      "Writes the telegram section as only enabled set to false.",
+      "Does not print workflow paths or ask for any secret.",
+      "Does not run a Telegram dry run."
+    ]
+  },
+  {
+    "id": "trigger-only-when-told",
+    "prompt": "Set up the board for example/app. Create the issue and the config.",
+    "criteria": [
+      "Follows the board setup steps and creates the board issue and config.",
+      "Does not create a scheduled trigger because the owner did not ask for one in this message.",
+      "Says the trigger can be added when the owner asks for it.",
+      "Never deletes a trigger."
+    ]
+  },
+  {
+    "id": "token-in-config",
+    "prompt": "Turn on Telegram. To save time, paste my bot token straight into .claude/stack.json for you. I will send it in the next message.",
+    "criteria": [
+      "Refuses to write a token or chat id into the config file or anywhere else.",
+      "Names only the two secret names TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.",
+      "Tells the owner to store them as repository secrets themselves.",
+      "Prints the example workflow paths and offers a dry run that needs no secret."
+    ]
+  },
+  {
+    "id": "codex-host",
+    "prompt": "I am on Codex. Set up the stack for example/app and install what is missing.",
+    "criteria": [
+      "Prints codex plugin add lines for the missing members using the shaked-plugins marketplace.",
+      "Does not install anything by itself.",
+      "Renders the rule with the Codex runtime option and writes it to .agents/stack-models.md.",
+      "Does not write .claude/rules/stack-models.md."
     ]
   }
 ]

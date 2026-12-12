@@ -7,6 +7,7 @@ import re
 import sys
 
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
+RUNTIMES = ("claude", "codex")
 ROLES = {"poll": "small", "child": "medium", "validator": "high", "planner": "planner"}
 TIERS = {
     "small": {"claude": "haiku", "codex": "Luna"},
@@ -15,41 +16,59 @@ TIERS = {
     "planner": {"claude": "fable", "codex": "inherit-parent"},
 }
 WORD = re.compile(r"^[A-Za-z0-9-]+$")
+# Shapes of model ids and secrets, built from parts; the same shapes evals/test_skill_budget.py forbids.
+IDLIKE = re.compile(
+    "|".join(
+        [
+            "cl" + r"aude-(?:\d|[a-z]+-\d)", "g" + r"pt-\d", r"\bs" + r"k-[A-Za-z0-9_-]{20,}",
+            r"\b\d{8,10}:[A-Za-z0-9_-]{30,}\b", "x" + r"ox[bap]-", "-" + r"100\d{9,13}\b", "gh" + r"[pousr]_", "session" + "_01",
+        ]
+    ),
+    re.I,
+)
+TEXT_KEYS = ("repo", "ownerLogin", "ownerName", "footer")
+READ_ERR = "ERR:config unreadable"
 
 
 def defaults(args):
     return {
         "repo": args.repo, "ownerLogin": args.owner_login, "ownerName": args.owner_name,
         "footer": args.footer, "roles": dict(ROLES),
-        "tiers": {k: dict(v) for k, v in TIERS.items()}, "telegram": {"enabled": False},
+        "tiers": {k: dict(v) for k, v in TIERS.items()}, "telegram": {"enabled": bool(args.telegram)},
     }
+
+
+def fail(message):
+    print(message, file=sys.stderr)
+    return 1
 
 
 def init(args):
     if os.path.exists(args.path):
-        try:
-            with open(args.path) as f:
-                have = json.load(f)
-        except (OSError, ValueError):
-            have = {}
+        have = load(args.path, quiet=True)
         missing = [k for k in KEYS if not isinstance(have, dict) or k not in have]
-        print(f"ERR:exists {args.path}; not overwritten; missing keys: {', '.join(missing) or 'none'}",
-              file=sys.stderr)
-        return 1
-    os.makedirs(os.path.dirname(os.path.abspath(args.path)), exist_ok=True)
-    with open(args.path, "x") as f:
-        json.dump(defaults(args), f, indent=2)
-        f.write("\n")
+        return fail(f"ERR:exists {args.path}; not overwritten; missing keys: {', '.join(missing) or 'none'}")
+    try:
+        data = (json.dumps(defaults(args), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        os.makedirs(os.path.dirname(os.path.abspath(args.path)), exist_ok=True)
+        with open(args.path, "xb") as f:
+            f.write(data)
+    except (OSError, ValueError):
+        return fail("ERR:config not writable")
     print(f"wrote {args.path}")
     return 0
 
 
-def load(path):
+def load(path, quiet=False):
     try:
-        with open(path) as f:
-            return json.load(f)
-    except (OSError, ValueError) as e:
-        print(f"ERR:config unreadable ({type(e).__name__})", file=sys.stderr)
+        with open(path, encoding="utf-8-sig") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+        raise ValueError("not an object")
+    except (OSError, ValueError, RecursionError):  # UnicodeDecodeError is a ValueError
+        if not quiet:
+            print(READ_ERR, file=sys.stderr)
         return None
 
 
@@ -64,11 +83,30 @@ def allow_keys(node):
             yield from allow_keys(v)
 
 
+def strings(node):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, (int, float)) and not isinstance(node, bool):
+        yield str(node)
+    elif isinstance(node, dict):
+        for v in node.values():
+            yield from strings(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from strings(v)
+
+
 def problems(cfg):
     if not isinstance(cfg, dict):
         return ["config"]
-    out = [k for k in cfg if k not in KEYS] + list(allow_keys(cfg))
+    out = ["unknown key" for k in cfg if k not in KEYS] + ["allow key" for _ in allow_keys(cfg)]
     out += [k for k in KEYS if k not in cfg]
+    out += [f"{k} type" for k in TEXT_KEYS if k in cfg and not isinstance(cfg[k], str)]
+    tele = cfg.get("telegram")
+    if "telegram" in cfg and (not isinstance(tele, dict) or not isinstance(tele.get("enabled"), bool)):
+        out.append("telegram")
+    if any(IDLIKE.search(v) for v in strings(cfg)):
+        out.append("id-shaped value")
     roles, tiers = cfg.get("roles"), cfg.get("tiers")
     if not isinstance(roles, dict) or not isinstance(tiers, dict):
         return out + ["roles/tiers"]
@@ -85,20 +123,29 @@ def problems(cfg):
         if not isinstance(spec, dict):
             out.append(f"tiers.{t}")
             continue
-        out += [f"tiers.{t}.{rt}" for rt in spec if rt not in ("claude", "codex")]
+        out += [f"tiers.{t}.{rt}" for rt in spec if rt not in RUNTIMES]
+        out += [f"tiers.{t}.{rt} missing" for rt in RUNTIMES if rt not in spec]
         for rt, name in spec.items():
-            if not isinstance(name, str) or not WORD.match(name):
+            if not isinstance(name, str) or not WORD.match(name) or IDLIKE.search(name):
                 out.append(f"tiers.{t}.{rt}")
     return out
+
+
+def safe_problems(cfg):
+    try:
+        return problems(cfg)
+    except RecursionError:
+        return ["too deeply nested"]
 
 
 def check(args):
     cfg = load(args.path)
     if cfg is None:
         return 1
-    bad = problems(cfg)
+    bad = safe_problems(cfg)
     for b in dict.fromkeys(bad):
-        print(f"ERR:config {b}".replace("\n", " ")[:80])
+        line = f"ERR:config {b}".replace("\n", " ")[:80]
+        print("ERR:config redacted" if IDLIKE.search(line) else line, file=sys.stderr)
     if not bad:
         print("ok")
     return 1 if bad else 0
@@ -108,9 +155,8 @@ def render(args):
     cfg = load(args.path)
     if cfg is None:
         return 1
-    if problems(cfg):
-        print("ERR:config invalid; run check", file=sys.stderr)
-        return 1
+    if safe_problems(cfg):
+        return fail("ERR:config invalid; run check")
     runtime = "Codex" if args.runtime == "codex" else "Claude Code"
     print(f"# Stack models ({runtime})\n")
     print("Skills name roles only. This file maps roles to models; the host's own model rule wins.\n")
@@ -132,6 +178,7 @@ def main(argv=None):
             s.add_argument("--owner-login", default="")
             s.add_argument("--owner-name", default="")
             s.add_argument("--footer", default="")
+            s.add_argument("--telegram", action="store_true", help="owner asked for Telegram")
         if name == "render-rule":
             s.add_argument("--runtime", choices=("claude", "codex"), default="claude")
     args = p.parse_args(argv)

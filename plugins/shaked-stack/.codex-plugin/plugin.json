@@ -1,7 +1,7 @@
 {
   "name": "shaked-stack",
-  "version": "0.1.0",
-  "description": "Set up the shaked-stack bundle in a host repository: list member plugins, write a role-to-model config and the always-applied model rule. Use when the owner asks to set up, check or change the stack or its model roles.",
+  "version": "0.2.0",
+  "description": "Set up the shaked-stack bundle in a host repository: list member plugins, write the stack and board configs, labels, board, optional Telegram and the always-applied model rule. Use when the owner asks to set up, check or change the stack or its model roles.",
   "author": {
     "name": "Shaked"
   },
