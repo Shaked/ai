@@ -18,7 +18,7 @@ def load_cfg():
         return json.load(f)
 KEYS = {"repo", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
         "labels", "neverPick", "notBefore", "trackers", "ideas", "extraNever", "models", "childPrompt",
-        "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc"}
+        "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc", "notify"}
 SUB = {"labels": {"owner", "held", "parked", "task", "epic"}, "picker": {"command"},
        "deploy": {"workflowId", "skipBuildSeconds", "quietSeconds", "maxWaitSeconds", "threadsPath"}}
 def bad_key(v):
@@ -44,6 +44,8 @@ if mode == "check":
         b = next((k for k in v if k not in KEYS), None)
     if b is None:
         b = next((f"{k}.{s}" for k, known in SUB.items() if isinstance(v.get(k), dict) for s in v[k] if s not in known), None)
+    if b is None and "notify" in v and v["notify"] not in ("label", "workflow", "none"):
+        b = "notify"
     if b is not None:
         print(b if b != "" else '""'); sys.exit(1)
     sys.exit(0)

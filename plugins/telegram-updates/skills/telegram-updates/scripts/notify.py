@@ -372,8 +372,6 @@ def run_rows(env, key, now, fetch):
     rows = []
     try:
         for number in range(1, int(attempt)):
-            if not run_id:
-                return None
             if fetch(f"repos/{repo}/actions/runs/{run_id}/attempts/{number}", token).get("conclusion") == "success":
                 rows.append((key, now))
         for page in range(1, 11):

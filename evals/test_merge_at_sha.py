@@ -134,6 +134,13 @@ class MergeAtShaTest(unittest.TestCase):
         self.assertIn("STOP 9 has 1 open threads", result.stdout)
         self.assertNotIn("-X PUT", log)
 
+    def test_notify_is_a_known_key_with_three_values(self):
+        for value in ("label", "workflow", "none"):
+            result, _ = self.run_script(["-", f"9:{SHA}"], extra={"quietSeconds": "x"}, cfg_extra={"notify": value})
+            self.assertIn("STOP deploy.quietSeconds must be", result.stdout)
+        result, _ = self.run_script(["-", f"9:{SHA}"], cfg_extra={"notify": "telegram"})
+        self.assertIn("STOP config notify refused", result.stdout)
+
     def test_unknown_config_key_is_refused(self):
         for cfg, key in (({"surprise": 1}, "surprise"), ({"limits": {"allowForce": True}}, "allowForce")):
             result, log = self.run_script(["-", f"9:{SHA}"], cfg_extra=cfg)

@@ -37,3 +37,9 @@ Resolve the role's `models` value as config.md says.
 - Codex: read `.agents/stack-models.md`. Pass a model only if the agent tool lists exactly that name; otherwise run on the parent model and say so. Never pass a Claude alias to Codex or the reverse.
 
 The board row Model and every handoff name the role and the model that really ran (`get_session` shows it).
+
+## Telegram record
+
+- `label`: Telegram is a record, never the ask: ask with the question tool first. After an ask comment, add `labels.owner` to the item; the host label workflow sends (telegram-updates plugin). Never otherwise.
+- `workflow`: for handoff, incident and status run `gh api -X POST repos/<repo>/actions/workflows/notify-dispatch.yml/dispatches -f ref=<default branch> -f inputs[kind]=<kind> -f inputs[item]=<number>`; kind is one of those three, item a whole number. Never pass message text.
+- Refused or failed: write "Telegram: not sent" in the health line and go on. Never retry in a loop, ask for a wider token, or touch a secret. A child session never sends.

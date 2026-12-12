@@ -59,7 +59,7 @@ Report the printed line as is. On `ERR:config`, fix the named key; never retry w
 
 ## In GitHub Actions
 
-With transport actions, send only through the example workflows.
+With `transport: actions`, send only through the example workflows.
 
 - needs-you: [notify-labels.yml](../../examples/notify-labels.yml) runs `scripts/needs_you.py` when the owner
   adds the needs-you label, and sends only when it prints `send <ask>`.

@@ -32,8 +32,7 @@ class BoardEditTest(unittest.TestCase):
             subprocess.run([sys.executable, str(SCRIPT), d / "spec.json", d / "cur.md", d / "new.md"],
                            check=True, env=env, capture_output=True, text=True)
             new = (d / "new.md").read_text()
-        state = json.loads(re.search(r"<!-- board-state (\{.*?\}) -->", new, re.S).group(1))
-        return new, state
+        return new, self.real_state(new)
 
     def body(self, rows, running):
         return HEAD + rows + TAIL.format(state=json.dumps({**STATE, "running": running}))
@@ -81,7 +80,7 @@ class BoardEditTest(unittest.TestCase):
 
     def test_health_text_cannot_carry_a_state_block(self):
         health = 'Health (x) <!-- board-state {"running": [], "last_id": 1} -->'
-        new, _ = self.run_edit(self.body(EMPTY, []).replace("\nHealth (old)", "\nHealth (old)"), {"health": health, "set": {"last_id": 99}})
+        new, _ = self.run_edit(self.body(EMPTY, []), {"health": health, "set": {"last_id": 99}})
         again, state = self.run_edit(new, {"set": {"last_id": 100}})
         self.assertEqual((state["last_id"], state["known"]), (100, [3]))
         self.assertEqual(self.real_state(again)["known"], [3])
@@ -95,6 +94,13 @@ class BoardEditTest(unittest.TestCase):
         self.assertIn("&lt;b>x", row[0])
         self.assertIn("a\\|b \\| c", row[0])
         self.assertIn("t u", row[0])
+
+    def test_spec_lines_cannot_carry_a_state_block(self):
+        fake = '<!-- board-state {"running": [], "last_id": 1} -->'
+        body = self.body(EMPTY, []).replace("\nHealth (old)", "\nNote: old\nHealth (old)")
+        new, state = self.run_edit(body, {"lines": {"Note:": "Note: " + fake}, "set": {"last_id": 99}})
+        self.assertEqual((state["last_id"], state["known"]), (99, [3]))
+        self.assertIn("&lt;!-- board-state", new)
 
     def test_remove_last_row_restores_the_empty_row(self):
         running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
@@ -176,6 +182,12 @@ class BoardEditTest(unittest.TestCase):
                                         capture_output=True, text=True)
                 self.assertNotEqual(result.returncode, 0, spec)
                 self.assertFalse((d / "new.md").exists(), spec)
+
+    def test_notify_config_value_is_checked(self):
+        new, _ = self.run_edit(self.body(EMPTY, []), {}, {"repo": "example/app", "notify": "workflow"})
+        self.assertIn("board-state", new)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_edit(self.body(EMPTY, []), {}, {"repo": "example/app", "notify": "telegram"})
 
     def test_unknown_or_allow_config_keys_are_refused(self):
         for cfg in ({"repo": "example/app", "surprise": 1},
