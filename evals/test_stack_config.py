@@ -43,11 +43,11 @@ class StackConfigTest(unittest.TestCase):
     def test_check_refuses_unknown_and_allow_keys(self):
         self.init()
         self.edit(lambda c: c.update(extra=1))
-        self.assertIn("ERR:config extra", run("check", "--path", self.path)[1])
+        self.assertIn("ERR:config unknown key", run("check", "--path", self.path)[1])
         self.edit(lambda c: (c.pop("extra"), c["telegram"].update(AllowAll=True)))
         code, out = run("check", "--path", self.path)
         self.assertNotEqual(code, 0)
-        self.assertIn("ERR:config AllowAll", out)
+        self.assertIn("ERR:config allow key", out)
 
     def test_check_refuses_missing_tier_and_bad_value(self):
         self.init()
@@ -115,10 +115,10 @@ class StackConfigTest(unittest.TestCase):
 
     def test_telegram_section_refuses_secret_shapes_and_bad_type(self):
         self.init()
-        for bad in ("123456789:" + "a" * 30, "sk" + "-" + "a" * 24):
-            with self.subTest(bad=bad[:4]):
+        for bad in ("123456789:" + "a" * 30, "sk" + "-" + "a" * 24, -1001234567890, ["x", {"y": 1001234567890 * -1}]):
+            with self.subTest(bad=str(bad)[:6]):
                 self.edit(lambda c: c.update(telegram={"enabled": False, "token": bad}))
-                self.check_err("ERR:config telegram value")
+                self.check_err("ERR:config id-shaped value")
         self.edit(lambda c: c.update(telegram={"enabled": "yes"}))
         self.check_err("ERR:config telegram")
 
@@ -145,7 +145,7 @@ class StackConfigTest(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertNotEqual(p.returncode, 0)
         self.assertEqual(p.stdout, "")
-        self.assertIn("ERR:config extra", p.stderr)
+        self.assertIn("ERR:config unknown key", p.stderr)
 
     def test_text_keys_must_be_strings(self):
         for key in ("repo", "ownerLogin", "ownerName", "footer"):
@@ -157,7 +157,8 @@ class StackConfigTest(unittest.TestCase):
 
     def test_unreadable_files_give_one_line_no_traceback(self):
         self.init()
-        for data in (b"\xff\xfe\x00\x80binary", b"{not json", b""):
+        deep = ("[" * 100000 + "]" * 100000).encode()
+        for data in (b"\xff\xfe\x00\x80binary", b"{not json", b"", deep):
             Path(self.path).write_bytes(data)
             for cmd in ("check", "render-rule"):
                 code, out = run(cmd, "--path", self.path)
@@ -171,6 +172,66 @@ class StackConfigTest(unittest.TestCase):
         code, out = run("check", "--path", self.dir.name)
         self.assertEqual((code != 0, out), (True, "ERR:config unreadable\n"))
 
+    def test_deep_but_loadable_nesting_is_one_line(self):
+        self.init()
+        depth = 400
+        self.edit(lambda c: c["telegram"].update(x=json.loads("[" * depth + "]" * depth)))
+        code, out = run("check", "--path", self.path)
+        self.assertNotIn("Traceback", out)
+        deep = '{"telegram": {"enabled": false, "x": ' + "[" * 990 + "]" * 990 + "}}"
+        Path(self.path).write_text(deep)
+        for cmd in ("check", "render-rule"):
+            code, out = run(cmd, "--path", self.path)
+            self.assertNotEqual(code, 0)
+            self.assertNotIn("Traceback", out)
+
+    def test_walk_recursion_error_is_a_problem_not_a_crash(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stack_config_under_test", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.init()
+        cfg = json.loads(Path(self.path).read_text())
+        cfg["telegram"]["x"] = json.loads("[" * 200 + "]" * 200)
+        old = sys.getrecursionlimit()
+        sys.setrecursionlimit(120)
+        try:
+            self.assertEqual(mod.safe_problems(cfg), ["too deeply nested"])
+        finally:
+            sys.setrecursionlimit(old)
+
+    def test_bom_file_is_accepted(self):
+        self.init()
+        Path(self.path).write_bytes(b"\xef\xbb\xbf" + Path(self.path).read_bytes())
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+
+    def test_secret_shapes_refused_in_every_string_case_blind(self):
+        for key in ("footer", "ownerName", "repo"):
+            for bad in ("123456789:" + "a" * 30, "Cl" + "aude-Opus-4", "G" + "PT-4"):
+                with self.subTest(key=key, bad=bad[:5]):
+                    self.init_again()
+                    self.edit(lambda c: c.update({key: bad}))
+                    self.check_err("ERR:config id-shaped value")
+
+    def test_check_never_echoes_key_names(self):
+        token = "123456789:" + "a" * 30
+        for key in (token, "Allow" + token):
+            with self.subTest(key=key[:6]):
+                self.init_again()
+                self.edit(lambda c: c.update({key: 1}))
+                out = self.check_err("ERR:config")
+                self.assertNotIn("aaaa", out)
+        self.init_again()
+        self.edit(lambda c: c["roles"].update({token: "small"}))
+        self.assertNotIn("aaaa", self.check_err("ERR:config"))
+
+    def test_manifest_descriptions_match_skill(self):
+        import re
+        head = re.match(r"---\n(.*?)\n---", (PLUGIN / "skills/setup/SKILL.md").read_text(), re.S).group(1)
+        want = " ".join(l.strip() for l in head.splitlines()[1:] if l.startswith(" "))
+        for host in (".claude-plugin", ".codex-plugin"):
+            self.assertEqual(json.loads((PLUGIN / host / "plugin.json").read_text())["description"], want)
+
     def test_unwritable_target_is_one_line(self):
         blocker = Path(self.dir.name) / "file"
         blocker.write_text("x")
@@ -181,6 +242,7 @@ class StackConfigTest(unittest.TestCase):
     def test_utf8_roundtrip(self):
         run("init", "--path", self.path, "--repo", "o/r", "--owner-name", "Sh\u00e4ked \u05e9")
         self.assertIn("Sh\u00e4ked \u05e9", Path(self.path).read_bytes().decode("utf-8"))
+        self.assertIn('encoding="utf-8-sig"', SCRIPT.read_text())
         self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
 
     def test_no_network(self):
@@ -216,6 +278,13 @@ class PluginFilesTest(unittest.TestCase):
         line = next(l for l in text.splitlines() if "NOTIFY_DRY_RUN=1" in l)
         self.assertIn("--config", line)
         self.assertIn('"transport": "direct"', text)
+        self.assertIn('"enabled": true', text)
+
+    def test_install_field_is_claude_only_in_skill(self):
+        text = (PLUGIN / "skills/setup/SKILL.md").read_text()
+        self.assertIn("on Codex print its `source` and ask", text)
+        self.assertIn("'\\''", text)
+        self.assertIn("Without a board, create only the default names", text)
 
     def test_skill_commands_single_quote_placeholders(self):
         text = (PLUGIN / "skills/setup/SKILL.md").read_text()

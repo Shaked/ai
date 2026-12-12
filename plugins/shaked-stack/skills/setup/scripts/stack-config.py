@@ -23,7 +23,8 @@ IDLIKE = re.compile(
             "cl" + r"aude-(?:\d|[a-z]+-\d)", "g" + r"pt-\d", r"\bs" + r"k-[A-Za-z0-9_-]{20,}",
             r"\b\d{8,10}:[A-Za-z0-9_-]{30,}\b", "x" + r"ox[bap]-", "-" + r"100\d{9,13}\b", "gh" + r"[pousr]_", "session" + "_01",
         ]
-    )
+    ),
+    re.I,
 )
 TEXT_KEYS = ("repo", "ownerLogin", "ownerName", "footer")
 READ_ERR = "ERR:config unreadable"
@@ -60,9 +61,9 @@ def init(args):
 
 def load(path, quiet=False):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:
             return json.load(f)
-    except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
+    except (OSError, ValueError, RecursionError):  # UnicodeDecodeError is a ValueError
         if not quiet:
             print(READ_ERR, file=sys.stderr)
         return None
@@ -82,6 +83,8 @@ def allow_keys(node):
 def strings(node):
     if isinstance(node, str):
         yield node
+    elif isinstance(node, (int, float)) and not isinstance(node, bool):
+        yield str(node)
     elif isinstance(node, dict):
         for v in node.values():
             yield from strings(v)
@@ -93,14 +96,14 @@ def strings(node):
 def problems(cfg):
     if not isinstance(cfg, dict):
         return ["config"]
-    out = [k for k in cfg if k not in KEYS] + list(allow_keys(cfg))
+    out = ["unknown key" for k in cfg if k not in KEYS] + ["allow key" for _ in allow_keys(cfg)]
     out += [k for k in KEYS if k not in cfg]
     out += [f"{k} type" for k in TEXT_KEYS if k in cfg and not isinstance(cfg[k], str)]
     tele = cfg.get("telegram")
     if "telegram" in cfg and (not isinstance(tele, dict) or not isinstance(tele.get("enabled"), bool)):
         out.append("telegram")
-    elif any(IDLIKE.search(v) for v in strings(tele)):
-        out.append("telegram value")
+    if any(IDLIKE.search(v) for v in strings(cfg)):
+        out.append("id-shaped value")
     roles, tiers = cfg.get("roles"), cfg.get("tiers")
     if not isinstance(roles, dict) or not isinstance(tiers, dict):
         return out + ["roles/tiers"]
@@ -125,13 +128,21 @@ def problems(cfg):
     return out
 
 
+def safe_problems(cfg):
+    try:
+        return problems(cfg)
+    except RecursionError:
+        return ["too deeply nested"]
+
+
 def check(args):
     cfg = load(args.path)
     if cfg is None:
         return 1
-    bad = problems(cfg)
+    bad = safe_problems(cfg)
     for b in dict.fromkeys(bad):
-        print(f"ERR:config {b}".replace("\n", " ")[:80], file=sys.stderr)
+        line = f"ERR:config {b}".replace("\n", " ")[:80]
+        print("ERR:config redacted" if IDLIKE.search(line) else line, file=sys.stderr)
     if not bad:
         print("ok")
     return 1 if bad else 0
@@ -141,7 +152,7 @@ def render(args):
     cfg = load(args.path)
     if cfg is None:
         return 1
-    if problems(cfg):
+    if safe_problems(cfg):
         return fail("ERR:config invalid; run check")
     runtime = "Codex" if args.runtime == "codex" else "Claude Code"
     print(f"# Stack models ({runtime})\n")
