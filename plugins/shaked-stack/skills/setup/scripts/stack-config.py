@@ -21,7 +21,7 @@ IDLIKE = re.compile(
     "|".join(
         [
             "cl" + r"aude-(?:\d|[a-z]+-\d)", "g" + r"pt-\d", r"\bs" + r"k-[A-Za-z0-9_-]{20,}",
-            r"\b\d{8,10}:[A-Za-z0-9_-]{30,}\b", "x" + r"ox[bap]-", "-" + r"100\d{9,13}\b", "gh" + r"[pousr]_", "session" + "_01",
+            r"\d{8,10}:[A-Za-z0-9_-]{30,}", "x" + r"ox[bap]-", "-" + r"100\d{9,13}\b", "gh" + r"[pousr]_", "session" + "_01",
         ]
     ),
     re.I,
@@ -64,6 +64,7 @@ def load(path, quiet=False):
         with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
         if isinstance(data, dict):
+            problems(data)  # walk once; deep nesting -> RecursionError -> unreadable
             return data
         raise ValueError("not an object")
     except (OSError, ValueError, RecursionError):  # UnicodeDecodeError is a ValueError
@@ -89,7 +90,8 @@ def strings(node):
     elif isinstance(node, (int, float)) and not isinstance(node, bool):
         yield str(node)
     elif isinstance(node, dict):
-        for v in node.values():
+        for k, v in node.items():
+            yield str(k)
             yield from strings(v)
     elif isinstance(node, list):
         for v in node:
@@ -131,21 +133,14 @@ def problems(cfg):
     return out
 
 
-def safe_problems(cfg):
-    try:
-        return problems(cfg)
-    except RecursionError:
-        return ["too deeply nested"]
-
-
 def check(args):
     cfg = load(args.path)
     if cfg is None:
         return 1
-    bad = safe_problems(cfg)
+    bad = problems(cfg)
     for b in dict.fromkeys(bad):
-        line = f"ERR:config {b}".replace("\n", " ")[:80]
-        print("ERR:config redacted" if IDLIKE.search(line) else line, file=sys.stderr)
+        line = f"ERR:config {b}".replace("\n", " ")
+        print("ERR:config redacted" if IDLIKE.search(line) else line[:80], file=sys.stderr)
     if not bad:
         print("ok")
     return 1 if bad else 0
@@ -155,7 +150,7 @@ def render(args):
     cfg = load(args.path)
     if cfg is None:
         return 1
-    if safe_problems(cfg):
+    if problems(cfg):
         return fail("ERR:config invalid; run check")
     runtime = "Codex" if args.runtime == "codex" else "Claude Code"
     print(f"# Stack models ({runtime})\n")
