@@ -31,7 +31,7 @@ class Stub:
     def __init__(self, *replies):
         self.replies, self.calls = list(replies), []
 
-    def __call__(self, token, method, fields, photo=None):
+    def __call__(self, token, method, fields):
         self.calls.append((method, dict(fields)))
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
@@ -163,11 +163,20 @@ class Limits(Base):
         self.assertEqual(self.run_notify(self.argv("incident", 70, "2")), (0, "notify skipped: rate"))
         self.assertEqual(self.run_notify(self.argv("incident", 72, "3")), (0, "notify sent"))
 
-    def test_actions_transport_keeps_no_state(self):
-        before = self.state.read_text()
-        self.assertEqual(self.run_notify(CASES["needs-you"], config=self.config(transport="actions")),
-                         (0, "notify sent"))
-        self.assertEqual(self.state.read_text(), before)
+    def test_actions_transport_comes_later(self):
+        stub, before = Stub(), self.state.read_text()
+        self.assertEqual(self.run_notify(CASES["status"], stub, config=self.config(transport="actions")),
+                         (0, "notify skipped: transport actions comes later"))
+        self.assertEqual((stub.calls, self.state.read_text()), ([], before))
+
+    def test_bad_state_line_does_not_hide_later_lines(self):
+        self.state.write_text("not json\n" + self.state.read_text())
+        self.assertEqual(self.run_notify(CASES["needs-you"]), (0, "notify skipped: duplicate"))
+
+    def test_state_written_private(self):
+        self.assertEqual(self.run_notify(self.argv("incident", 71, "1")), (0, "notify sent"))
+        self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(sorted(p.name for p in self.state.parent.iterdir()), ["sent.jsonl"])
 
 
 class Quiet(Base):
@@ -184,6 +193,10 @@ class Quiet(Base):
         self.assertEqual(notify.quiet_mode(cfg, "status", self.at(6, 59)), "skip")
         self.assertEqual(notify.quiet_mode(cfg, "status", self.at(7)), "loud")
         self.assertEqual(notify.quiet_mode(cfg, "status", self.at(21, 59)), "loud")
+
+    def test_single_digit_hour_is_an_error(self):
+        path = self.config("notes", quietHours={"start": "22:00", "end": "7:00", "tz": "Europe/Berlin"})
+        self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config telegram.quietHours"))
 
     def test_loud_silent_skip(self):
         now = self.at(23)
@@ -203,21 +216,78 @@ class Config(Base):
 
     def test_unknown_key(self):
         path = self.write({"telegram": {"enabled": True, "chatId": "x"}})
-        self.assertEqual(self.run_notify(CASES["status"], config=path), (2, "ERR:config telegram.chatId"))
+        self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config telegram.chatId"))
 
     def test_allow_key_at_any_depth(self):
         path = self.write({"telegram": {"rate": {"allowBurst": 9}}})
-        self.assertEqual(self.run_notify(CASES["status"], config=path), (2, "ERR:config telegram.rate.allowBurst"))
+        self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config telegram.rate.allowBurst"))
         path = self.write({"allowHosts": ["x"], "telegram": {}})
-        self.assertEqual(self.run_notify(CASES["status"], config=path), (2, "ERR:config allowHosts"))
+        self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config allowHosts"))
 
     def test_other_sections_are_ignored(self):
         path = self.write({"repo": "example/shop", "board": {"anything": 1}, "telegram": {"enabled": False}})
         self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "notify skipped: disabled"))
 
+    def test_fail_on_error_exits_one(self):
+        path = self.write({"telegram": {"chatId": "x"}})
+        self.assertEqual(self.run_notify(CASES["status"], config=path, NOTIFY_FAIL_ON_ERROR="1"),
+                         (1, "ERR:config telegram.chatId"))
+
+    def test_wrong_types(self):
+        bad = {"rate": {"perHour": "6"}, "appName": 5, "kinds": {"needs-you": "no"}, "enabled": 1,
+               "settleSeconds": True, "quietMode": {"status": 1}, "labels": [], "quietHours": "22-07"}
+        for key, value in bad.items():
+            with self.subTest(key=key):
+                path = self.write({"telegram": {key: value}})
+                self.assertEqual(self.run_notify(CASES["status"], config=path), (0, f"ERR:config telegram.{key}"))
+
+    def test_env_names_must_be_telegram(self):
+        for key in ("tokenEnv", "chatEnv"):
+            path = self.write({"telegram": {key: "GITHUB_TOKEN"}})
+            self.assertEqual(self.run_notify(CASES["status"], config=path), (0, f"ERR:config telegram.{key}"))
+
     def test_http_site_url_is_an_error(self):
         path = self.write({"telegram": {"siteUrl": "http://shop.example.net"}})
-        self.assertEqual(self.run_notify(CASES["status"], config=path), (2, "ERR:config telegram.siteUrl"))
+        self.assertEqual(self.run_notify(CASES["status"], config=path), (0, "ERR:config telegram.siteUrl"))
+
+
+class Links(Base):
+    def test_unsafe_urls_become_plain_text(self):
+        cfg = notify.load_config(self.config())
+        bad = ["https://evil.example.com\\@github.com/x", "https://evil.example.com@github.com/x",
+               "https://github.com/x\nline", "https://github.com:8443/x", "https://github.com/x?t=" + TOKEN,
+               "https://github.com/x\u200b", "http://github.com/x"]
+        for url in bad:
+            with self.subTest(url=url):
+                args = notify.parse(CASES["status"][:-2] + ["--url", url, "--link", url])
+                for plain in (False, True):
+                    text = notify.build(cfg, args, plain)
+                    self.assertNotIn("href", text)
+                    self.assertNotIn("evil", text)
+                    self.assertNotIn(TOKEN, text)
+                    self.assertEqual(len(text.splitlines()), 3)
+        self.assertEqual(notify.https_host("https://github.com/example/app/pull/1#issuecomment-7640204345"),
+                         "github.com")
+
+    def test_zero_width_cannot_split_a_secret(self):
+        cfg = notify.load_config(self.config())
+        args = notify.parse(CASES["status"][:-2] + ["--title", TOKEN[:5] + "\u200b" + TOKEN[5:]])
+        self.assertIn("[hidden]", notify.build(cfg, args, plain=True))
+
+
+class Headlines(Base):
+    def test_key_must_match_kind(self):
+        cfg = notify.load_config(self.config(headlines={"issue": "free text", "cart-live": "Cart is live"}))
+        cases = [("needs-you", "deploy-live", None), ("needs-you", "cart-live", None),
+                 ("status", "issue", None), ("status", "pr", None),
+                 ("needs-you", "issue", "An issue needs you"), ("status", "cart-live", "Cart is live")]
+        for kind, key, want in cases:
+            with self.subTest(kind=kind, key=key):
+                args = notify.parse(["--kind", kind, "--item", "1", "--headline-key", key, "--title", "t"])
+                if want is None:
+                    self.assertRaises(ValueError, notify.build, cfg, args)
+                else:
+                    self.assertIn(want, notify.build(cfg, args, plain=True))
 
 
 class ScriptHygiene(unittest.TestCase):

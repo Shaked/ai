@@ -12,11 +12,11 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -24,12 +24,12 @@ API = "https://api.telegram.org"  # the only host this script calls; no setting 
 HOSTING = "github.com"  # link allowlist only, never called
 KINDS = ("status", "needs-you", "handoff", "incident")
 EMOJI = {"status": "✅", "needs-you": "\U0001F64B", "handoff": "\U0001F4E6", "incident": "\U0001F6A8"}
-HEADLINES = {
+STATUS_HEADLINES = {
     "deploy-live": "Production is live", "preview-ready": "Preview is ready",
     "review-started": "Review started", "pr-merged": "PR merged",
     "release-published": "Release published", "issue-closed": "Issue closed",
-    "issue": "An issue needs you", "pr": "A PR needs you",
 }
+ASK_HEADLINES = {"issue": "An issue needs you", "pr": "A PR needs you"}  # never from config
 DEFAULTS = {
     "enabled": False, "tokenEnv": "TELEGRAM_BOT_TOKEN", "chatEnv": "TELEGRAM_CHAT_ID",
     "appName": "", "siteUrl": "", "previewUrl": "", "transport": "actions",
@@ -39,7 +39,8 @@ DEFAULTS = {
     "rate": {"perHour": 6, "perItemPerDay": 1}, "headlines": {},
 }
 SHARED = ("repo", "ownerLogin", "ownerName", "footer")
-CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f​-‏‪-‮⁦-⁩]+")
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 SCRUB = [
     (re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{20,}"), "[hidden]"),
     (re.compile(r"\b(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)\S+"), "[hidden]"),
@@ -56,7 +57,7 @@ class ConfigError(Exception):
 
 
 def clean(value, limit):
-    text = CONTROL.sub(" ", value or "").strip()
+    text = CONTROL.sub(" ", INVISIBLE.sub("", value or "")).strip()
     text = re.sub(r"\s+", " ", text)
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
@@ -71,8 +72,27 @@ def scrub(value, limit, login=""):
 
 
 def https_host(url):
-    parts = urllib.parse.urlsplit(url or "")
-    return parts.hostname if parts.scheme == "https" and parts.hostname else None
+    """Host of a plain https URL; None with userinfo, a port, spaces, backslashes or secret-shaped text."""
+    url = url or ""
+    if CONTROL.search(url) or INVISIBLE.search(url) or re.search(r"[\s\\]", url):
+        return None
+    if any(pattern.search(url) for pattern, _ in SCRUB[:4]):
+        return None
+    try:
+        p = urllib.parse.urlsplit(url)
+        if p.username or p.password or p.port not in (None, 443):
+            return None
+    except ValueError:
+        return None
+    return p.hostname if p.scheme == "https" and p.hostname else None
+
+
+def same_type(value, default):
+    if isinstance(default, bool):
+        return isinstance(value, bool)
+    if isinstance(default, int):
+        return isinstance(value, int) and not isinstance(value, bool)
+    return isinstance(value, type(default))
 
 
 def allow_keys(node, path):
@@ -97,8 +117,11 @@ def load_config(path):
     for key, value in tg.items():
         if key not in DEFAULTS:
             raise ConfigError(f"telegram.{key}")
+        ok = value is None or isinstance(value, dict) if key == "quietHours" else same_type(value, cfg[key])
+        if not ok:
+            raise ConfigError(f"telegram.{key}")
         if isinstance(cfg[key], dict) and key not in ("labels", "headlines"):
-            if not isinstance(value, dict) or not set(value) <= set(cfg[key]):
+            if not set(value) <= set(cfg[key]) or not all(same_type(v, cfg[key][k]) for k, v in value.items()):
                 raise ConfigError(f"telegram.{key}")
             cfg[key].update(value)
         else:
@@ -106,7 +129,7 @@ def load_config(path):
     for key in SHARED:
         cfg[key] = data.get(key, "") if isinstance(data.get(key, ""), str) else ""
     for key in ("tokenEnv", "chatEnv"):
-        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", str(cfg[key])):
+        if not re.fullmatch(r"TELEGRAM_[A-Z0-9_]{1,50}", str(cfg[key])):
             raise ConfigError(f"telegram.{key}")
     for key in ("siteUrl", "previewUrl"):
         if cfg[key] and not https_host(cfg[key]):
@@ -122,7 +145,7 @@ def load_config(path):
         try:
             assert set(quiet) == {"start", "end", "tz"}
             ZoneInfo(quiet["tz"])
-            [datetime.strptime(quiet[k], "%H:%M") for k in ("start", "end")]
+            assert all(re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", quiet[k]) for k in ("start", "end"))
         except Exception:
             raise ConfigError("telegram.quietHours")
     app = cfg["appName"] or cfg["repo"].rsplit("/", 1)[-1]
@@ -146,8 +169,11 @@ def build(cfg, args, plain=False):
     title = scrub(args.title, 120, login)
     kind = args.kind
     if kind in ("status", "needs-you"):
-        key = args.headline_key or ("issue" if kind == "needs-you" else "")
-        headline = {**HEADLINES, **cfg["headlines"]}.get(key)
+        if kind == "needs-you":
+            headline = ASK_HEADLINES.get(args.headline_key or "issue")
+        else:
+            merged = {**STATUS_HEADLINES, **cfg["headlines"]}
+            headline = None if args.headline_key in ASK_HEADLINES else merged.get(args.headline_key)
         if not headline:
             raise ValueError("headline-key")
         headline = clean(headline, 60)
@@ -182,14 +208,26 @@ def state_path(env):
 
 
 def read_state(path):
-    rows = []
     try:
-        for line in path.read_text().splitlines():
+        lines = path.read_text().splitlines()
+    except OSError:
+        return []
+    rows = []
+    for line in lines:
+        try:
             row = json.loads(line)
             rows.append((str(row["key"]), float(row["time"])))
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
+        except (ValueError, KeyError, TypeError):
+            continue
     return rows
+
+
+def write_state(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as handle:
+        handle.write("".join(json.dumps({"key": k, "time": int(t)}) + "\n" for k, t in rows))
+    os.chmod(handle.name, 0o600)
+    os.replace(handle.name, path)
 
 
 def limit_reason(cfg, kind, key, rows, now):
@@ -218,18 +256,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def post(token, method, fields, photo=None):
+def post(token, method, fields):
     """POST to the Bot API. Returns (status, json body). Never follows redirects."""
-    if photo:
-        boundary = uuid.uuid4().hex
-        parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
-                 for k, v in fields.items()]
-        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="p.png"\r\n'
-                     f"Content-Type: image/png\r\n\r\n".encode() + photo + f"\r\n--{boundary}--\r\n".encode())
-        body, ctype = b"".join(parts), f"multipart/form-data; boundary={boundary}"
-    else:
-        body, ctype = urllib.parse.urlencode(fields).encode(), "application/x-www-form-urlencoded"
-    request = urllib.request.Request(f"{API}/bot{token}/{method}", data=body, headers={"Content-Type": ctype})
+    body = urllib.parse.urlencode(fields).encode()
+    headers = {"Content-Type": "application/x-www-form-urlencoded"}
+    request = urllib.request.Request(f"{API}/bot{token}/{method}", data=body, headers=headers)
     opener = urllib.request.build_opener(NoRedirect)
     try:
         with opener.open(request, timeout=15) as response:
@@ -241,17 +272,15 @@ def post(token, method, fields, photo=None):
             return error.code, {}
 
 
-def deliver(sender, token, chat, html_text, plain_text, silent, photo):
-    method, field = ("sendPhoto", "caption") if photo else ("sendMessage", "text")
-    fields = {"chat_id": chat, field: html_text, "parse_mode": "HTML",
-              "disable_notification": "true" if silent else "false"}
-    if not photo:
-        fields["link_preview_options"] = '{"is_disabled": true}'
-    status, body = sender(token, method, fields, photo)
+def deliver(sender, token, chat, html_text, plain_text, silent):
+    fields = {"chat_id": chat, "text": html_text, "parse_mode": "HTML",
+              "disable_notification": "true" if silent else "false",
+              "link_preview_options": '{"is_disabled": true}'}
+    status, body = sender(token, "sendMessage", fields)
     if status == 400 and "parse" in str(body.get("description", "")).lower():
-        fields[field] = plain_text
+        fields["text"] = plain_text
         del fields["parse_mode"]
-        status, body = sender(token, method, fields, photo)
+        status, body = sender(token, "sendMessage", fields)
     return status
 
 
@@ -267,7 +296,6 @@ def parse(argv):
     p.add_argument("--headline-key", default="")
     p.add_argument("--comment-id", default="")
     p.add_argument("--link", action="append", default=[])
-    p.add_argument("--photo", default="")
     p.add_argument("--config", default=".claude/stack.json")
     return p.parse_args(argv)
 
@@ -276,14 +304,15 @@ def main(argv=None, env=None, sender=post, now=None):
     env = os.environ if env is None else env
     now = time.time() if now is None else now
     args = parse(argv)
+    fail = 1 if env.get("NOTIFY_FAIL_ON_ERROR") == "1" else 0
     try:
         cfg = load_config(args.config)
     except ConfigError as error:
         print(f"ERR:config {error}")
-        return 2
+        return fail
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", args.item):
         print("ERR:input item")
-        return 2
+        return fail
     if not cfg["enabled"] or not cfg["kinds"].get(args.kind):
         print("notify skipped: disabled")
         return 0
@@ -291,26 +320,21 @@ def main(argv=None, env=None, sender=post, now=None):
         html_text, plain_text = build(cfg, args), build(cfg, args, plain=True)
     except ValueError as error:
         print(f"ERR:input {error}")
-        return 2
-    photo = b""
-    if args.photo:
-        photo = Path(args.photo).read_bytes() if Path(args.photo).is_file() else b""
-        if not photo.startswith(b"\x89PNG") or len(photo) > 200_000:
-            print("ERR:input photo")
-            return 2
+        return fail
     mode = quiet_mode(cfg, args.kind, now)
     if mode == "skip":
         print("notify skipped: quiet hours")
         return 0
     marker = re.sub(r"[^A-Za-z0-9]", "", args.comment_id or args.commit)[:40] or "-"
     key = f"{args.kind}:{cfg['repo']}#{args.item}:{marker}"
-    direct = cfg["transport"] == "direct"
+    if cfg["transport"] != "direct":
+        print("notify skipped: transport actions comes later")
+        return 0
     path = state_path(env)
-    if direct:
-        reason = limit_reason(cfg, args.kind, key, read_state(path), now)
-        if reason:
-            print(f"notify skipped: {reason}")
-            return 0
+    reason = limit_reason(cfg, args.kind, key, read_state(path), now)
+    if reason:
+        print(f"notify skipped: {reason}")
+        return 0
     if env.get("NOTIFY_DRY_RUN") == "1":
         print(html_text)
         return 0
@@ -319,17 +343,14 @@ def main(argv=None, env=None, sender=post, now=None):
         print("notify skipped: no Telegram secrets")
         return 0
     try:
-        status = deliver(sender, token, chat, html_text, plain_text, mode == "silent", photo or None)
+        status = deliver(sender, token, chat, html_text, plain_text, mode == "silent")
         error = None if status == 200 else f"HTTP {status}"
     except Exception as exc:  # print the class only: messages can hold the request
         error = type(exc).__name__
     if error:
         print(f"notify failed: {error}")
-        return 1 if env.get("NOTIFY_FAIL_ON_ERROR") == "1" else 0
-    if direct:
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        keep = [(k, t) for k, t in read_state(path) if now - t < 2 * 86400] + [(key, now)]
-        path.write_text("".join(json.dumps({"key": k, "time": int(t)}) + "\n" for k, t in keep))
+        return fail
+    write_state(path, [(k, t) for k, t in read_state(path) if now - t < 2 * 86400] + [(key, now)])
     print("notify sent")
     return 0
 

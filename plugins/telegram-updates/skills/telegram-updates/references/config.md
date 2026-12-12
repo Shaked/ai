@@ -5,22 +5,22 @@ Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Ot
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `false` | Off until the owner turns it on. |
-| `tokenEnv` | `TELEGRAM_BOT_TOKEN` | NAME of the variable holding the bot token. |
-| `chatEnv` | `TELEGRAM_CHAT_ID` | NAME of the variable holding the chat id. |
+| `tokenEnv` | `TELEGRAM_BOT_TOKEN` | NAME of the variable holding the bot token; must start with `TELEGRAM_`. |
+| `chatEnv` | `TELEGRAM_CHAT_ID` | NAME of the variable holding the chat id; must start with `TELEGRAM_`. |
 | `appName` | repository name | Shown in bold, cut to 40. |
 | `siteUrl`, `previewUrl` | none | https only; their hosts join the link allowlist. |
-| `transport` | `actions` | `direct` keeps local state for rate and dedupe. `actions` sends without state; its workflow comes later. |
+| `transport` | `actions` | `direct` sends and keeps local state for rate and dedupe. `actions` prints `notify skipped: transport actions comes later`. |
 | `kinds` | needs-you, incident on; handoff, status off | Which kinds send. |
 | `labels` | `{}` | Kept for the later decision script. |
 | `settleSeconds` | `300` | Kept for the later decision script. |
-| `quietHours` | none | `{"start": "22:00", "end": "07:00", "tz": "<IANA zone>"}` |
+| `quietHours` | none | `{"start": "22:00", "end": "07:00", "tz": "<IANA zone>"}`, times as `HH:MM`. |
 | `quietMode` | incident loud, needs-you and handoff silent, status skip | What happens in quiet hours. |
 | `rate` | `{"perHour": 6, "perItemPerDay": 1}` | See [rules.md](rules.md). |
 | `headlines` | `{}` | Extra status headlines: `{"<key>": "<words>"}`. |
 
 Shared top-level keys: `repo` (`owner/name`), `ownerLogin` (never sent), `ownerName`, `footer`.
 
-An unknown key in `telegram`, or any key starting with `allow` (in `telegram` at any depth, or at the top level), stops the script with `ERR:config <key>`. The API host is fixed in the script; no key or variable changes it.
+An unknown key in `telegram`, or any key starting with `allow` (in `telegram` at any depth, or at the top level), stops the script with `ERR:config <key>`, as does a value of the wrong type. The API host is fixed in the script; no key or variable changes it.
 
 ## Example
 

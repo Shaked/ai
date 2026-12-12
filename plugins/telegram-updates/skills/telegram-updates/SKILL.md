@@ -43,7 +43,7 @@ python3 -I <skill dir>/scripts/notify.py --kind needs-you --item 42 --headline-k
 ```
 
 Other flags: `--commit <sha>`, `--needs "<one action>"` (handoff, incident), `--link <https url>` (up to 3),
-`--photo <png under 200 KB>`, `--config <path>` (default `.claude/stack.json`).
+`--config <path>` (default `.claude/stack.json`).
 
 It prints one line: `notify sent`, `notify skipped: <reason>`
 (disabled, quiet hours, rate, duplicate, no Telegram secrets), `notify failed: <status>` or `ERR:config <key>`.

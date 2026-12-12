@@ -17,11 +17,11 @@ Store the values under these NAMES, wherever `notify.py` runs:
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
 
-For the `direct` transport, export them in your own shell profile or a secrets manager on that machine. For GitHub Actions (later step), add them as repository secrets in Settings, Secrets and variables, Actions. Other names work if `tokenEnv` and `chatEnv` say so.
+For the `direct` transport, export them in your own shell profile or a secrets manager on that machine. For GitHub Actions (later step), add them as repository secrets in Settings, Secrets and variables, Actions. Other `TELEGRAM_*` names work if `tokenEnv` and `chatEnv` say so.
 
 ## 4. Turn it on
 
-Set `"telegram": {"enabled": true}` in `.claude/stack.json`. Check the text first:
+Set `"telegram": {"enabled": true, "transport": "direct"}` in `.claude/stack.json`. Check the text first:
 
 ```sh
 NOTIFY_DRY_RUN=1 python3 -I <skill dir>/scripts/notify.py --kind incident --item 1 --title "Setup check"

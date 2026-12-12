@@ -1,13 +1,6 @@
 # Rate, quiet hours, dedupe
 
-Checks run in this order; each skip prints one line and exits 0.
-
-1. `enabled` false, or the kind off in `kinds`: `notify skipped: disabled`.
-2. Quiet hours with `quietMode` `skip`: `notify skipped: quiet hours`.
-3. Dedupe and rate (`direct` transport only): `notify skipped: duplicate` or `notify skipped: rate`.
-4. No token or chat id in the named variables: `notify skipped: no Telegram secrets`.
-
-`NOTIFY_DRY_RUN=1` runs steps 1 to 3 (reading state, never writing it), prints the text and stops before step 4.
+The skip lines are listed in [SKILL.md](../SKILL.md). Only the `direct` transport sends in this step; `actions` prints `notify skipped: transport actions comes later`. A dry run reads the state but never writes it.
 
 ## Dedupe
 

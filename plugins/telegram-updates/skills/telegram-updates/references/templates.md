@@ -9,7 +9,7 @@ Needs you: <one action>          (only when something is needed)
 <other links on one line>        (only when given)
 ```
 
-A line with nothing to say is left out. Text is HTML-escaped; control characters are removed. A link that is not `https://` or whose host is not allowed (github.com, `siteUrl`, `previewUrl`) becomes plain text. E-mail addresses, `@logins`, the owner's login, local paths, long numbers and token-shaped strings are replaced with `[email]`, `[user]`, `[path]`, `[number]` or `[hidden]`.
+A line with nothing to say is left out. Text is HTML-escaped; control characters are removed. A link becomes plain text unless it is plain `https://` (no user, port, space or backslash) on an allowed host ([config.md](config.md)). E-mail addresses, `@logins`, the owner's login, local paths, long numbers and token-shaped strings are replaced with `[email]`, `[user]`, `[path]`, `[number]` or `[hidden]`.
 
 ## status ✅
 
