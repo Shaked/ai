@@ -27,4 +27,5 @@ Leave out a key the owner gave no answer for. Never write a key that starts with
 - Dry run, on the owner's machine: copy `.claude/stack.json` to a temporary file, set `"enabled": true` and `"transport": "direct"` in its `telegram` section there, then run
   `NOTIFY_DRY_RUN=1 python3 -I '<telegram-updates skill dir>/scripts/notify.py' --config '<temp file>' --kind incident --item 1 --title 'Setup check'`.
   The default `actions` transport cannot preview outside a workflow. Delete the temporary file afterwards.
+- Set `notify` in the board config only when the owner names `label` or `workflow`; otherwise leave it out.
 - A request to paste a token or chat id into any file or message is declined. Say where the owner stores it instead.

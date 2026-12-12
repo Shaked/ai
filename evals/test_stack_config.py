@@ -115,7 +115,8 @@ class StackConfigTest(unittest.TestCase):
 
     def test_telegram_section_refuses_secret_shapes_and_bad_type(self):
         self.init()
-        for bad in ("123456789:" + "a" * 30, "sk" + "-" + "a" * 24, -1001234567890, ["x", {"y": 1001234567890 * -1}]):
+        chat = -int("100" + "1" * 10)
+        for bad in ("123456789:" + "a" * 30, "sk" + "-" + "a" * 24, chat, ["x", {"y": chat}]):
             with self.subTest(bad=str(bad)[:6]):
                 self.edit(lambda c: c.update(telegram={"enabled": False, "token": bad}))
                 self.check_err("ERR:config id-shaped value")
@@ -172,20 +173,16 @@ class StackConfigTest(unittest.TestCase):
         code, out = run("check", "--path", self.dir.name)
         self.assertEqual((code != 0, out), (True, "ERR:config unreadable\n"))
 
-    def test_deep_but_loadable_nesting_is_one_line(self):
+    def test_deep_nesting_is_one_line_on_every_python(self):
         self.init()
-        depth = 400
-        self.edit(lambda c: c["telegram"].update(x=json.loads("[" * depth + "]" * depth)))
-        code, out = run("check", "--path", self.path)
-        self.assertNotIn("Traceback", out)
-        deep = '{"telegram": {"enabled": false, "x": ' + "[" * 990 + "]" * 990 + "}}"
-        Path(self.path).write_text(deep)
-        for cmd in ("check", "render-rule"):
-            code, out = run(cmd, "--path", self.path)
-            self.assertNotEqual(code, 0)
-            self.assertNotIn("Traceback", out)
+        head, tail = '{"telegram": {"enabled": false, "x": ', "}}"
+        for depth in (1000, 5000, 100000):
+            Path(self.path).write_text(head + "[" * depth + "]" * depth + tail)
+            for cmd in ("check", "render-rule"):
+                with self.subTest(depth=depth, cmd=cmd):
+                    self.assertEqual(run(cmd, "--path", self.path), (1, "ERR:config unreadable\n"))
 
-    def test_walk_recursion_error_is_a_problem_not_a_crash(self):
+    def test_walk_recursion_error_makes_the_file_unreadable(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location("stack_config_under_test", SCRIPT)
         mod = importlib.util.module_from_spec(spec)
@@ -193,12 +190,14 @@ class StackConfigTest(unittest.TestCase):
         self.init()
         cfg = json.loads(Path(self.path).read_text())
         cfg["telegram"]["x"] = json.loads("[" * 200 + "]" * 200)
+        Path(self.path).write_text(json.dumps(cfg))
         old = sys.getrecursionlimit()
         sys.setrecursionlimit(120)
         try:
-            self.assertEqual(mod.safe_problems(cfg), ["too deeply nested"])
+            self.assertIsNone(mod.load(self.path, quiet=True))
         finally:
             sys.setrecursionlimit(old)
+        self.assertIsNotNone(mod.load(self.path, quiet=True))
 
     def test_bom_file_is_accepted(self):
         self.init()
@@ -212,6 +211,35 @@ class StackConfigTest(unittest.TestCase):
                     self.init_again()
                     self.edit(lambda c: c.update({key: bad}))
                     self.check_err("ERR:config id-shaped value")
+
+    def test_redaction_runs_before_truncation(self):
+        token = "123456789:" + "a" * 30
+        self.init()
+        self.edit(lambda c: c["roles"].update({"x" * 24 + token: "small"}))
+        out = self.check_err("ERR:config")
+        self.assertNotIn("aaaa", out)
+        self.assertIn("ERR:config redacted", out)
+
+    def test_long_error_lines_are_cut_at_80(self):
+        self.init()
+        self.edit(lambda c: c["roles"].update({"x" * 200: "small"}))
+        out = self.check_err("ERR:config roles.")
+        self.assertEqual(len(out.rstrip("\n")), 80)
+
+    def test_id_shaped_keys_are_refused(self):
+        for where in ("tier", "telegram", "top"):
+            with self.subTest(where=where):
+                self.init_again()
+                key = "sk" + "-" + "a" * 30
+                if where == "tier":
+                    self.edit(lambda c: c["tiers"].update({key: {"claude": "x", "codex": "y"}}))
+                elif where == "telegram":
+                    self.edit(lambda c: c["telegram"].update({key: 1}))
+                else:
+                    self.edit(lambda c: c.update({key: 1}))
+                code, out = run("check", "--path", self.path)
+                self.assertNotEqual(code, 0)
+                self.assertNotIn("aaaa", out)
 
     def test_check_never_echoes_key_names(self):
         token = "123456789:" + "a" * 30
@@ -285,6 +313,11 @@ class PluginFilesTest(unittest.TestCase):
         self.assertIn("on Codex print its `source` and ask", text)
         self.assertIn("'\\''", text)
         self.assertIn("Without a board, create only the default names", text)
+
+    def test_steps_set_notify_only_when_named(self):
+        text = (PLUGIN / "skills/setup/references/steps.md").read_text()
+        self.assertIn("`notify`", text)
+        self.assertIn("only when the owner names `label` or `workflow`", text)
 
     def test_skill_commands_single_quote_placeholders(self):
         text = (PLUGIN / "skills/setup/SKILL.md").read_text()
