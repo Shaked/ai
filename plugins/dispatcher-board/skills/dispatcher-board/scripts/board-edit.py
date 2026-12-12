@@ -150,7 +150,7 @@ def edit(body, spec, repo):
             for prefix, text in spec.get("lines", {}).items():
                 if prefix not in used and line.startswith(prefix):
                     used.add(prefix)
-                    line = text
+                    line = text_line(text)
                     break
         out.append(line)
 

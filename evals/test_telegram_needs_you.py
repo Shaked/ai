@@ -522,10 +522,10 @@ class Docs(unittest.TestCase):
         self.assertIn("never counts as announced", rules)
         self.assertIn("A label run that was skipped for rate or quiet hours still counts as announced; "
                       "a new ask sends again.", rules)
-        self.assertIn("Bad flags print `skip bad input`; a failed or too-long read prints "
+        self.assertIn("Bad flags print `skip bad input`; a bad config or a failed or too-long read prints "
                       "`skip could not read the item` (nothing sent).", rules)
         skill = (PLUGIN / "skills" / "telegram-updates" / "SKILL.md").read_text()
-        self.assertIn("With transport actions, send only through the example workflows.", skill)
+        self.assertIn("With `transport: actions`, send only through the example workflows.", skill)
 
 
 class ScriptHygiene(unittest.TestCase):
