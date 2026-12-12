@@ -5,7 +5,8 @@ import sys
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "plugins/shaked-stack/skills/setup/scripts/stack-config.py"
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins/shaked-stack"
+SCRIPT = PLUGIN / "skills/setup/scripts/stack-config.py"
 
 
 def run(*args):
@@ -95,10 +96,126 @@ class StackConfigTest(unittest.TestCase):
         Path(self.path).unlink(missing_ok=True)
         self.init()
 
+    def check_err(self, expect):
+        code, out = run("check", "--path", self.path)
+        self.assertNotEqual(code, 0)
+        self.assertIn(expect, out)
+        return out
+
+    def test_telegram_off_by_default_and_only_enabled_key(self):
+        self.init()
+        self.assertEqual(json.loads(Path(self.path).read_text())["telegram"], {"enabled": False})
+
+    def test_telegram_on_only_when_asked_and_no_names_written(self):
+        run("init", "--path", self.path, "--repo", "o/r", "--telegram")
+        self.assertEqual(json.loads(Path(self.path).read_text())["telegram"], {"enabled": True})
+        text = Path(self.path).read_text()
+        self.assertNotIn("Env", text)
+        self.assertNotIn("TELEGRAM", text)
+
+    def test_telegram_section_refuses_secret_shapes_and_bad_type(self):
+        self.init()
+        self.edit(lambda c: c.update(telegram={"enabled": False, "x": "123456789:" + "a" * 30}))
+        self.edit(lambda c: c["telegram"].update(x="sk" + "-" + "a" * 24))
+        self.check_err("ERR:config telegram value")
+        self.edit(lambda c: c.update(telegram={"enabled": "yes"}))
+        self.check_err("ERR:config telegram")
+
+    def test_model_id_shaped_values_refused(self):
+        self.init()
+        for bad in ("cl" + "aude-opus-5", "g" + "pt-4o", "sk-" + "a" * 24, "-100" + "1" * 10):
+            with self.subTest(bad=bad):
+                self.init_again()
+                self.edit(lambda c: c["tiers"]["high"].update(claude=bad))
+                self.check_err("ERR:config tiers.high.claude")
+                self.assertNotEqual(run("render-rule", "--path", self.path)[0], 0)
+
+    def test_tier_needs_both_runtimes(self):
+        for gone in ("claude", "codex"):
+            with self.subTest(gone=gone):
+                self.init_again()
+                self.edit(lambda c: c["tiers"]["small"].pop(gone))
+                self.check_err(f"ERR:config tiers.small.{gone} missing")
+
+    def test_check_errors_go_to_stderr_and_exit_nonzero(self):
+        self.init()
+        self.edit(lambda c: c.update(extra=1))
+        p = subprocess.run([sys.executable, "-I", str(SCRIPT), "check", "--path", self.path],
+                           capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.stdout, "")
+        self.assertIn("ERR:config extra", p.stderr)
+
+    def test_text_keys_must_be_strings(self):
+        for key in ("repo", "ownerLogin", "ownerName", "footer"):
+            for bad in (5, None, ["a"], {"a": 1}):
+                with self.subTest(key=key, bad=bad):
+                    self.init_again()
+                    self.edit(lambda c: c.update({key: bad}))
+                    self.check_err(f"ERR:config {key} type")
+
+    def test_unreadable_files_give_one_line_no_traceback(self):
+        self.init()
+        for data in (b"\xff\xfe\x00\x80binary", b"{not json", b""):
+            Path(self.path).write_bytes(data)
+            for cmd in ("check", "render-rule"):
+                code, out = run(cmd, "--path", self.path)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(out, "ERR:config unreadable\n")
+            code, out = self.init()
+            self.assertNotEqual(code, 0)
+            self.assertNotIn("Traceback", out)
+            self.assertTrue(out.startswith("ERR:exists"))
+            self.assertEqual(Path(self.path).read_bytes(), data)
+        code, out = run("check", "--path", self.dir.name)
+        self.assertEqual((code != 0, out), (True, "ERR:config unreadable\n"))
+
+    def test_unwritable_target_is_one_line(self):
+        blocker = Path(self.dir.name) / "file"
+        blocker.write_text("x")
+        code, out = run("init", "--path", str(blocker / "sub/stack.json"))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, "ERR:config not writable\n")
+
+    def test_utf8_roundtrip(self):
+        run("init", "--path", self.path, "--repo", "o/r", "--owner-name", "Sh\u00e4ked \u05e9")
+        self.assertIn("Sh\u00e4ked \u05e9", Path(self.path).read_bytes().decode("utf-8"))
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+
     def test_no_network(self):
         src = SCRIPT.read_text()
         for word in ("socket", "urllib", "http", "subprocess", "eval(", "exec(", "os.system"):
             self.assertNotIn(word, src)
+
+
+class PluginFilesTest(unittest.TestCase):
+    def manifest(self, host):
+        return json.loads((PLUGIN / host / "plugin.json").read_text())
+
+    def test_versions_move_together(self):
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.2.0")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.2.0")
+
+    def test_claude_dependencies_are_the_required_members(self):
+        members = json.loads((PLUGIN / "stack.json").read_text())["members"]
+        required = [m["name"] for m in members if m["required"]]
+        self.assertEqual(self.manifest(".claude-plugin")["dependencies"], required)
+        self.assertEqual(sorted(required), ["dispatcher-board", "templated-responses"])
+
+    def test_codex_manifest_has_no_dependency_key(self):
+        self.assertNotIn("dependencies", self.manifest(".codex-plugin"))
+
+    def test_telegram_member_is_optional_and_not_planned(self):
+        members = {m["name"]: m for m in json.loads((PLUGIN / "stack.json").read_text())["members"]}
+        self.assertFalse(members["telegram-updates"]["required"])
+        self.assertNotIn("status", members["telegram-updates"])
+
+    def test_skill_commands_single_quote_placeholders(self):
+        text = (PLUGIN / "skills/setup/SKILL.md").read_text()
+        commands = [l for l in text.splitlines() if "stack-config.py" in l or "notify.py" in l]
+        self.assertTrue(commands)
+        for line in commands:
+            self.assertNotRegex(line, r"(?<!')<[^>']+>(?!')", line)
 
 
 if __name__ == "__main__":

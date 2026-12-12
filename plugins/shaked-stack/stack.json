@@ -2,7 +2,7 @@
   "members": [
     {"name": "dispatcher-board", "required": true, "source": "Shaked/ai", "for": "dispatcher session driven by one board issue"},
     {"name": "templated-responses", "required": true, "source": "Shaked/ai", "for": "reply templates"},
-    {"name": "telegram-updates", "required": false, "source": "Shaked/ai", "status": "planned", "for": "short status messages to the owner"},
+    {"name": "telegram-updates", "required": false, "source": "Shaked/ai", "for": "short status messages to the owner"},
     {"name": "code-for-capabilities", "required": false, "source": "Shaked/ai", "for": "code and policy review"},
     {"name": "task-janitor", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "clean up finished tasks"},
     {"name": "reply-style", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "reply wording"},
