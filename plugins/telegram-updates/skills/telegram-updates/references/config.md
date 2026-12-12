@@ -9,10 +9,10 @@ Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Ot
 | `chatEnv` | `TELEGRAM_CHAT_ID` | NAME of the variable holding the chat id; must start with `TELEGRAM_`. |
 | `appName` | repository name | Shown in bold, cut to 40. |
 | `siteUrl`, `previewUrl` | none | https only; their hosts join the link allowlist. |
-| `transport` | `actions` | `direct` sends and keeps local state for rate and dedupe. `actions` prints `notify skipped: transport actions comes later`. |
+| `transport` | `actions` | `direct` sends and keeps local state for rate and dedupe. `actions` runs in a workflow and reads the workflow's own runs instead ([rules.md](rules.md)). |
 | `kinds` | needs-you, incident on; handoff, status off | Which kinds send. |
-| `labels` | `{}` | Kept for the later decision script. |
-| `settleSeconds` | `300` | Kept for the later decision script. |
+| `labels` | `{}` | `needsYou` (default `owner`) and `parked` (default `parked`) label names for `needs_you.py`. |
+| `settleSeconds` | `300` | Wait before the needs-you decision, 0 to 3600. |
 | `quietHours` | none | `{"start": "22:00", "end": "07:00", "tz": "<IANA zone>"}`, times as `HH:MM`. |
 | `quietMode` | incident loud, needs-you and handoff silent, status skip | What happens in quiet hours. |
 | `rate` | `{"perHour": 6, "perItemPerDay": 1}` | See [rules.md](rules.md). |

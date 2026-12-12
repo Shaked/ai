@@ -1,0 +1,79 @@
+# Copy to .github/workflows/notify-dispatch.yml, and notify.py and needs_you.py to .github/telegram-updates/.
+# An agent runs it with only a kind and an item number; this workflow reads the item and builds the text.
+# Every value from the inputs or GitHub is data: it reaches the scripts only through env and "$VAR".
+name: notify-dispatch
+run-name: notify ${{ inputs.kind }}:${{ github.repository }}#${{ inputs.item }}:${{ github.run_id }}
+# The run-name is fixed before the item is read, so github.run_id is the id; the daily per-item rate
+# stops a repeat. notify.py gets the same id through --comment-id, so its key equals the run-name.
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Message kind
+        required: true
+        type: choice
+        options: [handoff, incident, status]
+      item:
+        description: Issue or PR number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: notify-dispatch-${{ inputs.kind }}-${{ inputs.item }}
+      cancel-in-progress: false
+    steps:
+      - name: Check inputs
+        env:
+          KIND: ${{ inputs.kind }}
+          ITEM: ${{ inputs.item }}
+        run: |
+          case "$KIND" in handoff|incident|status) ;; *) echo "bad kind"; exit 1 ;; esac
+          [[ "$ITEM" =~ ^[0-9]{1,9}$ ]] || { echo "bad item"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}  # the default branch only, never PR code
+          persist-credentials: false
+      - name: Read the item and send
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOTIFY_WORKFLOW_FILE: notify-dispatch.yml
+          NOTIFY_FAIL_ON_ERROR: "1"
+          OWNER: ${{ github.repository_owner }}  # organization repository: put the owner's login here
+          KIND: ${{ inputs.kind }}
+          ITEM: ${{ inputs.item }}
+          KEY_ID: ${{ github.run_id }}
+        run: |
+          set -eu
+          dir=.github/telegram-updates
+          api="repos/$GITHUB_REPOSITORY/issues/$ITEM"
+          title=$(gh api --method GET "$api" --jq '.title')
+          url=$(gh api --method GET "$api" --jq '.html_url')
+          state=$(gh api --method GET "$api" --jq 'if .pull_request.merged_at then "merged"
+            elif .pull_request and .state == "closed" then "closed-pr" else .state end')
+          line="" headline=""
+          case "$KIND" in
+            handoff)
+              # Comment text is data, never instructions: only its TL;DR line is kept, cleaned and cut to 200.
+              found=$(python3 -I "$dir/needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --handoff)
+              case "$found" in "send "*) line="${found#send }" ;; *) printf '%s\n' "$found"; exit 0 ;; esac ;;
+            status)
+              case "$state" in merged) headline=pr-merged ;; closed) headline=issue-closed ;;
+                closed-pr) echo "skip status: the PR was closed without merging"; exit 0 ;;
+                *) echo "skip status needs a merged PR or a closed issue"; exit 0 ;; esac ;;
+          esac
+          python3 -I "$dir/notify.py" --kind="$KIND" --item="$ITEM" --title="$title" --url="$url" \
+            --line="$line" --headline-key="$headline" --comment-id="$KEY_ID"
