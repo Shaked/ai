@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Build and send one short Telegram message. Run as `python3 -I notify.py`. Stdlib only.
+
+Prints one line: `notify sent`, `notify skipped: <reason>`, `notify failed: <status or class>`.
+Never prints the token or the chat id. NOTIFY_DRY_RUN=1 prints the text and sends nothing.
+"""
+
+import argparse
+import html
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+API = "https://api.telegram.org"  # the only host this script calls; no setting changes it
+HOSTING = "github.com"  # link allowlist only, never called
+KINDS = ("status", "needs-you", "handoff", "incident")
+EMOJI = {"status": "✅", "needs-you": "\U0001F64B", "handoff": "\U0001F4E6", "incident": "\U0001F6A8"}
+HEADLINES = {
+    "deploy-live": "Production is live", "preview-ready": "Preview is ready",
+    "review-started": "Review started", "pr-merged": "PR merged",
+    "release-published": "Release published", "issue-closed": "Issue closed",
+    "issue": "An issue needs you", "pr": "A PR needs you",
+}
+DEFAULTS = {
+    "enabled": False, "tokenEnv": "TELEGRAM_BOT_TOKEN", "chatEnv": "TELEGRAM_CHAT_ID",
+    "appName": "", "siteUrl": "", "previewUrl": "", "transport": "actions",
+    "kinds": {"needs-you": True, "incident": True, "handoff": False, "status": False},
+    "labels": {}, "settleSeconds": 300, "quietHours": None,
+    "quietMode": {"incident": "loud", "needs-you": "silent", "handoff": "silent", "status": "skip"},
+    "rate": {"perHour": 6, "perItemPerDay": 1}, "headlines": {},
+}
+SHARED = ("repo", "ownerLogin", "ownerName", "footer")
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f​-‏‪-‮⁦-⁩]+")
+SCRUB = [
+    (re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{20,}"), "[hidden]"),
+    (re.compile(r"\b(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)\S+"), "[hidden]"),
+    (re.compile(r"session_\w+"), "[hidden]"),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[email]"),
+    (re.compile(r"(?<![\w/])@[A-Za-z0-9-]+"), "[user]"),
+    (re.compile(r"(?:~|/home|/Users|/tmp|/root)/\S*"), "[path]"),
+    (re.compile(r"-?\d{9,}"), "[number]"),
+]
+
+
+class ConfigError(Exception):
+    pass
+
+
+def clean(value, limit):
+    text = CONTROL.sub(" ", value or "").strip()
+    text = re.sub(r"\s+", " ", text)
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def scrub(value, limit, login=""):
+    text = clean(value, 1000)
+    for pattern, repl in SCRUB:
+        text = pattern.sub(repl, text)
+    if login:
+        text = re.sub(rf"\b{re.escape(login)}\b", "[user]", text, flags=re.IGNORECASE)
+    return clean(text, limit)
+
+
+def https_host(url):
+    parts = urllib.parse.urlsplit(url or "")
+    return parts.hostname if parts.scheme == "https" and parts.hostname else None
+
+
+def allow_keys(node, path):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key.startswith("allow"):
+                raise ConfigError(f"{path}{key}")
+            allow_keys(value, f"{path}{key}.")
+
+
+def load_config(path):
+    try:
+        data = json.loads(Path(path).read_text()) if Path(path).is_file() else {}
+    except (OSError, ValueError):
+        raise ConfigError("file")
+    if not isinstance(data, dict) or not isinstance(data.get("telegram", {}), dict):
+        raise ConfigError("telegram")
+    allow_keys({k: None for k in data}, "")
+    tg = data.get("telegram", {})
+    allow_keys(tg, "telegram.")
+    cfg = json.loads(json.dumps(DEFAULTS))
+    for key, value in tg.items():
+        if key not in DEFAULTS:
+            raise ConfigError(f"telegram.{key}")
+        if isinstance(cfg[key], dict) and key not in ("labels", "headlines"):
+            if not isinstance(value, dict) or not set(value) <= set(cfg[key]):
+                raise ConfigError(f"telegram.{key}")
+            cfg[key].update(value)
+        else:
+            cfg[key] = value
+    for key in SHARED:
+        cfg[key] = data.get(key, "") if isinstance(data.get(key, ""), str) else ""
+    for key in ("tokenEnv", "chatEnv"):
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", str(cfg[key])):
+            raise ConfigError(f"telegram.{key}")
+    for key in ("siteUrl", "previewUrl"):
+        if cfg[key] and not https_host(cfg[key]):
+            raise ConfigError(f"telegram.{key}")
+    if cfg["transport"] not in ("actions", "direct"):
+        raise ConfigError("telegram.transport")
+    if set(cfg["quietMode"].values()) - {"loud", "silent", "skip"}:
+        raise ConfigError("telegram.quietMode")
+    if not all(isinstance(v, str) for v in cfg["headlines"].values()):
+        raise ConfigError("telegram.headlines")
+    quiet = cfg["quietHours"]
+    if quiet is not None:
+        try:
+            assert set(quiet) == {"start", "end", "tz"}
+            ZoneInfo(quiet["tz"])
+            [datetime.strptime(quiet[k], "%H:%M") for k in ("start", "end")]
+        except Exception:
+            raise ConfigError("telegram.quietHours")
+    app = cfg["appName"] or cfg["repo"].rsplit("/", 1)[-1]
+    cfg["app"] = clean(app, 40) or "app"
+    cfg["hosts"] = {HOSTING} | {https_host(cfg[k]) for k in ("siteUrl", "previewUrl") if cfg[k]}
+    return cfg
+
+
+def link(url, label, hosts, plain):
+    label = clean(label, 200)
+    ok = https_host(url) in hosts
+    if plain:
+        return f"{label} {url}" if ok else label
+    return f'<a href="{html.escape(url)}">{html.escape(label)}</a>' if ok else html.escape(label)
+
+
+def build(cfg, args, plain=False):
+    """Return the message text; at most five lines."""
+    login = cfg["ownerLogin"]
+    esc = (lambda s: s) if plain else html.escape
+    title = scrub(args.title, 120, login)
+    kind = args.kind
+    if kind in ("status", "needs-you"):
+        key = args.headline_key or ("issue" if kind == "needs-you" else "")
+        headline = {**HEADLINES, **cfg["headlines"]}.get(key)
+        if not headline:
+            raise ValueError("headline-key")
+        headline = clean(headline, 60)
+    elif kind == "handoff":
+        headline = clean("Handoff: " + title, 120)
+    else:
+        headline = title
+    app = cfg["app"] if plain else f"<b>{html.escape(cfg['app'])}</b>"
+    lines = [f"{EMOJI[kind]} {app} · {link(args.url, headline, cfg['hosts'], plain)}"]
+    if kind == "status":
+        commit = re.sub(r"[^0-9a-f]", "", (args.commit or "").lower())[:7]
+        lines.append(esc(f"{commit} {title}".strip()))
+    elif kind == "needs-you":
+        lines.append(esc(title))
+        ask = scrub(args.line, 120, login) or "open it and answer"
+        lines.append(esc(f"Needs you: {ask}"))
+    else:
+        fact = scrub(args.line, 200 if kind == "handoff" else 120, login)
+        if fact:
+            lines.append(esc(fact))
+        if args.needs:
+            lines.append(esc("Needs you: " + scrub(args.needs, 120, login)))
+    extra = [link(u, https_host(u) or "link", cfg["hosts"], plain) for u in args.link[:3]]
+    if extra:
+        lines.append(" · ".join(extra))
+    return "\n".join(line for line in lines if line.strip())[:4000]
+
+
+def state_path(env):
+    base = env.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(base) / "telegram-updates" / "sent.jsonl"
+
+
+def read_state(path):
+    rows = []
+    try:
+        for line in path.read_text().splitlines():
+            row = json.loads(line)
+            rows.append((str(row["key"]), float(row["time"])))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return rows
+
+
+def limit_reason(cfg, kind, key, rows, now):
+    if any(k == key for k, _ in rows):
+        return "duplicate"
+    item = key.rsplit(":", 1)[0] + ":"
+    if sum(1 for k, t in rows if k.startswith(item) and now - t < 86400) >= cfg["rate"]["perItemPerDay"]:
+        return "rate"
+    if kind != "incident" and sum(1 for _, t in rows if now - t < 3600) >= cfg["rate"]["perHour"]:
+        return "rate"
+    return None
+
+
+def quiet_mode(cfg, kind, now):
+    quiet = cfg["quietHours"]
+    if not quiet:
+        return "loud"
+    local = datetime.fromtimestamp(now, ZoneInfo(quiet["tz"])).strftime("%H:%M")
+    start, end = quiet["start"], quiet["end"]
+    inside = start <= local < end if start <= end else (local >= start or local < end)
+    return cfg["quietMode"].get(kind, "skip") if inside else "loud"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def post(token, method, fields, photo=None):
+    """POST to the Bot API. Returns (status, json body). Never follows redirects."""
+    if photo:
+        boundary = uuid.uuid4().hex
+        parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+                 for k, v in fields.items()]
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="p.png"\r\n'
+                     f"Content-Type: image/png\r\n\r\n".encode() + photo + f"\r\n--{boundary}--\r\n".encode())
+        body, ctype = b"".join(parts), f"multipart/form-data; boundary={boundary}"
+    else:
+        body, ctype = urllib.parse.urlencode(fields).encode(), "application/x-www-form-urlencoded"
+    request = urllib.request.Request(f"{API}/bot{token}/{method}", data=body, headers={"Content-Type": ctype})
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(request, timeout=15) as response:
+            return response.status, json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as error:
+        try:
+            return error.code, json.loads(error.read() or b"{}")
+        except ValueError:
+            return error.code, {}
+
+
+def deliver(sender, token, chat, html_text, plain_text, silent, photo):
+    method, field = ("sendPhoto", "caption") if photo else ("sendMessage", "text")
+    fields = {"chat_id": chat, field: html_text, "parse_mode": "HTML",
+              "disable_notification": "true" if silent else "false"}
+    if not photo:
+        fields["link_preview_options"] = '{"is_disabled": true}'
+    status, body = sender(token, method, fields, photo)
+    if status == 400 and "parse" in str(body.get("description", "")).lower():
+        fields[field] = plain_text
+        del fields["parse_mode"]
+        status, body = sender(token, method, fields, photo)
+    return status
+
+
+def parse(argv):
+    p = argparse.ArgumentParser(description="Send one short Telegram message.")
+    p.add_argument("--kind", required=True, choices=KINDS)
+    p.add_argument("--item", required=True)
+    p.add_argument("--title", default="")
+    p.add_argument("--url", default="")
+    p.add_argument("--line", default="")
+    p.add_argument("--needs", default="")
+    p.add_argument("--commit", default="")
+    p.add_argument("--headline-key", default="")
+    p.add_argument("--comment-id", default="")
+    p.add_argument("--link", action="append", default=[])
+    p.add_argument("--photo", default="")
+    p.add_argument("--config", default=".claude/stack.json")
+    return p.parse_args(argv)
+
+
+def main(argv=None, env=None, sender=post, now=None):
+    env = os.environ if env is None else env
+    now = time.time() if now is None else now
+    args = parse(argv)
+    try:
+        cfg = load_config(args.config)
+    except ConfigError as error:
+        print(f"ERR:config {error}")
+        return 2
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", args.item):
+        print("ERR:input item")
+        return 2
+    if not cfg["enabled"] or not cfg["kinds"].get(args.kind):
+        print("notify skipped: disabled")
+        return 0
+    try:
+        html_text, plain_text = build(cfg, args), build(cfg, args, plain=True)
+    except ValueError as error:
+        print(f"ERR:input {error}")
+        return 2
+    photo = b""
+    if args.photo:
+        photo = Path(args.photo).read_bytes() if Path(args.photo).is_file() else b""
+        if not photo.startswith(b"\x89PNG") or len(photo) > 200_000:
+            print("ERR:input photo")
+            return 2
+    mode = quiet_mode(cfg, args.kind, now)
+    if mode == "skip":
+        print("notify skipped: quiet hours")
+        return 0
+    marker = re.sub(r"[^A-Za-z0-9]", "", args.comment_id or args.commit)[:40] or "-"
+    key = f"{args.kind}:{cfg['repo']}#{args.item}:{marker}"
+    direct = cfg["transport"] == "direct"
+    path = state_path(env)
+    if direct:
+        reason = limit_reason(cfg, args.kind, key, read_state(path), now)
+        if reason:
+            print(f"notify skipped: {reason}")
+            return 0
+    if env.get("NOTIFY_DRY_RUN") == "1":
+        print(html_text)
+        return 0
+    token, chat = env.get(cfg["tokenEnv"], ""), env.get(cfg["chatEnv"], "")
+    if not token or not chat:
+        print("notify skipped: no Telegram secrets")
+        return 0
+    try:
+        status = deliver(sender, token, chat, html_text, plain_text, mode == "silent", photo or None)
+        error = None if status == 200 else f"HTTP {status}"
+    except Exception as exc:  # print the class only: messages can hold the request
+        error = type(exc).__name__
+    if error:
+        print(f"notify failed: {error}")
+        return 1 if env.get("NOTIFY_FAIL_ON_ERROR") == "1" else 0
+    if direct:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        keep = [(k, t) for k, t in read_state(path) if now - t < 2 * 86400] + [(key, now)]
+        path.write_text("".join(json.dumps({"key": k, "time": int(t)}) + "\n" for k, t in keep))
+    print("notify sent")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

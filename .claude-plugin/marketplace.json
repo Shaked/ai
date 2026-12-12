@@ -15,6 +15,10 @@
     {
       "name": "dispatcher-board",
       "source": "./plugins/dispatcher-board"
+    },
+    {
+      "name": "telegram-updates",
+      "source": "./plugins/telegram-updates"
     }
   ],
   "metadata": {

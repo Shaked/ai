@@ -1,0 +1,15 @@
+{
+  "status": ["--kind", "status", "--item", "41", "--headline-key", "deploy-live", "--commit", "9f3c2a1b7d",
+             "--title", "Add saved carts", "--url", "https://github.com/example/app/actions/runs/1"],
+  "needs-you": ["--kind", "needs-you", "--item", "42", "--headline-key", "pr", "--comment-id", "5001",
+                "--title", "Checkout fails for jane@example.com",
+                "--url", "https://github.com/example/app/pull/42#issuecomment-5001",
+                "--line", "Pick plan A or plan B, as @example-owner asked"],
+  "handoff": ["--kind", "handoff", "--item", "43", "--comment-id", "5002", "--title", "Search <beta> & filters",
+              "--url", "https://github.com/example/app/issues/43#issuecomment-5002",
+              "--line", "TL;DR: search ships behind a flag; logs stay in /home/someone/run.log",
+              "--needs", "Turn on the flag when ready"],
+  "incident": ["--kind", "incident", "--item", "44", "--comment-id", "5003", "--title", "Checkout errors over limit",
+               "--url", "http://insecure.example.com/run", "--line", "5xx at 4.1%, 3x over the 1.4% limit, since 09:10 UTC",
+               "--link", "https://shop.example.net/status", "--link", "https://preview.notes.example.org/status"]
+}
