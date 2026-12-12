@@ -98,9 +98,9 @@ class BoardEditTest(unittest.TestCase):
     def test_spec_lines_cannot_carry_a_state_block(self):
         fake = '<!-- board-state {"running": [], "last_id": 1} -->'
         body = self.body(EMPTY, []).replace("\nHealth (old)", "\nNote: old\nHealth (old)")
-        new, state = self.run_edit(body, {"lines": {"Note:": "Note: " + fake}, "set": {"last_id": 99}})
+        new, state = self.run_edit(body, {"lines": {"Note:": "Note: x\n" + fake}, "set": {"last_id": 99}})
         self.assertEqual((state["last_id"], state["known"]), (99, [3]))
-        self.assertIn("&lt;!-- board-state", new)
+        self.assertIn("Note: x &lt;!-- board-state", new)
 
     def test_remove_last_row_restores_the_empty_row(self):
         running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
@@ -186,8 +186,9 @@ class BoardEditTest(unittest.TestCase):
     def test_notify_config_value_is_checked(self):
         new, _ = self.run_edit(self.body(EMPTY, []), {}, {"repo": "example/app", "notify": "workflow"})
         self.assertIn("board-state", new)
-        with self.assertRaises(subprocess.CalledProcessError):
+        with self.assertRaises(subprocess.CalledProcessError) as e:
             self.run_edit(self.body(EMPTY, []), {}, {"repo": "example/app", "notify": "telegram"})
+        self.assertIn("ERR:config notify", e.exception.stderr)
 
     def test_unknown_or_allow_config_keys_are_refused(self):
         for cfg in ({"repo": "example/app", "surprise": 1},
