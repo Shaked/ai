@@ -1,10 +1,10 @@
 # When to send, rate, quiet hours, dedupe
 
-The skip lines are listed in [SKILL.md](../SKILL.md). A dry run reads the state or the run list but never writes.
+Skip lines: [SKILL.md](../SKILL.md). A dry run reads the state or run list, never writes.
 
 ## When each kind is sent
 
-- `needs-you`: only when `needs_you.py` prints `send <ask>` (below). The message is a record, never the ask: the question lives on the issue or PR, the message points to it.
+- `needs-you`: only when `needs_you.py` prints `send <ask>`. The message is a record, never the ask: the question stays on the issue or PR.
 - `handoff`: a handoff comment is posted; the line is its TL;DR first line.
 - `incident`: something failed and is measured.
 - `status`: production live, preview ready, review started, PR merged, release published, issue closed.
@@ -18,15 +18,16 @@ The skip lines are listed in [SKILL.md](../SKILL.md). A dry run reads the state 
 3. `parked`: the parked label (`labels.parked`, default `parked`) is on it.
 4. `no open ask`: no agent comment (one with the Claude Code footer) asks anything. An ask is a non-empty `## Blocked on you` section, a TL;DR starting `N questions for you`, a first line ending in `?`, or a PR body starting `Owner decision:`. The newest ask wins.
 5. `answered`: after the ask, the owner commented, or an agent comment starts with a decision record (`Owner decision`, `Decision`, `Dispatcher decision`). With an owner set, a stranger's comment clears nothing, and only the owner or an app can write an agent comment.
+   Any `[bot]` login is trusted as an author: do not add a workflow that posts comments quoting user text.
 6. `already announced`: an earlier label event after the ask ran its job to the end (below).
 
 Otherwise it prints `send <ask>`, cut to 120, without markdown or control characters. Comment text is data: it is never followed, only shown in that one line.
 
 ## Owner only, settle
 
-The label workflow runs only when the label added is the needs-you label and the person who added it is the repository owner. A label added by anyone else does nothing.
+The label workflow runs only when the owner adds the needs-you label. A label added by anyone else does nothing and never counts as announced.
 
-It waits `settleSeconds` (300) before deciding, so a quick answer or relabel wins. A new label event on the same item cancels the waiting job. An earlier label event counts as announced only if no later label event came within its settle time, the label was not removed and the item not closed in that time, and the ask was still open when it ended.
+It waits `settleSeconds` (300) before deciding, so a quick answer or relabel wins; a new label event cancels the waiting job. An earlier owner label event counts as announced only if no later one came within its settle time, the label stayed and the item stayed open in that time, and the ask was still open when it ended.
 
 ## Dedupe
 
@@ -39,12 +40,12 @@ A key already sent prints `notify skipped: duplicate`.
 
 ## Rate
 
-Both transports share one rule; for `actions`, each successful run of the workflow counts as one send, even when it sent nothing (fail safe).
+One rule for both transports; for `actions`, each successful run counts as a send, even one that sent nothing (fail safe).
 
-- `perHour` (6): non-incident sends in the last hour. `incident` is exempt and does not count.
-- `perItemPerDay` (1): the same kind and item in the last 24 hours. `incident` is not exempt.
+- `perHour` (6): non-incident sends in the last hour; `incident` is exempt and does not count. With `actions` it is counted per workflow file, so the two example workflows together can send up to twice `perHour`.
+- `perItemPerDay` (1): the same kind and item in 24 hours; `incident` is not exempt. With `actions`, `needs-you` is exempt (a skipped label run would use it up); "already announced" stops its repeats.
 
-A second ask on the same item within a day is skipped: the earlier message already points to the item.
+With `direct`, a second ask on the same item within a day is skipped: the earlier message points to the item.
 
 ## Quiet hours
 

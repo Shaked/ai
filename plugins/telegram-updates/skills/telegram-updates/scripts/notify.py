@@ -276,11 +276,11 @@ def write_state(path, rows):
             raise
 
 
-def limit_reason(cfg, kind, key, rows, now):
+def limit_reason(cfg, kind, key, rows, now, per_item=True):
     if any(k == key for k, _ in rows):
         return "duplicate"
     item = key.rsplit(":", 1)[0] + ":"
-    if sum(1 for k, t in rows if k.startswith(item) and now - t < 86400) >= cfg["rate"]["perItemPerDay"]:
+    if per_item and sum(1 for k, t in rows if k.startswith(item) and now - t < 86400) >= cfg["rate"]["perItemPerDay"]:
         return "rate"
     recent = sum(1 for k, t in rows if not k.startswith("incident:") and now - t < 3600)
     if kind != "incident" and recent >= cfg["rate"]["perHour"]:
@@ -453,7 +453,10 @@ def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
         if rows is None:
             print("notify skipped: could not read runs")
             return 0
-        return send_once(cfg, args, env, sender, now, key, rows, message, fail, record=None)
+        # A labels run that skipped still ends as success, so it would use up perItemPerDay for nothing;
+        # needs-you is exempt here (needs_you.py's "already announced" stops a repeat).
+        per_item = args.kind != "needs-you"
+        return send_once(cfg, args, env, sender, now, key, rows, message, fail, None, per_item)
     key = f"{args.kind}:{cfg['repo']}#{args.item}:{marker}"
     path = state_path(env)
 
@@ -480,10 +483,10 @@ def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
         os.close(lock)
 
 
-def send_once(cfg, args, env, sender, now, key, rows, message, fail, record):
+def send_once(cfg, args, env, sender, now, key, rows, message, fail, record, per_item=True):
     """The one dedupe, rate and send path for both transports. rows: (key, time) already sent."""
     html_text, plain_text, mode = message
-    reason = limit_reason(cfg, args.kind, key, rows, now)
+    reason = limit_reason(cfg, args.kind, key, rows, now, per_item)
     if reason:
         print(f"notify skipped: {reason}")
         return 0

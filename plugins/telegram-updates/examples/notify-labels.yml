@@ -21,7 +21,7 @@ permissions:
 jobs:
   notify:
     # 'owner' must equal telegram.labels.needsYou. Owner-only: a label added by anyone else does nothing.
-    # For an organization repository, put the owner's login in place of github.repository_owner.
+    # Org repository: use your login for github.repository_owner here, in OWNER below and in notify-dispatch.yml's OWNER, or nothing is sent.
     if: github.event.label.name == 'owner' && github.event.sender.login == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 75

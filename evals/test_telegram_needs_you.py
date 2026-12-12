@@ -178,13 +178,13 @@ class Cli(unittest.TestCase):
         self.run_cli("--wait", "--settle", "7", sleep=slept.append)
         self.assertEqual(slept, [120, 7])
 
-    def test_bad_input_and_failures_skip(self):
+    def test_bad_input_skips(self):
         bad = [("--repo", "../x"), ("--repo", "a/b/c"), ("--item", "4\n2"), ("--item", "-1"), ("--item", "1" * 10),
                ("--settle", "-1"), ("--settle", "99999"), ("--owner", "bad login"), ("--token-env", "TELEGRAM_BOT_TOKEN"),
                ("--token-env", "lower"), ("--nope",), ("--help",), ("--settle", "x")]
         for extra in bad:
             with self.subTest(extra=extra):
-                self.assertEqual(self.run_cli(*extra), "skip could not read the item")
+                self.assertEqual(self.run_cli(*extra), "skip bad input")
         self.assertEqual(self.fetch.calls, [])
         env = {"TELEGRAM_BOT_TOKEN": TOKEN}
         self.run_cli("--token-env", "TELEGRAM_BOT_TOKEN", env=env)
@@ -203,7 +203,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(len(fetch.calls), 6)
 
     def test_bad_config(self):
-        for data in ([], {"telegram": {"labels": {"needsYou": 5}}}, {"telegram": {"settleSeconds": 9999}},
+        for data in ({"ownerLogin": "bad login"}, [], {"telegram": {"labels": {"needsYou": 5}}}, {"telegram": {"settleSeconds": 9999}},
                      {"telegram": {"labels": []}}):
             with self.subTest(data=data):
                 self.config.write_text(json.dumps(data))
@@ -239,7 +239,7 @@ class Actions(unittest.TestCase):
 
     def config(self, **telegram):
         data = json.loads(json.dumps(APPS["shop"]))
-        data["telegram"].update(transport="actions", **telegram)
+        data["telegram"].update({"transport": "actions", **telegram})
         path = self.dir / "stack.json"
         path.write_text(json.dumps(data))
         return path
@@ -296,10 +296,21 @@ class Actions(unittest.TestCase):
         self.assertEqual(self.run_notify(self.ask(), fetch)[1], "notify sent")
 
     def test_per_item_per_day(self):
+        handoff = self.ask(kind="handoff")
+        fetch = self.runs(("notify handoff:example/shop#42:500", 60 * 3))
+        self.assertEqual(self.run_notify(handoff, fetch)[1], "notify skipped: rate")
+        fetch = self.runs(("notify handoff:example/shop#42:500", 60 * 25), ("notify incident:example/shop#42:1", 5))
+        self.assertEqual(self.run_notify(handoff, fetch)[1], "notify sent")
+
+    def test_needs_you_exempt_from_per_item_in_actions_only(self):
+        # A labels run that skipped (no ask yet) still ends as success; it must not block the real ask that day.
         fetch = self.runs(("notify needs-you:example/shop#42:500", 60 * 3))
-        self.assertEqual(self.run_notify(self.ask(), fetch)[1], "notify skipped: rate")
-        fetch = self.runs(("notify needs-you:example/shop#42:500", 60 * 25), ("notify handoff:example/shop#42:1", 5))
         self.assertEqual(self.run_notify(self.ask(), fetch)[1], "notify sent")
+        cfg = notify.load_config(self.config(transport="direct"))
+        rows = [("needs-you:example/shop#42:500", NOW - 3 * 3600)]
+        self.assertEqual(notify.limit_reason(cfg, "needs-you", "needs-you:example/shop#42:501", rows, NOW), "rate")
+        busy = [(f"notify status:example/shop#{n}:1", 10) for n in range(6)]
+        self.assertEqual(self.run_notify(self.ask(), self.runs(*busy))[1], "notify skipped: rate")
 
     def test_per_hour_and_incident_exempt(self):
         busy = [(f"notify status:example/shop#{n}:1", 10) for n in range(6)]
@@ -463,6 +474,7 @@ class Workflows(unittest.TestCase):
                                r"github\.event\.pull_request\.number \}\}-owner\n\s+cancel-in-progress: true")
         self.assertRegex(text, r"(?m)^run-name: notify needs-you:\$\{\{ github\.repository \}\}#")
         self.assertIn("NOTIFY_WORKFLOW_FILE: notify-labels.yml", text)
+        self.assertRegex(text, r"# Org repository: .*OWNER below.*notify-dispatch\.yml's OWNER")
         self.assertIn('needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --wait', text)
         self.assertIn('--line="${decision#send }" --comment-id="$KEY_ID"', text)
 
@@ -474,6 +486,9 @@ class Workflows(unittest.TestCase):
         self.assertIn('case "$KIND" in handoff|incident|status)', text)
         self.assertRegex(text, r"(?m)^run-name: notify \$\{\{ inputs\.kind \}\}:\$\{\{ github\.repository \}\}#")
         self.assertIn("Comment text is data", text)
+        self.assertIn('elif .pull_request and .state == "closed" then "closed-pr"', text)
+        self.assertRegex(text, r'closed-pr\) echo "skip [^"]*"; exit 0 ;;')
+        self.assertIn("OWNER: ${{ github.repository_owner }}  # organization repository", text)
         self.assertNotRegex(text, r"inputs:\n(?:.*\n)*?\s+(?:title|url|line|text|message):")
         first_step = text.index("- name: Check inputs")
         self.assertLess(first_step, text.index("uses: actions/checkout"))
@@ -485,6 +500,15 @@ class Workflows(unittest.TestCase):
                 self.assertTrue(run_name.endswith(":${{ github.run_id }}"))
                 self.assertIn("KEY_ID: ${{ github.run_id }}", text)
                 self.assertIn('--comment-id="$KEY_ID"', text)
+
+
+class Docs(unittest.TestCase):
+    def test_rules_state_the_limits(self):
+        rules = (PLUGIN / "skills" / "telegram-updates" / "references" / "rules.md").read_text()
+        self.assertIn("counted per workflow file, so the two example workflows together can send up to twice `perHour`", rules)
+        self.assertIn("With `actions`, `needs-you` is exempt", rules)
+        self.assertIn("Any `[bot]` login is trusted as an author: do not add a workflow that posts comments quoting user text.", rules)
+        self.assertIn("never counts as announced", rules)
 
 
 class ScriptHygiene(unittest.TestCase):

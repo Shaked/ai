@@ -265,17 +265,23 @@ def parse(argv):
 
 
 def decide(argv, env, fetch=get, sleep=time.sleep):
+    login_ok = re.compile(r"[A-Za-z0-9-]{0,39}").fullmatch
     try:
         args = parse(argv)
-        labels, settle, owner = settings(args.config)
-        settle = settle if args.settle is None else args.settle
-        owner = owner if args.owner is None else args.owner
         name = args.token_env
         checks = (REPO.fullmatch(args.repo) and ".." not in args.repo, re.fullmatch(r"[0-9]{1,9}", args.item),
-                  0 <= settle <= 3600, re.fullmatch(r"[A-Za-z0-9-]{0,39}", owner),
+                  args.settle is None or 0 <= args.settle <= 3600, args.owner is None or login_ok(args.owner),
                   re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) and not name.startswith("TELEGRAM"))
         if not all(checks):
             raise ValueError("input")
+    except Exception:
+        return "skip bad input"
+    try:
+        labels, settle, owner = settings(args.config)
+        settle = settle if args.settle is None else args.settle
+        owner = owner if args.owner is None else args.owner
+        if not login_ok(owner):
+            raise ValueError("config")
         if args.wait:
             sleep(settle)
         item, timeline = read_item(args.repo, args.item, env.get(name, ""), fetch)
