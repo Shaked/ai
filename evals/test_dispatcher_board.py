@@ -229,6 +229,15 @@ class RunningRows(PollCase):
 
 
 class ConfigAndSafety(PollCase):
+    def test_example_config_in_the_docs_still_parses(self):
+        doc = (PLUGIN / "skills/dispatcher-board/references/config.md").read_text()
+        self.config = json.loads(re.search(r"```json\n(.*?)\n```", doc, re.S).group(1))
+        self.assertFalse([l for l in self.poll() if l.startswith("ERR:config")])
+
+    def test_models_accepts_tier_names_and_plain_values(self):
+        self.config["models"] = {"child": "medium", "validator": "high", "poll": "custom-name"}
+        self.assertFalse([l for l in self.poll() if l.startswith("ERR:config")])
+
     def test_unknown_config_key_is_refused(self):
         self.config["surprise"] = 1
         self.assertEqual(self.poll(), ["ERR:config surprise"])
