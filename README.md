@@ -66,6 +66,24 @@ codex plugin marketplace add Shaked/ai
 codex plugin add dispatcher-board@shaked-plugins
 ```
 
+## Shaked Stack
+
+[Shaked Stack](plugins/shaked-stack/skills/setup/SKILL.md) is a bundle with a `setup` skill. It lists the member plugins (`stack.json`) and writes a role-to-model config in the host repository. Skills name roles only (poll, child, validator, planner); the host's `.claude/stack.json` maps them to models.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install shaked-stack@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add shaked-stack@shaked-plugins
+```
+
 ## Local evals
 
 Sign in to Codex and Claude Code, then run `pre-commit install` with [pre-commit](https://pre-commit.com/#installation) installed. The hook runs for staged plugin, marketplace, or eval changes. Run `python3 evals/run.py` anytime and see `results.json` for the results.

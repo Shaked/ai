@@ -15,6 +15,10 @@
     {
       "name": "dispatcher-board",
       "source": "./plugins/dispatcher-board"
+    },
+    {
+      "name": "shaked-stack",
+      "source": "./plugins/shaked-stack"
     }
   ],
   "metadata": {

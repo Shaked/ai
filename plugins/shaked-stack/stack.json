@@ -1,0 +1,13 @@
+{
+  "members": [
+    {"name": "dispatcher-board", "required": true, "source": "Shaked/ai", "for": "dispatcher session driven by one board issue"},
+    {"name": "templated-responses", "required": true, "source": "Shaked/ai", "for": "reply templates"},
+    {"name": "telegram-updates", "required": false, "source": "Shaked/ai", "status": "planned", "for": "short status messages to the owner"},
+    {"name": "code-for-capabilities", "required": false, "source": "Shaked/ai", "for": "code and policy review"},
+    {"name": "task-janitor", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "clean up finished tasks"},
+    {"name": "reply-style", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "reply wording"},
+    {"name": "metrics", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "usage numbers"},
+    {"name": "pr-workflow", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "pull request flow"},
+    {"name": "pstack", "required": false, "source": "cursor/plugins", "install": "claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins", "for": "outside planning and review skills; install only, never copy"}
+  ]
+}
