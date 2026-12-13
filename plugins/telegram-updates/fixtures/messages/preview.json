@@ -1,0 +1,26 @@
+{
+  "message": {
+    "kind": "preview",
+    "app": "Example App",
+    "headline": {
+      "text": "Preview is ready",
+      "url": "https://example.com/preview"
+    },
+    "title": "Share a draft with a read-only link",
+    "needsYou": "try the change on preview.",
+    "howTo": [
+      "open a draft, tap Share, then Copy link."
+    ],
+    "links": [
+      {
+        "label": "Pull request",
+        "url": "https://example.com/pull/128"
+      }
+    ]
+  },
+  "send": "sendMessage",
+  "text": {
+    "html": "👀 <b>Example App</b> · <a href=\"https://example.com/preview\">Preview is ready</a>\nShare a draft with a read-only link\n\nNeeds you: try the change on preview.\nTry it: open a draft, tap Share, then Copy link.\n\n<a href=\"https://example.com/pull/128\">Pull request</a>",
+    "plain": "👀 Example App · Preview is ready https://example.com/preview\nShare a draft with a read-only link\n\nNeeds you: try the change on preview.\nTry it: open a draft, tap Share, then Copy link.\n\nPull request https://example.com/pull/128"
+  }
+}

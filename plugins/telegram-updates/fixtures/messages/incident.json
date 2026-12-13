@@ -1,0 +1,30 @@
+{
+  "message": {
+    "kind": "incident",
+    "app": "Example App",
+    "headline": {
+      "text": "Production smoke test failed",
+      "url": "https://example.com/runs/9002"
+    },
+    "title": "Share a draft with a read-only link",
+    "facts": [
+      "Production runs this change, and its smoke test failed at sign-in."
+    ],
+    "needsYou": "open the run and read the first failed step.",
+    "links": [
+      {
+        "label": "Open production",
+        "url": "https://example.com/"
+      },
+      {
+        "label": "Commit",
+        "url": "https://example.com/commit/4f2a9c1"
+      }
+    ]
+  },
+  "send": "sendMessage",
+  "text": {
+    "html": "🚨 <b>Example App</b> · <a href=\"https://example.com/runs/9002\">Production smoke test failed</a>\nShare a draft with a read-only link\nProduction runs this change, and its smoke test failed at sign-in.\n\nNeeds you: open the run and read the first failed step.\n\n<a href=\"https://example.com/\">Open production</a> · <a href=\"https://example.com/commit/4f2a9c1\">Commit</a>",
+    "plain": "🚨 Example App · Production smoke test failed https://example.com/runs/9002\nShare a draft with a read-only link\nProduction runs this change, and its smoke test failed at sign-in.\n\nNeeds you: open the run and read the first failed step.\n\nOpen production https://example.com/ · Commit https://example.com/commit/4f2a9c1"
+  }
+}

@@ -19,7 +19,8 @@ One short message per event, to the one chat the owner set up. `<skill dir>` is 
 | `handoff` | 📦 | a handoff comment is posted | off |
 | `incident` | 🚨 | something failed and is measured | on |
 
-The forms are in [references/templates.md](references/templates.md). Hosts add headline words via `telegram.headlines`, not new kinds.
+Escaping: [references/templates.md](references/templates.md); target: [schema](references/message.schema.json), [templates](templates).
+Hosts add headline words via `telegram.headlines`, not new kinds.
 
 ## Never
 

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Owner update message",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "app", "headline"],
+  "properties": {
+    "kind": {"enum": ["deploy", "preview", "needs-you", "handoff", "incident", "alert", "status"]},
+    "app": {"type": "string", "maxLength": 40},
+    "headline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "url"],
+      "properties": {
+        "text": {"type": "string", "maxLength": 60},
+        "url": {"type": "string", "pattern": "^https://"}
+      }
+    },
+    "title": {"type": "string", "maxLength": 256},
+    "facts": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 300}},
+    "howTo": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 140}, "description": "Only from Use: lines; line 1 starts 'Try it: '."},
+    "needsYou": {"type": "string", "maxLength": 120},
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "ok"],
+        "properties": {"name": {"type": "string"}, "ok": {"type": "boolean"}, "note": {"type": "string"}}
+      },
+      "description": "All ok: 'All checks passed'. Else a line (100) per failed check, at most 3, then 'and <n> more'."
+    },
+    "links": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "url"],
+        "properties": {"label": {"type": "string", "maxLength": 40}, "url": {"type": "string", "pattern": "^https://"}}
+      }
+    },
+    "picture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {"path": {"type": "string", "pattern": "^(?!/)(?!.*\\.\\.).+\\.png$"}},
+      "description": "A PNG of at most 200 KB in the checkout; the same text is its caption; a problem sends text alone."
+    }
+  },
+  "x-kinds": {
+    "deploy": {"emoji": "✅", "quiet": "skip", "headline": ["Production is live"], "failed": {"emoji": "⚠️", "suffix": [", {n} check failed", ", {n} checks failed"]}},
+    "preview": {"emoji": "👀", "quiet": "skip", "headline": ["Preview is ready"]},
+    "needs-you": {"emoji": "🙋", "quiet": "silent", "headline": ["An issue needs you", "A PR needs you"]},
+    "handoff": {"emoji": "📦", "quiet": "silent", "headline": ["Handoff"]},
+    "incident": {"emoji": "🚨", "quiet": "loud", "headline": null},
+    "alert": {"emoji": "🐢", "quiet": "silent", "headline": null},
+    "status": {"emoji": "✅", "quiet": "skip", "headline": null}
+  },
+  "x-layout": [
+    "One empty line between blocks, none in 3 lines or fewer; empty blocks are left out.",
+    "Facts of 40 characters or fewer share a line joined by ' · '.",
+    "Drop a fact found in the title, headline, app or an earlier fact (ignoring case).",
+    "Title: strip a leading number, a type prefix and a trailing '(Implements #n ...)', '(#n)' or 'Closes #n'; capitalise; cut to 120.",
+    "A channel cuts a caption over 1024 characters: whole tags kept, an ellipsis added."
+  ]
+}

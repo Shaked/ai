@@ -1,0 +1,49 @@
+{
+  "message": {
+    "kind": "deploy",
+    "app": "Example App",
+    "headline": {
+      "text": "Production is live",
+      "url": "https://example.com/"
+    },
+    "title": "#128 feat: share a draft with a read-only link (Implements #97)",
+    "facts": [
+      "v2.14.0",
+      "live 6 min after merge"
+    ],
+    "howTo": [
+      "open a draft, tap Share, then Copy link.",
+      "Anyone with the link can read it; only you can edit."
+    ],
+    "checks": [
+      {
+        "name": "Sign-in page",
+        "ok": true,
+        "note": "answered in 0.4 s"
+      },
+      {
+        "name": "Home page",
+        "ok": true
+      }
+    ],
+    "links": [
+      {
+        "label": "Pull request",
+        "url": "https://example.com/pull/128"
+      },
+      {
+        "label": "Commit",
+        "url": "https://example.com/commit/4f2a9c1"
+      },
+      {
+        "label": "Run",
+        "url": "https://example.com/runs/9001"
+      }
+    ]
+  },
+  "send": "sendMessage",
+  "text": {
+    "html": "✅ <b>Example App</b> · <a href=\"https://example.com/\">Production is live</a>\nShare a draft with a read-only link\nv2.14.0 · live 6 min after merge\n\nTry it: open a draft, tap Share, then Copy link.\nAnyone with the link can read it; only you can edit.\n\nAll checks passed\n<a href=\"https://example.com/pull/128\">Pull request</a> · <a href=\"https://example.com/commit/4f2a9c1\">Commit</a> · <a href=\"https://example.com/runs/9001\">Run</a>",
+    "plain": "✅ Example App · Production is live https://example.com/\nShare a draft with a read-only link\nv2.14.0 · live 6 min after merge\n\nTry it: open a draft, tap Share, then Copy link.\nAnyone with the link can read it; only you can edit.\n\nAll checks passed\nPull request https://example.com/pull/128 · Commit https://example.com/commit/4f2a9c1 · Run https://example.com/runs/9001"
+  }
+}
