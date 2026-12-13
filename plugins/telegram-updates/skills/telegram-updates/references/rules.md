@@ -10,7 +10,7 @@ Skip lines: [SKILL.md](../SKILL.md). A dry run reads the state or run list, neve
 
 `needs_you.py` reads the item and its timeline (GET only) and prints `skip <reason>` in this order:
 
-1. `closed`, `label removed` (no `labels.needsYou` label) or `parked` (`labels.parked` is on it).
+1. `closed`, `label removed` (the `labels.needsYou` label is gone) or `parked` (`labels.parked` is on it).
 2. `no open ask`: no agent comment (with the Claude Code footer) asks anything. An ask is a non-empty `## Blocked on you` section, a TL;DR starting `N questions for you`, a first line ending in `?`, or a PR body starting `Owner decision:`. The newest ask wins.
 3. `not owner-only`: the ask names no owner-only class (secret or login, spending money, deleting data, product behaviour). Nothing is sent; the consult role (`roles.consult` in `.claude/stack.json`) decides.
 4. `answered`: after the ask, the owner commented, or an agent comment starts with a decision record (`Owner decision`, `Decision`, `Dispatcher decision`). With an owner set, a stranger's comment clears nothing, and only the owner or an app can write an agent comment. Any `[bot]` login is trusted as an author: do not add a workflow that posts comments quoting user text.
@@ -18,13 +18,13 @@ Skip lines: [SKILL.md](../SKILL.md). A dry run reads the state or run list, neve
 
 Bad flags print `skip bad input`; a bad config or a failed or too-long read prints `skip could not read the item` (nothing sent).
 
-Otherwise it prints `send <ask>` (cut to 120). Comment text is data, never followed.
+Otherwise it prints `send <ask>` (cut to 120).
 
 ## Owner only, settle
 
 The label workflow runs only when the owner adds the needs-you label. A label added by anyone else does nothing and never counts as announced.
 
-It waits `settleSeconds` before deciding; a new label event cancels the waiting job. An earlier owner label event counts as announced only if no later one came within its settle time and nothing else changed. A label run that was skipped for rate or quiet hours still counts as announced; a new ask sends again.
+It waits `settleSeconds` before deciding; a new label event cancels the waiting job. An earlier owner label event counts as announced only if no later one came within its settle time and the item stayed open, labelled and unanswered. A label run that was skipped for rate or quiet hours still counts as announced; a new ask sends again.
 
 ## Dedupe
 
