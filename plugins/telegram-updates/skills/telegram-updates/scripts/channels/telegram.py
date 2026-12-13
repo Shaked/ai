@@ -51,7 +51,7 @@ def picture(found, root):
             return None, None
         with open(target, "rb") as handle:
             data = handle.read(LIMITS["pictureBytes"] + 1)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RuntimeError):  # RuntimeError: a symlink loop, before Python 3.13
         return None, None
     if len(data) > LIMITS["pictureBytes"] or not data.startswith(PNG):
         return None, None

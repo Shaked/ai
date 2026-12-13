@@ -241,10 +241,11 @@ class Picture(Base):
         (self.dir / "docs" / "exact.png").write_bytes(PNG + b"\0" * (200000 - len(PNG)))
         (self.dir / "docs" / "fake.png").write_bytes(b"GIF89a" + PNG)
         (self.dir / "docs" / "dir.png").mkdir()
+        (self.dir / "docs" / "loop.png").symlink_to("loop.png")
         want = DATA["deploy-health-ok"]["text"]
         cases = {"missing": "docs/none.png", "over 200000": "docs/big.png", "wrong magic": "docs/fake.png",
                  "dotdot": "../x.png", "dotdot inside": "docs/../docs/share-dialog.png", "absolute": str(outside),
-                 "symlink out": "docs/link.png", "directory": "docs/dir.png", "not png": "docs/share-dialog.jpg"}
+                 "symlink out": "docs/link.png", "symlink loop": "docs/loop.png", "directory": "docs/dir.png", "not png": "docs/share-dialog.jpg"}
         for name, path in cases.items():
             with self.subTest(case=name):
                 rendered = self.render(lambda m: m.update(picture={"path": path}))
