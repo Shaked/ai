@@ -107,6 +107,12 @@ class Naming(unittest.TestCase):
         text = "Nothing needed from you.\n\n- Shipped: checked\n\n[SIG-184](https://x.example/184)\n"
         self.assertTrue(any("SIG-184" in p for p in lint(text)))
 
+    def test_label_in_link_destination_is_not_checked(self):
+        text = "Nothing needed from you.\n\n- Shipped: checked\n\n[export validation](https://issues.example.com/EXPORT-27)\n"
+        self.assertEqual(lint(text), [])
+        text = "Nothing needed from you.\n\n- Shipped: checked\n\n[release notes](https://example.com/#12)\n"
+        self.assertEqual(lint(text), [])
+
     def test_fenced_code_is_not_named_checked(self):
         text = GOOD_DETAILS.replace("docker compose", "#12\ndocker compose")
         self.assertEqual(lint(text), [])

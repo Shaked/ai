@@ -51,9 +51,10 @@ def lint(text, limit=120):
 
 
 def unnamed(line):
-    for m in LABEL.finditer(line):
-        link = next((k for k in LINK.finditer(line) if k.start() <= m.start() < k.end()), None)
-        if not (re.match(r"\s*\(", line[m.end():]) or (link and len(link.group(1).split()) > 2)):
+    text = LINK.sub(lambda k: f"[{k.group(1)}]", line)  # visible text only
+    for m in LABEL.finditer(text):
+        box = next((k for k in re.finditer(r"\[([^\]]*)\]", text) if k.start() <= m.start() < k.end()), None)
+        if not (re.match(r"\s*\(", text[m.end():]) or (box and len(box.group(1).split()) > 2)):
             yield m
 
 
