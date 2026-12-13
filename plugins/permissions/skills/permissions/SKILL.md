@@ -16,6 +16,7 @@ A `PreToolUse` hook allows a read-only call or says nothing, so the normal promp
    naming the one query tool bound to it. The owner creates the role by hand; no session creates it or reads its secret.
 2. Fallback: for the tools in `sql.tools` the hook allows exactly one `SELECT`, `EXPLAIN` or `SHOW`.
    Comments, dollar quoting, backslashes, `INTO`, `FOR UPDATE`, a writing CTE and any function off its short list fall through.
+   The parser cannot see views, operators, casts or `t.f` function calls; only the role makes reads safe.
 
 ## Shell
 
@@ -23,6 +24,7 @@ One simple command, no operator, expansion or glob: git reads (`diff`, `log`, `s
 `--no-ext-diff`), `gh api` GET (`-f` or `-F` need an explicit `-X GET`; never `graphql`),
 `ls cat head tail wc stat du diff find grep rg sort`, and `commands`.
 Secret-like paths, absolute paths and `..` fall through, as do extra Bash inputs such as `_host`.
+A symlink inside the project that points outside it is read through; the read-only role or the sandbox is the boundary.
 
 ## Config
 
@@ -33,3 +35,4 @@ Secret-like paths, absolute paths and `..` fall through, as do extra Bash inputs
 ```
 
 `python3 -I <skill dir>/scripts/permissions.py rules claude` prints the role tool's allow entry; `rules codex` prints prefix rules.
+Codex prefix rules allow extra flags after a configured command; the hook does not.
