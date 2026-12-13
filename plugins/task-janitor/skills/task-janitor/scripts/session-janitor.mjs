@@ -393,7 +393,9 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 function prName(title) {
   const words = plainWords(title)
   if (words.length >= 3) return shortName({ title })
-  return [...words, 'pull', 'request'].map((w) => (/^[A-Z]\d+$/.test(w) ? `\`${w}\`` : w)).join(' ')
+  const padded = [...words, 'pull', 'request']
+  while (padded.length < 3) padded.unshift('the')
+  return padded.map((w) => (/^[A-Z]\d+$/.test(w) ? `\`${w}\`` : w)).join(' ')
 }
 
 /** 3 to 6 words for every issue and pull request in the snapshot (open PRs too), keyed by number. */

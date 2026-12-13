@@ -305,6 +305,13 @@ describe('the templated summary', () => {
     expect(name).not.toContain('@')
   })
 
+  it('pads a PR title with no plain words to three words', () => {
+    const snap = { ...snapshot, pulls: [...snapshot.pulls, { number: 991, title: '#12' }, { number: 992, title: '' }] }
+    const names = describeSnapshot(snap)
+    expect(names.get(991)).toBe('the pull request')
+    expect(names.get(992)).toBe('the pull request')
+  })
+
   it('pads a short PR title with "pull request"', () => {
     expect(describeSnapshot(snapshot).get(201)).toBe('Export button pull request')
     const snap = { ...snapshot, pulls: [{ number: 301, title: 'Fix login issue now', body: '' }] }
