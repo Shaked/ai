@@ -1,5 +1,5 @@
 {
-  "accounts": {"ana": "admin", "ben": "user", "cy": "user"},
+  "accounts": {"ana": "admin", "ben": "user", "cy": "user", "dee": "user"},
   "flags": [
     {"name":"search-box","meaning":"new search box","values":["off","on"],"audience":"admin","value":"on","chooser":"admin"},
     {"name":"accent","meaning":"accent colour","values":["purple","orange","green"],"audience":"all","value":"orange","chooser":"user","choosable":["purple","orange"]},
@@ -19,6 +19,7 @@
     ["accent","ana","purple"], ["accent","ben","orange"], ["accent","cy","green"],
     ["reading-side","ana","left"], ["reading-side","ben","left"], ["reading-side","cy","right"],
     ["beta-menu","ana","off"], ["beta-menu","ben","off"], ["beta-menu","cy","off"],
-    ["density","ana","normal"], ["density","ben","compact"], ["density","cy","compact"]
+    ["density","ana","normal"], ["density","ben","compact"], ["density","cy","compact"],
+    ["search-box","dee","off"], ["accent","dee","orange"], ["reading-side","dee","left"], ["beta-menu","dee","off"], ["density","dee","compact"]
   ]
 }

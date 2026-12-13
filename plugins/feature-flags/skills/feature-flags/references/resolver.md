@@ -16,7 +16,7 @@ change(actor, flag, field, account, new):   # every surface calls this, never th
   value, audience, override: require actor.is_admin
   choice: require actor == account, flag.chooser == user, new choosable
   require new in flag.values, or in {none, admin, all} for audience
-  in one transaction: write it, append (now, actor, flag, account, field, old, new) to flag_log
+  in one transaction: write it, append (now in UTC ISO-8601, actor, flag, account, field, old, new) to flag_log; new = null deletes an override (admin) or the actor's own choice
 ```
 
 `fixtures/conformance.json` holds `accounts`, `flags`, `overrides`, `choices` and `cases`. Load the first four, then check each case `[flag, account, expected]`.

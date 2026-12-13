@@ -23,5 +23,6 @@ The Billing Portal and Analytics Dashboard both export reports. Enable `report_e
 | `if product == "billing-portal": grant("object:Get", "reports/billing/*")` | `for resource in policy.read_resources: grant("object:Get", resource)` |
 | `storage = S3Storage() if provider == "aws" else GcsStorage()` | `storage = make_storage(config.storage)` |
 | `render_ingress(ingress_class="alb" if provider == "aws" else "nginx")` | `render_ingress(ingress_class=config.ingress.class_name, annotations=config.ingress.annotations)` |
+| `render_email(locale="fr-FR" if region == "eu-west-3" else "en-US")` | `render_email(locale=config.default_locale)` |
 
-Reuse existing settings and adapters. Keep deployment mappings in configuration or setup code, and provider SDK selection inside factories or adapters. Verify that current deployments keep their behavior, including the actions and resources rendered policies grant. An empty resource list grants no access through its rule.
+Reuse existing settings and adapters. Keep deployment mappings in configuration or setup code. Select and initialize provider SDKs inside factories or adapters. Verify that current deployments retain their behavior, including the exact actions and resources granted by rendered policies. An empty resource list grants no access through its rule.

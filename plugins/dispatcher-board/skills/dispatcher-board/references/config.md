@@ -1,6 +1,6 @@
 # Host config
 
-File: `$DISPATCHER_CONFIG`, else `./.claude/dispatcher-board.json` at the host repository root. `poll.sh`, `merge-at-sha.sh` and `board-edit.py` refuse unknown keys and keys starting with `allow`.
+File: `$DISPATCHER_CONFIG`, else `./.claude/dispatcher-board.json` at the host repository root. `poll.sh`, `merge-at-sha.sh` and `board-edit.py` refuse unknown keys and any key that starts with `allow`.
 
 ## Keys
 
@@ -19,20 +19,20 @@ File: `$DISPATCHER_CONFIG`, else `./.claude/dispatcher-board.json` at the host r
 | `notBefore` | object | `{}` | Issue number to ISO date; no start before it. |
 | `trackers`, `ideas` | integer[] | `[]` | Issues that are not tasks. |
 | `extraNever` | string[] | `[]` | Extra never-list lines. |
-| `models` | object | `{}` | Tier per role, overriding `.claude/stack.json` (also sets effort); other values are used as written. The owner's dated model rule in the host's AGENTS.md wins and config must match it. |
-| `childPrompt` | string | `""` | First prompt for children. Empty: templates/child-prompt.md, filled from `repo`, `board`, `rulesDoc`, `limits`, `labels.owner`, `extraNever`, {issue}, {title}, {goal}, {branch}. A host needing other placeholders sets its own. Failing speed gate: add templates/child-prompt-speed-gate.md. |
+| `models` | object | `{}` | Tier per role, overriding `.claude/stack.json` (also sets effort). Other values are used as written. The owner's dated model rule in the host's AGENTS.md wins; config must match it. |
+| `childPrompt` | string | `""` | First prompt for children. Empty: templates/child-prompt.md, filled from `repo`, `board`, `rulesDoc`, `limits`, `labels.owner`, `extraNever`, and {issue}, {title}, {goal}, {branch}. A host needing other placeholders sets its own `childPrompt`. Failing speed gate: add templates/child-prompt-speed-gate.md. |
 | `validator.extraChecks` | string[] | `[]` | Extra checks the validator runs. |
-| `limits` | object | `{}` | Host limits, reported, never raised. |
+| `limits` | object | `{}` | Host limits, reported and never raised. |
 | `acceptedRed` | array of check names or `{name, conclusion}` | `[]` | Red checks counted as ok (poll.md). |
-| `deploy.workflowId` | integer | required to merge | Workflow whose run proves a merge shipped. |
-| `deploy.skipBuildSeconds` | integer | `240` | No deploy run by then: wait for main CI only. |
+| `deploy.workflowId` | integer | required to merge | Deploy workflow whose run proves a merge shipped. |
+| `deploy.skipBuildSeconds` | integer | `240` | No deploy run after this long: wait for main CI only. |
 | `deploy.quietSeconds` | integer | `300` | Longest wait for PR CI to drain before a merge. |
-| `deploy.maxWaitSeconds` | integer | `3600` | Cap on each wait in `merge-at-sha.sh`. |
-| `deploy.threadsPath` | string | `pulls/{pr}/ccr/review_threads` | GET path of a list with `resolved`; the default works only in claude.ai cloud sessions, so set it elsewhere. |
+| `deploy.maxWaitSeconds` | integer | `3600` | Cap on every wait in `merge-at-sha.sh`. |
+| `deploy.threadsPath` | string | `pulls/{pr}/ccr/review_threads` | GET path of a list with `resolved`. The default works only in claude.ai cloud sessions; set it for other hosts. |
 | `productionCheck` | string | `""` | Command that must show production serving the merged sha. |
 | `reply.handoffTemplate`, `reply.lint` | string, string[] | `""`, `[]` | Handoff template path and commands that must pass on its text. |
 | `picker.command` | string | `""` | Run on `FILL`; prints `PICK slot <n>: #<issue>` or `EMPTY slot <n>: <reason>`. |
-| `notify` | `label`, `workflow`, `none` | `none` | Telegram record of owner asks and handoffs (actions.md). `label` works only when the dispatcher acts as `ownerLogin`; the item is parked until answered. Else `ERR:config notify`. |
+| `notify` | `label`, `workflow`, `none` | `none` | Telegram record of owner asks and handoffs (actions.md). `label` works only when the dispatcher acts as `ownerLogin`; the item is parked until answered. Other values: `ERR:config notify`. |
 | `rulesDoc` | string | `""` | Host rules given to children. |
 
 ## Example

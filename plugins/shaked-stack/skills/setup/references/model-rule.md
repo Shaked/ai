@@ -1,6 +1,6 @@
 # Model rule
 
-Run check first; create `.claude/rules/` if missing.
+Skills name roles only. Run check first; create `.claude/rules/` if missing.
 
 ```sh
 python3 -I '<skill dir>/scripts/stack-config.py' render-rule > .claude/rules/stack-models.md

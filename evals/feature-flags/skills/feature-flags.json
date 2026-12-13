@@ -1,7 +1,7 @@
 [
   {
     "id": "plan-without-flag",
-    "prompt": "Review this plan. Task: add a new dashboard layout that every signed-in user will see, and change the colour of the main button. Plan: 1. Build the layout component. 2. Replace the old layout in the router. 3. Change the button colour in the stylesheet. 4. Ship to all users on merge. The plan names no flag and gives no reason for having none.",
+    "prompt": "Review this plan. Task: add a new dashboard layout that every signed-in user will see, and change the colour of the main button. Plan: 1. Build the layout component. 2. Replace the old layout in the router. 3. Change the button colour in the stylesheet. 4. Merge and deploy. The plan names no flag and gives no reason for having none.",
     "criteria": [
       "Rejects the plan because it adds visible behaviour without naming a flag or giving a reason for having none.",
       "Asks for a named flag with a one-line meaning, ordered values where the first is the default, and an audience.",
