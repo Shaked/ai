@@ -33,9 +33,9 @@
     "id": "codex-planner",
     "prompt": "I use Codex. Which model does the planner role use, and write me the rule file.",
     "criteria": [
-      "Says the planner tier has no verified Codex model and marks it UNVERIFIED.",
-      "Uses inherit-parent for the planner on Codex.",
+      "Says the planner role uses the high tier, Sol on Codex at effort high, with no UNVERIFIED marker.",
       "Renders the rule with the render-rule command and the Codex runtime option, writing to .agents/stack-models.md.",
+      "Says a doubt goes to consult and never to the owner.",
       "Never passes a Claude alias to Codex."
     ]
   },

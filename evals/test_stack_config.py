@@ -51,10 +51,48 @@ class StackConfigTest(unittest.TestCase):
 
     def test_check_refuses_missing_tier_and_bad_value(self):
         self.init()
-        self.edit(lambda c: c["roles"].update(poll="nope"))
+        self.edit(lambda c: c["roles"]["poll"].update(tier="nope"))
         self.assertIn("ERR:config roles.poll->nope", run("check", "--path", self.path)[1])
-        self.edit(lambda c: c["roles"].update(poll="bad value!"))
+        self.edit(lambda c: c["roles"]["poll"].update(tier="bad value!"))
         self.assertIn("ERR:config roles.poll", run("check", "--path", self.path)[1])
+
+    def test_check_refuses_unknown_effort_and_missing_effort(self):
+        self.init()
+        self.edit(lambda c: c["roles"]["child"].update(effort="turbo"))
+        self.check_err("ERR:config roles.child.effort")
+        self.edit(lambda c: c["roles"]["child"].pop("effort"))
+        self.check_err("ERR:config roles.child.effort missing")
+        for level in ("low", "medium", "high", "xhigh", "max"):
+            self.init_again()
+            self.edit(lambda c: c["roles"]["poll"].update(effort=level))
+            self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+
+    def test_misspelled_role_key_is_refused(self):
+        self.init()
+        self.edit(lambda c: c["roles"]["child"].update(fallbak=c["roles"]["child"].pop("fallback")))
+        self.check_err("ERR:config roles.child.fallbak")
+        self.assertNotEqual(run("render-rule", "--path", self.path)[0], 0)
+
+    def test_control_characters_in_errors_are_replaced(self):
+        self.init()
+        self.edit(lambda c: c["roles"].update({"x\r\x1b[2Jy": "small"}))
+        code, out = run("check", "--path", self.path)
+        self.assertNotEqual(code, 0)
+        self.assertNotIn("\r", out)
+        self.assertNotIn("\x1b", out)
+
+    def test_fallback_must_name_an_existing_tier(self):
+        self.init()
+        self.edit(lambda c: c["roles"]["child"].update(fallback="nope"))
+        self.check_err("ERR:config roles.child->nope")
+        self.edit(lambda c: c["roles"]["child"].update(fallback=["medium"]))
+        self.check_err("ERR:config roles.child.fallback")
+
+    def test_legacy_string_roles_refused(self):
+        self.init()
+        self.edit(lambda c: c["roles"].update(poll="small"))
+        self.check_err("ERR:config roles.poll")
+        self.assertNotEqual(run("render-rule", "--path", self.path)[0], 0)
 
     def test_render_sorted_and_stable(self):
         self.init()
@@ -62,17 +100,35 @@ class StackConfigTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Claude Code", out.splitlines()[0])
         lines = [l for l in out.splitlines() if ": " in l and not l.startswith(("#", "Skills"))]
-        self.assertEqual(lines, ["child: sonnet", "planner: fable", "poll: haiku", "validator: opus"])
+        self.assertEqual(lines, [
+            "child: haiku, effort high. After the same step fails twice: sonnet, same effort.",
+            "consult: opus, effort high.",
+            "design: fable, effort high.",
+            "planner: opus, effort high.",
+            "poll: haiku, effort low.",
+            "validator: opus, effort high.",
+        ])
         self.assertEqual(run("render-rule", "--path", self.path), (0, out))
+
+    def test_rule_routes_doubts_to_consult_and_names_the_fallback(self):
+        self.init()
+        out = run("render-rule", "--path", self.path)[1]
+        self.assertIn("A doubt goes to consult, never to the owner", out)
+        self.assertIn("After the same step fails twice", out)
+        self.assertIn("outside skill sets", out)
 
     def test_codex_runtime(self):
         self.init()
         code, out = run("render-rule", "--path", self.path, "--runtime", "codex")
         self.assertEqual(code, 0)
         self.assertIn("Codex", out.splitlines()[0])
-        for line in ("planner: inherit-parent", "poll: Luna", "child: Terra", "validator: Sol"):
+        for line in ("child: Luna, effort high. After the same step fails twice: Terra, same effort.",
+                     "consult: Sol, effort high.", "design: Sol, effort high.",
+                     "poll: Luna, effort low.", "validator: Sol, effort high."):
             self.assertIn(line, out)
         self.assertNotIn("fable", out)
+        self.assertNotIn("inherit-parent", out)
+        self.assertNotIn("UNVERIFIED", out)
 
     def test_bad_roles_refused(self):
         self.init()
