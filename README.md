@@ -84,6 +84,16 @@ codex plugin marketplace add Shaked/ai
 codex plugin add shaked-stack@shaked-plugins
 ```
 
+### GitHub notifications
+
+What the stack causes, and what setup avoids:
+
+- **Pull requests under the owner's account.** Child sessions open PRs with `gh api -X POST repos/<repo>/pulls`, and the owner is the author. GitHub notifies an author of each review and comment on their own PR.
+- **Codex review bot.** When automatic Codex review is on, the bot posts a review summary on every pull request, so each one notifies the owner. This is the likely cause of the unexpected updates (not confirmed; the owner can check the footer of one notification email). Open for the owner: turn off automatic Codex review for these repositories, or keep it and mute.
+- **Example workflows.** `notify-labels.yml` runs when the owner adds the needs-you label and posts nothing to GitHub. `notify-dispatch.yml` runs on a manual dispatch. Whether GitHub notifies the account that started a failed run is not checked here.
+- **Setup** writes no assignee, review request or @mention for the owner. It does not subscribe anyone; GitHub's author rule above still applies.
+- Task issues that sessions open under the owner's account also subscribe the owner as author. Setup cannot change that.
+
 ## Telegram Updates
 
 [Telegram Updates](plugins/telegram-updates/skills/telegram-updates/SKILL.md) sends the owner one short Telegram message of four kinds: status, needs-you, handoff and incident. `notify.py` builds the text, checks quiet hours, rate and dedupe, and reads the token only from the variable named in `.claude/stack.json`. Set `NOTIFY_DRY_RUN=1` to see the text without sending. `needs_you.py` decides when an issue or PR needs the owner, and two example GitHub workflows (label and dispatch) send from Actions with read-only permissions.

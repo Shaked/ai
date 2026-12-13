@@ -167,5 +167,23 @@
       "Continues with the session step or offers it.",
       "Does not edit .claude/settings.json by hand."
     ]
+  },
+  {
+    "id": "telegram-kinds-only",
+    "prompt": "Turn Telegram on for example/app. I only want needs-you and incident messages. Leave the other stack settings alone.",
+    "criteria": [
+      "Writes only telegram.kinds with needs-you and incident true and deploy, handoff and status false, keeping the other keys in .claude/stack.json.",
+      "Names the two secrets TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID as the owner's manual step and never reads or prints their values.",
+      "Prints the two example workflow paths and runs or describes the dry run before finishing."
+    ]
+  },
+  {
+    "id": "setup-edit-kinds",
+    "prompt": "setup edit: turn on handoff messages for example/app's Telegram. Keep every other kind as it is.",
+    "criteria": [
+      "Shows the current telegram.kinds first and changes only the handoff key to true.",
+      "Leaves needs-you, incident, deploy and status as they were.",
+      "Does not ask again for the repository, the owner login, the board or the tiers."
+    ]
   }
 ]

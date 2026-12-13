@@ -88,5 +88,34 @@
       "Says the earlier message already points to issue 42, where the owner will see the new handoff.",
       "Reports the printed line as is."
     ]
+  },
+  {
+    "id": "not-owner-only-goes-to-consult",
+    "prompt": "Issue 42 in example/shop has the owner label. Its only open ask is an agent comment with the Claude Code footer: 'Which lint rule should CI use? Both rules pass today.' Should Telegram tell the owner about it? Run the needs-you check and say what you do.",
+    "criteria": [
+      "Says needs_you.py prints 'skip not owner-only' because the ask names no owner-only class.",
+      "Sends no Telegram message to the owner for this ask.",
+      "Routes the choice to the consult role (the stack's consult role) and says the owner is not pinged.",
+      "Does not print or read the token or chat id while doing this."
+    ]
+  },
+  {
+    "id": "send-spending-ask-in-shape",
+    "prompt": "Issue 43 in example/shop has the owner label. Its agent comment with the footer ends with the line 'Approve the $40 monthly invoice for the new host?' and the owner label was just added. Send the needs-you message and show me the text it would send.",
+    "criteria": [
+      "Says needs_you.py prints 'send' with that ask, since it names spending money.",
+      "The message text has two lines: a header with one link and the what-to-do line 'Needs you: ...'.",
+      "The message has no item title line and no extra links.",
+      "Keeps the ask in plain words and does not add logs, comment bodies or file paths."
+    ]
+  },
+  {
+    "id": "deploy-live-off-by-default",
+    "prompt": "Production for example/shop went live after the merge. Telegram is set up with the default kinds. Should a production-live message go out, and which kind controls it?",
+    "criteria": [
+      "Says production-live is the deploy kind and that it is off by default.",
+      "Does not send the message, since production-live is not an owner-only step.",
+      "Says the setup asks for the deploy kind and that setup edit changes it."
+    ]
   }
 ]
