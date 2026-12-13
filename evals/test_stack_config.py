@@ -49,6 +49,17 @@ class StackConfigTest(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("ERR:config allow key", out)
 
+    def test_reply_section_is_optional_and_checked(self):
+        self.init()
+        self.edit(lambda c: c.update(reply={"max_words": 80}))
+        self.assertEqual(run("check", "--path", self.path)[0], 0)
+        self.edit(lambda c: c.update(reply={"max_lines": 0}))
+        self.assertIn("ERR:config reply", run("check", "--path", self.path)[1])
+        self.edit(lambda c: c.update(reply={"max_words": True}))
+        self.assertIn("ERR:config reply", run("check", "--path", self.path)[1])
+        self.edit(lambda c: c.update(reply={"max_words": 500}))
+        self.assertIn("ERR:config reply", run("check", "--path", self.path)[1])
+
     def test_check_refuses_missing_tier_and_bad_value(self):
         self.init()
         self.edit(lambda c: c["roles"]["poll"].update(tier="nope"))

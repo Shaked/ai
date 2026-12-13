@@ -24,7 +24,7 @@ Select the skill with `$code-for-capabilities` when asking Codex to review a dif
 
 ## Templated Responses
 
-[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) leads with a TLDR and numbered next steps. It includes human blockers and runnable instructions when they apply.
+[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) opens with what the owner needs to do, in numbered linked steps. Then come at most three checked lines of what happened, and details behind a link. `scripts/reply_lint.py` checks the shape.
 
 From this checkout, add the local marketplace and install the plugin.
 
