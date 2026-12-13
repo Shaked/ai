@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
@@ -37,6 +38,11 @@ IDLIKE = re.compile(
 )
 TEXT_KEYS = ("repo", "ownerLogin", "ownerName", "footer")
 READ_ERR = "ERR:config unreadable"
+STACK_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "stack.json")
+REPO, MARKET, IGNORE = "Shaked/ai", "shaked-plugins", ".claude/worktrees/"
+TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "cloud-plugins.sh")
+HOOK_COMMAND = 'bash "$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh"'
+HOOK = {"matcher": "startup|resume", "hooks": [{"type": "command", "command": HOOK_COMMAND, "timeout": 180}]}
 
 
 def defaults(args):
@@ -187,12 +193,88 @@ def render(args):
             line += f" After the same step fails twice: {cfg['tiers'][spec['fallback']][args.runtime]}, same effort."
         print(line)
     print("\nA doubt goes to consult, never to the owner; follow its answer.")
+    cli, verb = ("codex", "add") if args.runtime == "codex" else ("claude", "install")
+    print(f"\nIf a stack member is not loaded, reply in one line naming it and its fix, and never ask the owner for skill files: `{cli} plugin marketplace add Shaked/ai`, then `{cli} plugin {verb} <member>@shaked-plugins`; another member: ask the owner for its marketplace.")
+    return 0
+
+
+def has_hook(starts, command):
+    return any(isinstance(group, dict) and isinstance(group.get("hooks"), list)
+               and any(isinstance(h, dict) and h.get("command") == command for h in group["hooks"]) for group in starts)
+
+
+def session(args):
+    """Stack in .claude/settings.json with a SessionStart fallback (Claude Code); worktrees ignored (both). Quiet when unchanged."""
+    if not os.path.isdir(args.root):
+        print("ERR:root not a directory", file=sys.stderr)
+        return 1
+    path = os.path.join(args.root, ".claude", "settings.json")
+    if args.runtime == "claude":
+        data = {}
+        try:
+            if os.path.exists(path):
+                with open(path, encoding="utf-8-sig") as f:
+                    data = json.load(f)
+            if not isinstance(data, dict) or not all(isinstance(data.get(k, {}), dict) for k in ("extraKnownMarketplaces", "enabledPlugins", "hooks")):
+                raise ValueError
+            starts = data.get("hooks", {}).get("SessionStart", [])
+            if not isinstance(starts, list):
+                raise ValueError
+        except (OSError, ValueError, RecursionError):
+            print("ERR:settings unreadable; not changed", file=sys.stderr)
+            return 1
+        with open(STACK_JSON, encoding="utf-8") as f:
+            required = [m["name"] for m in json.load(f)["members"] if m.get("required") and m.get("source") == REPO]
+        if not has_hook(starts, HOOK_COMMAND):
+            starts = [*starts, HOOK]
+        markets = {**data.get("extraKnownMarketplaces", {}), MARKET: {"source": {"source": "github", "repo": REPO}}}
+        plugins = {**{f"{n}@{MARKET}": True for n in ["shaked-stack", *required]}, **data.get("enabledPlugins", {})}
+        new = {**data, "extraKnownMarketplaces": markets, "enabledPlugins": plugins,
+               "hooks": {**data.get("hooks", {}), "SessionStart": starts}}
+        if new != data:
+            tmp = path + ".tmp"
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(tmp, "w", encoding="utf-8") as f:
+                    f.write(json.dumps(new, indent=2, ensure_ascii=False) + "\n")
+                os.replace(tmp, path)
+            except OSError:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                print("ERR:settings not writable; not changed", file=sys.stderr)
+                return 1
+            print("wrote .claude/settings.json")
+        script = os.path.join(args.root, "scripts", "cloud-plugins.sh")
+        if not os.path.lexists(script):
+            try:
+                os.makedirs(os.path.dirname(script), exist_ok=True)
+                shutil.copyfile(TEMPLATE, script)
+            except OSError:
+                print("ERR:script not writable; not changed", file=sys.stderr)
+                return 1
+            print("wrote scripts/cloud-plugins.sh")
+    gitignore = os.path.join(args.root, ".gitignore")
+    try:
+        text = open(gitignore, encoding="utf-8").read() if os.path.exists(gitignore) else ""
+        if not {IGNORE, "/" + IGNORE, IGNORE.rstrip("/"), "/" + IGNORE.rstrip("/")} & {line.strip() for line in text.splitlines()}:
+            with open(gitignore, "a", encoding="utf-8") as f:
+                f.write(("" if not text or text.endswith("\n") else "\n") + IGNORE + "\n")
+            print(f"added {IGNORE} to .gitignore")
+    except (OSError, ValueError):
+        print("ERR:gitignore unreadable or not writable; not changed", file=sys.stderr)
+        return 1
     return 0
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("session")
+    s.add_argument("--root", default=".", help="host repository")
+    s.add_argument("--runtime", choices=RUNTIMES, default="claude")
+    s.set_defaults(fn=session)
     for name, fn in (("init", init), ("check", check), ("render-rule", render)):
         s = sub.add_parser(name)
         s.add_argument("--path", default=".claude/stack.json")

@@ -1,6 +1,6 @@
 # `.claude/stack.json`
 
-Written into the host repository by `stack-config.py init`. These keys and no others:
+Written by `stack-config.py init`. These keys and no others:
 
 | Key | Meaning |
 | - | - |
@@ -13,9 +13,9 @@ Written into the host repository by `stack-config.py init`. These keys and no ot
 | telegram | `{"enabled": false}`; `init --telegram` writes `{"enabled": true}` |
 | reply | optional `max_words` and `max_lines` (positive ints, read by `reply_lint.py`) |
 
-Role defaults, tiers and model names: [model-roles.md](model-roles.md). `init` never writes a secret or an env name. Files are UTF-8.
+Defaults: [model-roles.md](model-roles.md). `init` never writes a secret or an env name. UTF-8.
 
-`check` prints each problem to stderr as `ERR:config <what>`, prints `ok` on success and exits non-zero on any problem. It refuses:
+`check` prints each problem to stderr as `ERR:config <what>` (or `ok`) and exits non-zero on any problem. It refuses:
 
 - unknown keys, and any key at any depth starting with `allow`
 - a role with an unknown key, a missing `tier`/`effort`, or an unknown `effort`

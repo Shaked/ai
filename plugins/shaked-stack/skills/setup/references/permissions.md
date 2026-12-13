@@ -1,7 +1,7 @@
 # Permissions
 
 Only on yes, in this turn, to the exact rules shown. Print the member's install line ([members.md](members.md)); install nothing.
-After setup, a host repository's own policy file and `.claude/permissions.json` change only through the owner's own pull request.
+After setup, the policy file and `.claude/permissions.json` change only through the owner's pull request.
 
 1. Ask which check and lint commands to name, and which query tool is bound to a read-only role (none is fine).
 2. Show `.claude/permissions.json` ([permissions skill](../../../../permissions/skills/permissions/SKILL.md)) and the role tool's `permissions.allow` entry.

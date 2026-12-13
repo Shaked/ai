@@ -1,13 +1,13 @@
 ---
 name: setup
 description: >
-  Set up the shaked-stack bundle in a host repository: list member plugins, write the stack and board configs, labels, board, optional Telegram
-  and the always-applied model rule. Use when the owner asks to set up, check or change the stack or its model roles.
+  Set up the shaked-stack bundle in a host repository: configs, labels, Telegram, model rule, session settings.
+  Use when the owner asks to set up, check or change the stack or its model roles.
 ---
 
 # Stack setup
 
-Sets up the stack in the host repository. `<skill dir>` is this file's folder; each step heading links to its instructions.
+Sets up the stack in the host repository. `<skill dir>` is this file's folder.
 
 Run only when the owner asks in this session. `setup edit` reruns one step (Telegram: kinds).
 Never widen a permission, except installing the reviewed `permissions` member after the owner says yes,

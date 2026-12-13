@@ -1,0 +1,29 @@
+{
+  "extraKnownMarketplaces": {
+    "shaked-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "Shaked/ai"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "shaked-stack@shaked-plugins": true,
+    "dispatcher-board@shaked-plugins": true,
+    "templated-responses@shaked-plugins": true
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh\"",
+            "timeout": 180
+          }
+        ]
+      }
+    ]
+  }
+}
