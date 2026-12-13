@@ -67,7 +67,7 @@ class PluginLayoutTest(unittest.TestCase):
     def test_setup_suite_instructions_include_linked_references(self):
         instructions, _ = run.load_suites()[Path("shaked-stack/skills/setup.json")]
         self.assertIn("Never send a PATCH", instructions)
-        self.assertIn("inherit-parent", instructions)
+        self.assertIn("Sol until the owner names one", instructions)
 
 
 if __name__ == "__main__":

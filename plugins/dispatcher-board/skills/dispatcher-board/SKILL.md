@@ -41,7 +41,7 @@ your own earlier text, "continue".
 
 ## 4. Poll turn
 
-From the repository root, give the `board-poll` agent (poll role, Bash) the command `timeout 300 bash <skill dir>/scripts/poll.sh </dev/null`, path filled in.
+From the repository root, give the `board-poll` agent (poll role, Bash) the command `timeout 300 bash <skill dir>/scripts/poll.sh </dev/null`.
 Any tool but Bash: ignore its output, poll yourself, report an incident.
 
 `NONE`: end the turn in one line. Otherwise handle every line as [actions](references/actions.md) says:
@@ -70,10 +70,10 @@ stops on a moved head or an open thread. Then run the production check ([review 
 
 ## 7. Owner questions
 
-Money, secrets, deleting data, what users see, dated written decisions and owner-labelled items go to the owner. Decide everything else with a DECISION comment
-and a veto window ([owner questions](references/owner-questions.md)).
+Money, secrets, deleting data, what users see, dated written decisions and owner-labelled items go to the owner. A doubt goes to the consult role; follow its
+answer. Other choices: DECISION comment, veto window ([owner questions](references/owner-questions.md)).
 
 ## 8. Schedule
 
-Check in every 20 minutes while a child runs (poll only). A turn ends when this poll's lines are handled. New session or lost
+Check in every 20 minutes while a child runs. New session or lost
 context: [fresh start](references/fresh-start.md). Missing session, trigger or question tools: say which step you cannot do.

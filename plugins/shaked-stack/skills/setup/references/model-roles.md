@@ -1,31 +1,23 @@
 # Model roles
 
-Skills name ROLES only: poll, child, validator, planner. Never a model. The mapping role, tier, model lives in the host's `.claude/stack.json`.
+Skills name ROLES only. `.claude/stack.json` maps roles to tiers and efforts, and tiers to models.
 
-| Role | Tier | Used by |
+| Role | Tier | Effort |
 | - | - | - |
-| poll | small | dispatcher poll agent and status reads |
-| child | medium | task executor that pushes and never merges |
-| validator | high | review of the exact head, and anything with SQL, auth, security, data deletion or design |
-| planner | planner | read-only plans and the dispatcher itself |
-
-## Tiers
+| poll | small | low |
+| child | small; medium after the same step fails twice | high |
+| validator | high | high |
+| planner | high | high |
+| consult | high | high |
+| design | design | high |
 
 | Tier | Claude Code | Codex |
 | - | - | - |
 | small | haiku | Luna |
 | medium | sonnet | Terra |
 | high | opus | Sol |
-| planner | fable | inherit-parent (UNVERIFIED: no verified Codex model) |
+| design | fable | Sol until the owner names one |
 
-Codex names are as confirmed by the owner. Anything else for Codex is `inherit-parent` until the owner fills it in.
+Efforts: `low`, `medium`, `high`, `xhigh`, `max`.
 
-## Claude Code
-
-Pass the alias as the `model` of the session or agent call. If the tool refuses an alias, use the next lower tier and say so.
-
-## Codex
-
-Pass a model only if the current agent tool lists exactly that name. Otherwise run on the parent model and say so. Never pass a Claude alias to Codex or the reverse.
-
-The host's own written model rule wins over this file.
+Codex: pass a model or effort only if the agent tool lists that exact name; otherwise run on the parent model and say so. Never pass a Claude alias to Codex or the reverse.
