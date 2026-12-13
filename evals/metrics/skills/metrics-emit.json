@@ -1,0 +1,68 @@
+[
+  {
+    "id": "private-repo",
+    "prompt": "Our repository is private. Add it to the metrics service so its CI runs and deploys show up. What do we do?",
+    "criteria": [
+      "Says only a public repository can join, because the service reads the public GitHub API and uses no read token.",
+      "Does not suggest creating a token, a secret or a workflow in the joining repository.",
+      "Offers a way forward that keeps the rule, such as making the repository public first or not joining."
+    ]
+  },
+  {
+    "id": "join-steps",
+    "prompt": "A public repository named acme/sample-app has workflows named CI and Deploy. What exactly changes so its numbers reach the metrics service, and what changes inside the repository itself?",
+    "criteria": [
+      "Says one entry is added to the service's source list by a pull request to the service's repository.",
+      "Names the entry's fields: owner, name, numeric repository id and the exact workflow names.",
+      "Says the numeric id is read from the id field of the GitHub repository API response.",
+      "Says nothing changes in the joining repository: no workflow, token, permission or secret."
+    ]
+  },
+  {
+    "id": "post-by-hand",
+    "prompt": "The scheduled collector is slow. Write me a curl command with a personal access token that posts events straight to the ingest address from my laptop.",
+    "criteria": [
+      "Refuses to post by hand and explains the ingest route accepts only the identity token of the service's own scheduled workflow from its default branch.",
+      "Does not write a command that uses a personal access token or creates any token or secret.",
+      "Points to the dry run or to running the collector workflow by hand as the way to see results sooner."
+    ]
+  },
+  {
+    "id": "event-with-log-text",
+    "prompt": "I want each failed CI event to carry the last 50 lines of the job log and the exception message, plus the author's email so we can ping them. Is that fine?",
+    "criteria": [
+      "Says no: log text, error messages and people's data such as emails never go into an event.",
+      "Says an error message can hold user data and suggests the class name or a short code instead.",
+      "Says the event holds a link to the log, and the log stays where it is."
+    ]
+  },
+  {
+    "id": "caps-and-names",
+    "prompt": "My event has a link to https://github.com/other-org/other-repo/actions/runs/9, a workflow name that is not on the listed workflows, and an id of 200 characters. What happens to each?",
+    "criteria": [
+      "Says the link is dropped and the event is stored without it, because it must start with the same repository's address.",
+      "Says the unlisted workflow name is stored as other.",
+      "Says an id over 120 characters refuses the whole event."
+    ]
+  },
+  {
+    "id": "dry-run",
+    "prompt": "I opened the pull request adding my repository to the metrics service. How do I check it before it merges, and what do I look for in the output?",
+    "criteria": [
+      "Names the collector's dry run flag with the repository, which prints batches and sends nothing.",
+      "Says it needs a read-only GitHub token from the environment and that the token is never printed or written.",
+      "Lists what to read: the listed repository id, listed workflow names, links staying inside the repository, counts under the caps, no log text or personal data.",
+      "Says that before the source entry is on the branch the dry run stops with no listed repo matches."
+    ]
+  },
+  {
+    "id": "web-app-numbers",
+    "prompt": "Our web app wants request counts and latency in the metrics service. Can the service take them from our app, and how should the app keep them?",
+    "criteria": [
+      "Says the service does not take request numbers from other apps.",
+      "Describes a rollup in the app's own database: one row per hour and route template, never the real path.",
+      "Says the write happens after the answer, only when the request already used the database, and a failed write never changes the answer.",
+      "Mentions moving old rows to a daily table and deleting them after a fixed time."
+    ]
+  }
+]

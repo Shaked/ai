@@ -31,9 +31,13 @@
     {
       "name": "permissions",
       "source": "./plugins/permissions"
+    },
+    {
+      "name": "metrics",
+      "source": "./plugins/metrics"
     }
   ],
   "metadata": {
-    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, Telegram updates and feature flags."
+    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, Telegram updates, feature flags, permissions and metrics."
   }
 }
