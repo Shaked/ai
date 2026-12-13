@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import subprocess
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 BUDGET = json.loads((ROOT / "evals/words-budget.json").read_text())
@@ -28,9 +29,30 @@ def md_words():
     return sum(words(n) for n in files() if n.endswith(".md") and n.split("/")[1] not in BUDGET["excluded"])
 
 
+def base_max_md():
+    """max_md as committed on origin/main, or None when this checkout has no origin/main copy of the budget."""
+    try:
+        shown = subprocess.run(["git", "show", "origin/main:evals/words-budget.json"], cwd=ROOT, capture_output=True, check=True, text=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return json.loads(shown)["max_md"]
+
+
 class WordsBudgetTest(unittest.TestCase):
     def test_md_words_stay_within_the_budget(self):
         self.assertLessEqual(md_words(), BUDGET["max_md"], "the .md words under plugins/ grew; the budget only shrinks")
+
+    def test_max_md_did_not_grow_past_origin_main(self):
+        base = base_max_md()
+        if base is None:
+            self.skipTest("no origin/main copy of evals/words-budget.json in this checkout")
+        self.assertLessEqual(BUDGET["max_md"], base, "max_md grew past origin/main; the budget only shrinks")
+
+    def test_no_origin_main_gives_no_base(self):
+        with mock.patch.object(subprocess, "run", side_effect=subprocess.CalledProcessError(128, "git")):
+            self.assertIsNone(base_max_md())
+        with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("git")):
+            self.assertIsNone(base_max_md())
 
     def test_count_rule(self):
         self.assertEqual(count(b"a b\n"), 2)

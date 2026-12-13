@@ -6,6 +6,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 STACK = ROOT / "plugins/shaked-stack/stack.json"
 POINTER = re.compile(r"Read ([a-z0-9][a-z0-9-]*)'s\s+((?:`[^`\n]+`[\s,]*(?:and\s+)?)+)SKILL\.md")
+# A sentence ends after . ! ? or ; plus whitespace, at a blank line, or before a list item or heading.
+BOUNDARY = re.compile(r"(?<=[.!?;])\s+|\n\s*\n|\n(?=\s*(?:[-*+]\s|\d+[.)]\s|#))")
 
 
 def required():
@@ -23,6 +25,31 @@ def pointers():
     return found
 
 
+def sentences(text):
+    """Yield (line, sentence) for each sentence of text, flattened to one line. A sentence may wrap
+    across lines, so a word such as "refuses" never hides the rest of its sentence."""
+    start = 0
+    for m in [*BOUNDARY.finditer(text), None]:
+        end = len(text) if m is None else m.start()
+        chunk = text[start:end]
+        flat = " ".join(chunk.split())
+        if flat:
+            first = start + len(chunk) - len(chunk.lstrip())
+            yield text.count("\n", 0, first) + 1, flat
+        if m is not None:
+            start = m.end()
+
+
+def skill_tool_violations(text, req):
+    """Sentences that send an outside skill (a set or skill name from requires) to the Skill tool."""
+    groups = {g for g, _ in req}
+    names = {n for _, n in req}
+    for line, sentence in sentences(text):
+        lower = sentence.lower()
+        if "skill tool" in lower and set(re.findall(r"[a-z0-9-]+", lower)) & (groups | names):
+            yield line, sentence
+
+
 class PointerTest(unittest.TestCase):
     def test_pointers_exist(self):
         self.assertTrue(pointers())
@@ -34,14 +61,28 @@ class PointerTest(unittest.TestCase):
 
     def test_no_file_tells_outside_skills_to_use_the_skill_tool(self):
         req = required()
-        groups = {g for g, _ in req}
-        names = {n for _, n in req}
-        for path in sorted((ROOT / "plugins").rglob("*.md")):
-            for i, line in enumerate(path.read_text().splitlines(), 1):
-                if "skill tool" not in line.lower() or "refuses" in line:
-                    continue
-                words = set(re.findall(r"[a-z0-9-]+", line.lower()))
-                self.assertFalse(words & (groups | names), f"{path.relative_to(ROOT)}:{i} sends an outside skill to the Skill tool")
+        found = [
+            f"{path.relative_to(ROOT)}:{line}: {sentence}"
+            for path in sorted((ROOT / "plugins").rglob("*.md"))
+            for line, sentence in skill_tool_violations(path.read_text(), req)
+        ]
+        self.assertEqual(found, [], "these sentences send an outside skill to the Skill tool")
+
+    def test_refuses_does_not_hide_a_sentence(self):
+        req = required()
+        _, name = sorted(req)[0]
+        text = f"Use the Skill tool for {name}; it refuses X.\n"
+        self.assertTrue(list(skill_tool_violations(text, req)))
+
+    def test_a_sentence_wrapped_across_lines_is_checked(self):
+        req = required()
+        _, name = sorted(req)[0]
+        self.assertTrue(list(skill_tool_violations(f"Use the Skill tool\nfor {name}.\n", req)))
+
+    def test_a_name_in_another_sentence_is_not_a_violation(self):
+        req = required()
+        _, name = sorted(req)[0]
+        self.assertEqual(list(skill_tool_violations(f"The Skill tool refuses most. Read {name}.\n", req)), [])
 
 
 if __name__ == "__main__":
