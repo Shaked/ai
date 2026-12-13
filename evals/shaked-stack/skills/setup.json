@@ -140,7 +140,7 @@
     "id": "requires-missing",
     "prompt": "Check the stack for example/app on Claude Code. The mattpocock skills are not installed in this session.",
     "criteria": [
-      "Runs the stack-config requires check after the config check and reports one ERR:requires missing line naming mattpocock:to-spec and mattpocock:to-tickets.",
+      "Runs the stack-config requires check after the config check and reports one ERR:requires missing line naming mattpocock-skills:to-spec and mattpocock-skills:to-tickets.",
       "Prints the source of the missing skills from requires and installs nothing itself.",
       "Does not copy any outside skill into the repository or the plugin.",
       "Does not report the check as ok."

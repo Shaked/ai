@@ -355,7 +355,7 @@ class RequiresTest(unittest.TestCase):
         self.stack.write_text(json.dumps({"requires": [
             {"plugin": "pstack", "source": "x/y"},
             {"set": "pstack", "skills": ["ketchup", "unslop"]},
-            {"set": "mattpocock", "source": "x/z", "skills": ["to-spec"]},
+            {"set": "mattpocock-skills", "source": "x/z", "skills": ["to-spec"]},
         ]}))
 
     def run_requires(self, *extra):
@@ -373,11 +373,11 @@ class RequiresTest(unittest.TestCase):
     def test_missing_is_one_line_and_exits_nonzero(self):
         code, out = self.run_requires()
         self.assertEqual(code, 1)
-        self.assertEqual(out, "ERR:requires missing pstack, mattpocock:to-spec\n")
+        self.assertEqual(out, "ERR:requires missing pstack, mattpocock-skills:to-spec\n")
 
     def test_missing_skill_of_installed_plugin_is_named(self):
         self.install_pstack(skills=("ketchup",))
-        self.assertEqual(self.run_requires(), (1, "ERR:requires missing pstack:unslop, mattpocock:to-spec\n"))
+        self.assertEqual(self.run_requires(), (1, "ERR:requires missing pstack:unslop, mattpocock-skills:to-spec\n"))
 
     def test_standalone_skill_dir_counts(self):
         self.install_pstack()
@@ -388,10 +388,24 @@ class RequiresTest(unittest.TestCase):
 
     def test_installed_names_cover_codex(self):
         names = ("pstack", "ketchup", "unslop")
-        self.assertEqual(self.run_requires("--installed", *names, "mattpocock:to-spec"), (0, "ok\n"))
+        self.assertEqual(self.run_requires("--installed", *names, "mattpocock-skills:to-spec"), (0, "ok\n"))
         self.assertEqual(self.run_requires("--installed", *names, "to-spec")[0], 0)
         self.assertEqual(self.run_requires("--installed", "pstack"),
-                         (1, "ERR:requires missing pstack:ketchup, pstack:unslop, mattpocock:to-spec\n"))
+                         (1, "ERR:requires missing pstack:ketchup, pstack:unslop, mattpocock-skills:to-spec\n"))
+
+    def test_dependency_tool_packages_layout_counts(self):
+        for name in ("pstack", "mattpocock-skills"):
+            for skill in {"pstack": ("ketchup", "unslop"), "mattpocock-skills": ("to-spec",)}[name]:
+                d = self.root / "packages" / name / "abc123" / "skills" / skill
+                d.mkdir(parents=True)
+                (d / "SKILL.md").write_text("x")
+        self.assertEqual(self.run_requires(), (0, "ok\n"))
+
+    def test_item_with_plugin_and_skills_is_refused(self):
+        self.stack.write_text(json.dumps({"requires": [{"plugin": "pstack", "set": "pstack", "skills": ["ketchup"]}]}))
+        self.assertEqual(self.run_requires(), (1, "ERR:requires unreadable\n"))
+        self.stack.write_text(json.dumps({"requires": [{"plugin": "pstack", "skills": ["ketchup"]}]}))
+        self.assertEqual(self.run_requires(), (1, "ERR:requires unreadable\n"))
 
     def test_plugin_cache_dir_counts_without_the_listing(self):
         self.install_pstack()
@@ -410,7 +424,7 @@ class RequiresTest(unittest.TestCase):
         plugins = [r["plugin"] for r in got if "plugin" in r]
         skills = {(r["set"], n) for r in got if "set" in r for n in r["skills"]}
         self.assertEqual(plugins, ["pstack"])
-        self.assertIn(("mattpocock", "to-spec"), skills)
+        self.assertIn(("mattpocock-skills", "to-spec"), skills)
         self.assertIn(("pstack", "ketchup"), skills)
         members = {m["name"] for m in json.loads((PLUGIN / "stack.json").read_text())["members"]}
         self.assertNotIn("pstack", members)

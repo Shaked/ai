@@ -192,6 +192,8 @@ def required(path):
     for item in items:
         if not isinstance(item, dict) or any(k not in REQ_KEYS for k in item):
             return None
+        if "plugin" in item and ("set" in item or "skills" in item):
+            return None
         if "plugin" in item and isinstance(item["plugin"], str) and WORD.match(item["plugin"]):
             plugins.append(item["plugin"])
         elif isinstance(item.get("set"), str) and WORD.match(item["set"]) and isinstance(item.get("skills"), list):
@@ -214,6 +216,8 @@ def has_plugin(name, roots, installed):
             return True
         if glob.glob(os.path.join(glob.escape(root), "plugins", "cache", "*", glob.escape(name), "*")):
             return True
+        if glob.glob(os.path.join(glob.escape(root), "packages", glob.escape(name), "*")):
+            return True
     return False
 
 
@@ -224,6 +228,8 @@ def has_skill(group, name, roots, installed):
         if os.path.isfile(os.path.join(root, "skills", name, "SKILL.md")):
             return True
         if glob.glob(os.path.join(glob.escape(root), "plugins", "cache", "*", glob.escape(group), "*", "skills", name, "SKILL.md")):
+            return True
+        if glob.glob(os.path.join(glob.escape(root), "packages", glob.escape(group), "*", "skills", name, "SKILL.md")):
             return True
     return False
 
