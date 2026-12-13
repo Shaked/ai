@@ -188,7 +188,7 @@ class CommentFilters(PollCase):
 class RunningRows(PollCase):
     def test_moved_head_needs_review_again(self):
         self.assertIn("GREEN:24:pr124:sha24:reviewed", self.poll())
-        self.routes[f"{R}/pulls?state=all&head=example:feat-green&per_page=1"][0]["head"]["sha"] = "sha99"
+        self.routes[f"{R}/pulls?state=all&head=example:feat-green&per_page=100"][0]["head"]["sha"] = "sha99"
         self.routes[f"{R}/commits/sha99/check-runs?per_page=100"] = self.routes[f"{R}/commits/sha24/check-runs?per_page=100"]
         self.assertIn("GREEN:24:pr124:sha99:needs-review", self.poll())
 
@@ -245,6 +245,75 @@ class RunningRows(PollCase):
         out = self.poll()
         self.assertNotIn("GREEN:26:pr126:sha26:needs-review", out)
         self.assertNotIn("RED:26:pr126:sha26", out)
+
+
+class DependsAndPaging(PollCase):
+    """A Depends on #n line keeps an issue off FILL while n is open; the owner's comment on a later page still counts."""
+
+    def open_list(self, *items):
+        self.routes[f"{R}/issues?state=open&per_page=100"] = list(items)
+
+    def test_open_dependencies_print_one_deps_line(self):
+        self.open_list({"number": 11, "body": "Depends on #41."},
+                       {"number": 12, "body": "Work.\nDepends On #11 and depends on #13."},
+                       {"number": 13, "pull_request": {}})
+        self.assertEqual([x for x in self.poll() if x.startswith("DEPS:")], ["DEPS:12:11,13"])
+
+    def test_deps_line_comes_before_fill(self):
+        state = self.state()
+        state["running"] = []
+        self.set_state(state)
+        self.open_list({"number": 11, "body": "Depends on #12"}, {"number": 12})
+        out = self.poll()
+        self.assertEqual(out[out.index("DEPS:11:12"):], ["DEPS:11:12", "FILL:3"])
+
+    def test_list_form_depends_on_names_every_issue_on_the_line(self):
+        self.open_list({"number": 11}, {"number": 13}, {"number": 12, "body": "Depends on #11, #13 and depends On #41"})
+        self.assertEqual([x for x in self.poll() if x.startswith("DEPS:")], ["DEPS:12:11,13"])
+
+    def test_an_issue_does_not_wait_for_itself(self):
+        self.open_list({"number": 12, "body": "Depends on #12"})
+        self.assertFalse([x for x in self.poll() if x.startswith("DEPS:")])
+
+    def test_owner_instruction_on_the_31st_comment_is_read(self):
+        self.comments(*(["[dispatcher] note"] * 30 + ["MAX_SESSIONS: 4"]))
+        self.assertIn("ID:230", self.poll())
+        calls = [json.loads(line) for line in (self.dir / "calls.log").read_text().splitlines()]
+        self.assertTrue(any("--paginate" in c and f"{R}/issues/7/comments?per_page=100" in c for c in calls))
+
+
+class JqSixteen(unittest.TestCase):
+    """The board scripts run on jq 1.6 as well as 1.7, so they avoid builtins that only 1.7 has."""
+
+    JQ17_ONLY = ("scan(", "pick(", "toarray", "abs", "trim", "have_decnum", "splits(")
+
+    def test_scripts_use_no_jq17_only_builtin(self):
+        for name in ("poll.sh", "merge-at-sha.sh"):
+            text = (PLUGIN / "skills/dispatcher-board/scripts" / name).read_text()
+            for builtin in self.JQ17_ONLY:
+                self.assertNotIn(builtin, text, f"{name} uses {builtin}, which jq 1.6 lacks")
+
+
+class EveryListPages(unittest.TestCase):
+    """Every list read in the scripts asks --paginate with per_page=100, so no page is cut off."""
+
+    SCRIPTS = PLUGIN / "skills/dispatcher-board/scripts"
+
+    def test_every_list_call_pages(self):
+        seen = 0
+        for name in ("poll.sh", "merge-at-sha.sh"):
+            for n, line in enumerate((self.SCRIPTS / name).read_text().splitlines(), 1):
+                if re.search(r'"\$R/[^"]*\?', line) and re.search(r'gh_get|gh_try|"\$GH" api', line):
+                    seen += 1
+                    self.assertIn("--paginate", line, f"{name}:{n}")
+                    self.assertIn("per_page=100", line, f"{name}:{n}")
+        self.assertEqual(seen, 8)
+
+    def test_review_threads_list_pages_too(self):
+        text = (self.SCRIPTS / "merge-at-sha.sh").read_text()
+        self.assertIn("THREADS_Q='?per_page=100'", text)
+        self.assertIn("THREADS_Q='&per_page=100'", text)
+        self.assertRegex(text, r'api --paginate "\$R/\$\{THREADS[^\n]*\$THREADS_Q"')
 
 
 class ConfigAndSafety(PollCase):

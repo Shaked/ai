@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generic dispatcher-board poll. Read only: every GitHub call is a GET.
 # Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ERR:gh <path> ID: NEW: BLOCKED:
-# DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: FILL: (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
+# DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: DEPS: FILL: (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
 # Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable).
 # Config keys: ../references/config.md.
 
@@ -98,9 +98,13 @@ gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" | jq -r \
     and ((.body // "") | contains($footer) | not)
     and ((.body = (.body // "")) | botok)) | "ID:\(.id)"'
 
-# Open issues the board does not know yet (never the board itself).
-gh_get --paginate "$R/issues?state=open&per_page=100" | jq -r --argjson b "$BOARD" '.[] | select(.pull_request | not) | select(.number != $b) | .number' |
-while read -r n; do
+# One read of the open list serves NEW (issues the board does not know; never the board itself)
+# and DEPS (below). An open pull request counts as an open dependency too.
+OPEN=$(gh_get --paginate "$R/issues?state=open&per_page=100" | jq -sc --argjson b "$BOARD" '
+  add // [] | {all: [.[].number],
+    issues: [.[] | select(.pull_request | not) | select(.number != $b)
+      | {n: .number, deps: [(.body // "") | match("depends on[^\n]*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber]}]}')
+jq -r '.issues[].n' <<<"$OPEN" | while read -r n; do
   jq -e --argjson n "$n" '.known // [] | index($n)' <<<"$S" >/dev/null || echo "NEW:$n"
 done
 
@@ -108,7 +112,7 @@ done
 jq -c '.running[]?' <<<"$S" | while read -r r; do
   i=$(jq -r .issue <<<"$r"); br=$(jq -r .branch <<<"$r"); rs=$(jq -r '.reviewed_sha // ""' <<<"$r"); st=$(jq -r .started <<<"$r")
   gh_get "$R/issues/$i" | jq -r '.labels[]?.name' | grep -Fqx -- "$OWNER_LABEL" && echo "BLOCKED:$i"
-  P=$(gh_get "$R/pulls?state=all&head=$REPO_OWNER:$br&per_page=1" | jq -c '.[0] | select(.) | {n:.number,s:.state,m:.merged_at,sha:.head.sha,u:.updated_at}')
+  P=$(gh_get --paginate "$R/pulls?state=all&head=$REPO_OWNER:$br&per_page=100" | jq -sc 'add // [] | .[0] | select(.) | {n:.number,s:.state,m:.merged_at,sha:.head.sha,u:.updated_at}')
   if [ -z "$P" ]; then
     d=$(gh_try "$R/branches/$br" | jq -r '.commit.commit.committer.date // empty')
     [ -z "$d" ] && d=$st
@@ -148,6 +152,11 @@ jq -c '.held[]?' <<<"$S" | while read -r h; do
 done
 
 jq -r --argjson now "$now" '.queued[]? | select((try (.not_before | fromdateiso8601) catch ($now + 1)) <= $now) | "DUE:\(.issue)"' <<<"$S"
+
+# DEPS: an open issue whose open dependencies (a Depends on #n line) are still open. Never started.
+jq -r '. as $o | .issues[] | . as $i
+  | [$i.deps[] | select(. != $i.n) | select(. as $d | $o.all | index($d))] | unique as $live
+  | select($live | length > 0) | "DEPS:\($i.n):\($live | join(","))"' <<<"$OPEN"
 
 FILL=$(jq -r --arg d "$(date -u +%F)" '
   select(.stop | not)

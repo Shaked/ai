@@ -16,7 +16,7 @@
 4. End the body with the state block, valid JSON on one line:
 
    ```
-   <!-- board-state {"last_id":0,"stop":false,"max":5,"daily_cap":10,"day":"","started_today":0,"known":[<board number>],"running":[],"held":[],"queued":[]} -->
+   <!-- board-state {"last_id":0,"stop":false,"max":5,"day":"","started_today":0,"known":[<board number>],"running":[],"held":[],"queued":[]} -->
    ```
 5. Add the hourly trigger with templates/trigger-prompt.md as its prompt, for the dispatcher session.
 6. Run the poll once by hand. It prints `NEW:<n>` for each open issue and `FILL:<max>`. Add those issues with `known_add` before starting anything.

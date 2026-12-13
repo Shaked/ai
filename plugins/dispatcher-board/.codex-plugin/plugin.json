@@ -1,6 +1,6 @@
 {
   "name": "dispatcher-board",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Run a dispatcher session from one GitHub board issue: capped parallel child sessions, a stronger-model review of every exact head, merge by merge commit, production check, handoff and close, with owner-only control and a cheap poll.",
   "skills": "./skills/",
   "author": {
