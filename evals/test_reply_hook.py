@@ -306,5 +306,77 @@ class Shipping(unittest.TestCase):
             self.assertFalse(matcher.fullmatch(name), name)
 
 
+PREVIOUS = "What you need to do\n1. Approve [the request](https://x.example/1).\n\n- Build: checked\n- Publish: paused, not checked\n"
+CURRENT = "Nothing needed from you.\n\n- Build: checked\n- Publish, 2.4.0 served: checked\n"
+LONG_STATUS = "Nothing needed from you.\n\n- " + " ".join(["word"] * 70) + ": checked\n"
+
+
+def row(kind, text):
+    content = text if kind == "user" else [{"type": "text", "text": text}]
+    return {"type": kind, "message": {"content": content}}
+
+
+class Transcript(Project):
+    def stop_with(self, *rows, reply=None):
+        path = self.root / "t.jsonl"
+        path.write_text("\n".join(json.dumps(r) for r in rows))
+        event = {"hook_event_name": "Stop", "transcript_path": str(path)}
+        if reply is not None:
+            event["last_assistant_message"] = reply
+        return reply_hook.run(event, self.env)
+
+    def test_a_line_repeated_from_the_previous_reply_is_sent_back(self):
+        out = self.stop_with(row("user", "first"), row("assistant", PREVIOUS), row("user", "next"),
+                             row("assistant", CURRENT))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("repeat-line", out["reason"])
+        self.assertNotIn("Build: checked", out["reason"])
+
+    def test_only_the_reply_before_the_owners_last_message_is_compared(self):
+        older = "Nothing needed from you.\n\n- Build: checked\n"
+        previous = "What you need to do\n1. Approve [the request](https://x.example/1).\n\n- Other: checked\n"
+        out = self.stop_with(row("user", "first"), row("assistant", older), row("user", "second"),
+                             row("assistant", previous), row("user", "third"), row("assistant", CURRENT))
+        self.assertIsNone(out)
+
+    def test_tool_results_do_not_start_a_new_owner_turn(self):
+        tool = {"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}}
+        out = self.stop_with(row("user", "first"), row("assistant", PREVIOUS), row("user", "next"),
+                             row("assistant", "Checking the build."), tool, row("assistant", CURRENT))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("repeat-line", out["reason"])
+
+    def test_status_question_caps_the_answer_at_sixty_words(self):
+        rows = [row("user", "Are we done?"), row("assistant", "Nothing needed from you.\n\n- Long: checked\n")]
+        out = self.stop_with(*rows, reply=LONG_STATUS)
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("status-60: an answer", out["reason"])
+
+    def test_the_status_question_is_matched_without_case(self):
+        for question in ("ARE WE DONE", "what do you need from me?"):
+            with self.subTest(question=question):
+                self.assertIsNotNone(self.stop_with(row("user", question), reply=LONG_STATUS))
+
+    def test_a_long_reply_to_an_ordinary_message_is_not_a_status_answer(self):
+        self.assertIsNone(self.stop_with(row("user", "Tell me more"), reply=LONG_STATUS))
+
+    def test_a_short_status_answer_passes(self):
+        short = "Nothing needed from you.\n\n- Release 2.4.0 served: checked\n"
+        self.assertIsNone(self.stop_with(row("user", "Are we done?"), reply=short))
+
+    def test_unreadable_transcripts_never_block_or_raise(self):
+        (self.root / "bin.jsonl").write_bytes(b"\xff\xfe\x00 not text")
+        for path in ("bin.jsonl", "missing.jsonl"):
+            with self.subTest(path=path):
+                event = {"hook_event_name": "Stop", "transcript_path": str(self.root / path),
+                         "last_assistant_message": CURRENT}
+                self.assertIsNone(reply_hook.run(event, self.env))
+        proc = subprocess.run([sys.executable, "-I", str(SCRIPTS / "reply_hook.py")],
+                              input=json.dumps({"hook_event_name": "Stop", "transcript_path": str(self.root / "bin.jsonl")}),
+                              text=True, capture_output=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.root)},
+                              check=False)
+        self.assertEqual((proc.returncode, proc.stdout), (0, ""))
+
+
 if __name__ == "__main__":
     unittest.main()

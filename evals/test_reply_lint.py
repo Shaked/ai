@@ -3,6 +3,8 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -212,6 +214,141 @@ class QuestionInBody(unittest.TestCase):
         pre = "Nothing needed from you.\n\n- Ran it: checked\n\n<details>\n<pre><code>grep -E 'a? b'\n\nsed 's/x?/y/'</code></pre>\n</details>\n"
         self.assertEqual(lint(pre, surface="telegram"), [])
         self.assertTrue(lint(text.replace("<code>", "").replace("</code>", ""), surface="telegram"))
+
+
+FIXTURES = ROOT / "evals/templated-responses/fixtures"
+RULES = ("internal-id", "no-news", "in-progress-not-checked", "repeat-line", "status-60")
+LONG = "Nothing needed from you.\n\n- " + " ".join(["word"] * 70) + ": checked\n"
+
+
+def rule_options(rule):
+    if rule == "repeat-line":
+        return {"previous": (FIXTURES / rule / "previous.md").read_text()}
+    return {"status": True} if rule == "status-60" else {}
+
+
+class RuleFixtures(unittest.TestCase):
+    def test_each_rule_has_a_failing_and_a_passing_reply(self):
+        for rule in RULES:
+            with self.subTest(rule=rule):
+                options = rule_options(rule)
+                failing = (FIXTURES / rule / "fail.md").read_text()
+                passing = (FIXTURES / rule / "pass.md").read_text()
+                self.assertTrue(any(p.startswith(rule + ":") for p in lint(failing, **options)), rule)
+                self.assertEqual(lint(passing, **options), [])
+
+
+class InternalIds(unittest.TestCase):
+    def test_session_trigger_and_task_ids_fail(self):
+        for token in ("session_01AbCdEf123456", "trig_01AbCdEf1234", "task_4821", "bash-9f8e7d6c"):
+            with self.subTest(token=token):
+                text = f"Nothing needed from you.\n\n- Ran it: checked\n- Run {token}: checked\n"
+                problems = lint(text)
+                self.assertTrue(any(p.startswith("internal-id") for p in problems), problems)
+                self.assertFalse(any(token in p for p in problems))
+
+    def test_session_link_fails_and_the_footer_passes(self):
+        text = "Nothing needed from you.\n\n- Shipped: checked\n\n[Session](https://claude.ai/code/abc123)\n"
+        self.assertTrue(any(p.startswith("internal-id") for p in lint(text)))
+        self.assertEqual(lint("Nothing needed from you.\n\n- Shipped: checked\n\n[Claude Code](https://claude.ai/code)\n"), [])
+
+    def test_task_names_with_words_pass(self):
+        self.assertEqual(lint("Nothing needed from you.\n\n- Ran task-janitor and task-128: checked\n"), [])
+
+
+class NoNews(unittest.TestCase):
+    def test_no_news_phrases_fail(self):
+        for phrase in ("no change", "no changes", "still running", "nothing new"):
+            with self.subTest(phrase=phrase):
+                text = f"Nothing needed from you.\n\n- Deploy: {phrase}, checked\n"
+                self.assertTrue(any(p.startswith("no-news") for p in lint(text)))
+
+    def test_news_in_code_or_details_is_not_checked(self):
+        text = "Nothing needed from you.\n\n- Shipped: checked\n\n<details>\n<pre>still running</pre>\n</details>\n"
+        self.assertEqual(lint(text), [])
+
+
+class InProgress(unittest.TestCase):
+    def test_work_in_progress_as_not_checked_fails(self):
+        for line in ("- Tests running: not checked", "- Publish: in progress, not checked"):
+            with self.subTest(line=line):
+                problems = lint(f"Nothing needed from you.\n\n{line}\n")
+                self.assertTrue(any(p.startswith("in-progress-not-checked") for p in problems), problems)
+
+    def test_paused_or_skipped_checks_pass(self):
+        self.assertEqual(lint("Nothing needed from you.\n\n- Publish: paused for approval, not checked\n"), [])
+
+
+class RepeatedLines(unittest.TestCase):
+    PREVIOUS = "Nothing needed from you.\n\n- Build: checked\n- Old check: checked\n"
+
+    def test_a_line_repeated_from_the_previous_reply_fails(self):
+        text = "Nothing needed from you.\n\n- Build: checked\n- Publish, 2.4.0 served: checked\n"
+        problems = lint(text, previous=self.PREVIOUS)
+        self.assertTrue(any(p.startswith("repeat-line") for p in problems), problems)
+
+    def test_the_shape_openers_and_structure_repeat_by_design(self):
+        previous = "Nothing needed from you.\n\n- Old: checked\n\n<details>\n</details>\n"
+        self.assertEqual(lint("Nothing needed from you.\n\n- New: checked\n", previous=previous), [])
+        self.assertEqual(lint("What you need to do\n1. Approve [a](https://x.example/1).\n\n- New: checked\n",
+                              previous="What you need to do\n1. Approve [b](https://x.example/2).\n\n- Old: checked\n"), [])
+
+    def test_no_previous_reply_means_no_repeat_check(self):
+        self.assertEqual(lint("Nothing needed from you.\n\n- Build: checked\n"), [])
+
+    def test_details_and_code_lines_are_not_compared(self):
+        previous = "Nothing needed from you.\n\n- New: checked\n\n<details>\nlog line here\n</details>\n"
+        text = "Nothing needed from you.\n\n- Other: checked\n\n<details>\nlog line here\n</details>\n"
+        self.assertEqual(lint(text, previous=previous), [])
+
+
+class StatusAnswers(unittest.TestCase):
+    def test_over_sixty_words_fails_only_for_a_status_question(self):
+        self.assertTrue(any(p.startswith("status-60") for p in lint(LONG, status=True)))
+        self.assertEqual(lint(LONG), [])
+
+    def test_at_most_sixty_words_passes(self):
+        text = "Nothing needed from you.\n\n- " + " ".join(["word"] * 50) + ": checked\n"
+        self.assertEqual(lint(text, status=True), [])
+
+    def test_details_do_not_count(self):
+        text = "Nothing needed from you.\n\n- Shipped: checked\n\n<details>\n" + " ".join(["word"] * 300) + "\n</details>\n"
+        self.assertEqual(lint(text, status=True), [])
+
+    def test_the_answer_comes_first_as_a_sentence(self):
+        for opening in ("- Shipped: checked", "## Status", "<details>"):
+            with self.subTest(opening=opening):
+                text = f"{opening}\n\nNothing needed from you.\n"
+                self.assertTrue(any(p.startswith("status-60: the answer") for p in lint(text, status=True)))
+
+
+class Flags(unittest.TestCase):
+    def cli(self, *args, text):
+        script = str(SCRIPT)
+        return subprocess.run([sys.executable, script, *args], input=text, text=True, capture_output=True, check=False)
+
+    def test_previous_file_and_status_flags_reach_the_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previous = Path(tmp) / "last.md"
+            previous.write_text("Nothing needed from you.\n\n- Build: checked\n")
+            repeated = "Nothing needed from you.\n\n- Build: checked\n- Publish, 2.4.0 served: checked\n"
+            proc = self.cli("--previous", str(previous), text=repeated)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("repeat-line", proc.stdout)
+            self.assertEqual(self.cli("--previous", str(previous), text=GOOD_NOTHING_NEEDED).returncode, 0)
+            proc = self.cli("--status", text=LONG)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("status-60", proc.stdout)
+
+    def test_errors_never_echo_what_was_typed(self):
+        proc = self.cli("--surface", "emailzz", text=GOOD_NOTHING_NEEDED)
+        self.assertEqual(proc.returncode, 1)
+        self.assertNotIn("emailzz", proc.stderr + proc.stdout)
+        proc = self.cli("--previous", "missing-reply-file.md", text=GOOD_NOTHING_NEEDED)
+        self.assertEqual(proc.returncode, 1)
+        self.assertNotIn("missing-reply-file", proc.stderr + proc.stdout)
+        proc = self.cli("--bogus-flag", text=GOOD_NOTHING_NEEDED)
+        self.assertNotIn("bogus-flag", proc.stderr + proc.stdout)
 
 
 if __name__ == "__main__":
