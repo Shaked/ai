@@ -1,0 +1,21 @@
+{
+  "proves": "Three lines, no empty line; the title is in the headline.",
+  "message": {
+    "kind": "handoff",
+    "app": "Example App",
+    "headline": {
+      "text": "Handoff",
+      "url": "https://example.com/issues/97#issuecomment-5002"
+    },
+    "title": "Share a draft with a read-only link",
+    "facts": [
+      "Shipped and checked on production; links made before today still open."
+    ],
+    "needsYou": "turn on the sharing flag when you are ready."
+  },
+  "send": "sendMessage",
+  "text": {
+    "html": "📦 <b>Example App</b> · <a href=\"https://example.com/issues/97#issuecomment-5002\">Handoff: Share a draft with a read-only link</a>\nShipped and checked on production; links made before today still open.\nNeeds you: turn on the sharing flag when you are ready.",
+    "plain": "📦 Example App · Handoff: Share a draft with a read-only link https://example.com/issues/97#issuecomment-5002\nShipped and checked on production; links made before today still open.\nNeeds you: turn on the sharing flag when you are ready."
+  }
+}

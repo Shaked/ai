@@ -21,7 +21,8 @@ One short message per event, to the one chat the owner set up. `<skill dir>` is 
 
 An ask naming no owner-only class is not sent: `needs_you.py` prints `skip not owner-only`, and the consult role decides
 ([rules.md](references/rules.md)).
-The forms are in [references/templates.md](references/templates.md). Hosts add headline words via `telegram.headlines`, not new kinds.
+Forms: [references/templates.md](references/templates.md); target: [schema](references/message.schema.json), [templates](templates).
+Hosts add headline words via `telegram.headlines`, not new kinds.
 
 ## Never
 

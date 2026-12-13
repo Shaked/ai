@@ -1,0 +1,30 @@
+{
+  "proves": "Over a limit: number line, likely cause, links, no action line.",
+  "message": {
+    "kind": "alert",
+    "app": "Example App",
+    "headline": {
+      "text": "Delivery is slower than its limit: CI checks",
+      "url": "https://example.com/speed"
+    },
+    "facts": [
+      "This merge took 2 min 49 s in CI checks. The limit is 1 min 30 s (88 % over), since 2026-12-10 14:10 UTC (7 in a row).",
+      "Likely cause: the font step took 1 min 10 s against a usual 40 s."
+    ],
+    "links": [
+      {
+        "label": "Speed table",
+        "url": "https://example.com/speed"
+      },
+      {
+        "label": "What the stages mean",
+        "url": "https://example.com/stages"
+      }
+    ]
+  },
+  "send": "sendMessage",
+  "text": {
+    "html": "🐢 <b>Example App</b> · <a href=\"https://example.com/speed\">Delivery is slower than its limit: CI checks</a>\nThis merge took 2 min 49 s in CI checks. The limit is 1 min 30 s (88 % over), since 2026-12-10 14:10 UTC (7 in a row).\nLikely cause: the font step took 1 min 10 s against a usual 40 s.\n\n<a href=\"https://example.com/speed\">Speed table</a> · <a href=\"https://example.com/stages\">What the stages mean</a>",
+    "plain": "🐢 Example App · Delivery is slower than its limit: CI checks https://example.com/speed\nThis merge took 2 min 49 s in CI checks. The limit is 1 min 30 s (88 % over), since 2026-12-10 14:10 UTC (7 in a row).\nLikely cause: the font step took 1 min 10 s against a usual 40 s.\n\nSpeed table https://example.com/speed · What the stages mean https://example.com/stages"
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "proves": "Only the failed checks, one per line; the warning emoji and the count in the headline; 5 failed gives 3 lines and 'and 2 more'.",
+  "message": {
+    "kind": "deploy",
+    "app": "Example App",
+    "headline": {
+      "text": "Production is live",
+      "url": "https://example.com/"
+    },
+    "title": "Share a draft with a read-only link",
+    "facts": [
+      "v2.14.0",
+      "live 6 min after merge"
+    ],
+    "howTo": [
+      "open a draft, tap Share, then Copy link.",
+      "Anyone with the link can read it; only you can edit."
+    ],
+    "checks": [
+      {
+        "name": "Sign-in page",
+        "ok": false,
+        "note": "answered in 2.4 s, the limit is 1 s"
+      },
+      {
+        "name": "Share dialog",
+        "ok": false,
+        "note": "did not open"
+      },
+      {
+        "name": "Home page",
+        "ok": false,
+        "note": "answered in 1.9 s, the limit is 1 s"
+      },
+      {
+        "name": "Search",
+        "ok": false,
+        "note": "returned no results"
+      },
+      {
+        "name": "Settings",
+        "ok": false,
+        "note": "error 500"
+      },
+      {
+        "name": "Pricing page",
+        "ok": true
+      }
+    ],
+    "links": [
+      {
+        "label": "Pull request",
+        "url": "https://example.com/pull/128"
+      },
+      {
+        "label": "Commit",
+        "url": "https://example.com/commit/4f2a9c1"
+      },
+      {
+        "label": "Run",
+        "url": "https://example.com/runs/9001"
+      }
+    ]
+  },
+  "send": "sendMessage",
+  "text": {
+    "html": "⚠️ <b>Example App</b> · <a href=\"https://example.com/\">Production is live, 5 checks failed</a>\nShare a draft with a read-only link\nv2.14.0 · live 6 min after merge\n\nTry it: open a draft, tap Share, then Copy link.\nAnyone with the link can read it; only you can edit.\n\nSign-in page: answered in 2.4 s, the limit is 1 s\nShare dialog: did not open\nHome page: answered in 1.9 s, the limit is 1 s\nand 2 more\n<a href=\"https://example.com/pull/128\">Pull request</a> · <a href=\"https://example.com/commit/4f2a9c1\">Commit</a> · <a href=\"https://example.com/runs/9001\">Run</a>",
+    "plain": "⚠️ Example App · Production is live, 5 checks failed https://example.com/\nShare a draft with a read-only link\nv2.14.0 · live 6 min after merge\n\nTry it: open a draft, tap Share, then Copy link.\nAnyone with the link can read it; only you can edit.\n\nSign-in page: answered in 2.4 s, the limit is 1 s\nShare dialog: did not open\nHome page: answered in 1.9 s, the limit is 1 s\nand 2 more\nPull request https://example.com/pull/128 · Commit https://example.com/commit/4f2a9c1 · Run https://example.com/runs/9001"
+  }
+}

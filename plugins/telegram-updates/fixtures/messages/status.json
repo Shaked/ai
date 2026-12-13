@@ -1,0 +1,26 @@
+{
+  "proves": "A started notice with a headline key from config.",
+  "config": {
+    "headlineKey": "weekly-started",
+    "headlines": {
+      "weekly-started": "Weekly review started"
+    }
+  },
+  "message": {
+    "kind": "status",
+    "app": "Example App",
+    "headline": {
+      "text": "Weekly review started",
+      "url": "https://example.com/runs/9003"
+    },
+    "title": "Weekly review 2026-12-13",
+    "facts": [
+      "An agent checks the signals and opens up to three pull requests."
+    ]
+  },
+  "send": "sendMessage",
+  "text": {
+    "html": "✅ <b>Example App</b> · <a href=\"https://example.com/runs/9003\">Weekly review started</a>\nWeekly review 2026-12-13\nAn agent checks the signals and opens up to three pull requests.",
+    "plain": "✅ Example App · Weekly review started https://example.com/runs/9003\nWeekly review 2026-12-13\nAn agent checks the signals and opens up to three pull requests."
+  }
+}
