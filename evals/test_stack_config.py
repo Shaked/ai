@@ -20,7 +20,10 @@ SCRIPT = PLUGIN / "skills/setup/scripts/stack-config.py"
 
 
 def run(*args, env=None, cwd=None):
-    p = subprocess.run([sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True, env=env, cwd=cwd)
+    try:
+        p = subprocess.run([sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True, env=env, cwd=cwd, timeout=30)
+    except subprocess.TimeoutExpired:  # a hang fails the test instead of hanging CI
+        raise AssertionError("stack-config did not finish within 30 seconds") from None
     return p.returncode, p.stdout + p.stderr
 
 
@@ -970,10 +973,70 @@ class StartDispatcherTest(unittest.TestCase):
         self.assertEqual(run("start-dispatcher", "--path", self.path)[0], 1)  # no skill dir: refused, not a usage error
 
 
+# Runs agents-md with the path swapped for a FIFO at the isfile check (old code) or at os.open (new code).
+SWAP_DRIVER = """
+import importlib.util, os, sys
+script, target, rules = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("stack_config", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+swapped = []
+
+def swap():
+    if not swapped:
+        swapped.append(True)
+        os.unlink(target)
+        os.mkfifo(target)
+
+real_isfile, real_open = os.path.isfile, os.open
+
+def isfile(path):
+    if path == target:
+        swap()
+        return True
+    return real_isfile(path)
+
+def open_path(path, *args, **kwargs):
+    if path == target:
+        swap()
+    return real_open(path, *args, **kwargs)
+
+os.path.isfile, os.open = isfile, open_path
+sys.exit(module.main(["agents-md", "--path", target, "--rules", rules]))
+"""
+# Runs agents-md; the path is a regular file when the script opens it, but the open reaches /proc, and the path is
+# a plain file again by the post-open check, so only the descriptor's own link shows the /proc file.
+SWAP_BACK_DRIVER = """
+import importlib.util, os, sys
+script, target, rules = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("stack_config", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+real_open, done = os.open, []
+
+def open_path(path, *args, **kwargs):
+    if path == target and not done:
+        done.append(True)
+        os.unlink(target)
+        os.symlink("/proc/self/status", target)
+        fd = real_open(path, *args, **kwargs)
+        os.unlink(target)
+        with open(target, "w") as f:
+            f.write("plain text\\n")
+        return fd
+    return real_open(path, *args, **kwargs)
+
+os.open = open_path
+sys.exit(module.main(["agents-md", "--path", target, "--rules", rules]))
+"""
+
+
 class AgentsMdTest(unittest.TestCase):
     STACK = ("Never widen a permission, except installing the reviewed permissions member after the owner says yes, "
              "in that turn, to the exact rules shown.")
     HOST = "Deploys go out from the main branch through the release workflow, and the owner approves every migration by hand."
+    OLD = "Old release text says every deploy waits for the nightly audit and a second reviewer before anything ships."
+    NEW = "New release text says every deploy goes out at once after the green check and the owner's yes in that turn."
 
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -1042,6 +1105,61 @@ class AgentsMdTest(unittest.TestCase):
         self.file.write_bytes(b"\xff\xfe\x00bad")
         self.assertEqual(self.agents(), (1, "ERR:agents-md unreadable\n"))
 
+    def test_a_path_swapped_for_a_fifo_before_the_open_is_refused_not_blocked_on(self):
+        try:
+            done = subprocess.run([sys.executable, "-I", "-c", SWAP_DRIVER, str(SCRIPT), str(self.file), str(self.rules)],
+                                  capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            self.fail("agents-md blocked on the FIFO that replaced the file")
+        self.assertEqual((done.returncode, done.stdout + done.stderr), (1, "ERR:agents-md unreadable\n"))
+
+    @unittest.skipUnless(os.path.exists("/proc/self/status") and os.path.exists("/sys/devices/system/cpu/online"), "needs Linux /proc and /sys")
+    def test_proc_and_sys_files_are_refused_even_through_a_link(self):
+        link = self.root / "status-link"
+        os.symlink("/proc/self/status", link)
+        for target in ("/proc/self/status", "/sys/devices/system/cpu/online", str(link)):
+            self.assertEqual(run("agents-md", "--path", target, "--rules", str(self.rules)), (1, "ERR:agents-md unreadable\n"), target)
+
+    def test_a_fifo_with_a_blocked_writer_is_refused_and_never_opened(self):
+        fifo = self.root / "writer.md"
+        os.mkfifo(fifo)
+        writer = subprocess.Popen([sys.executable, "-I", "-c", "import sys; print('ready', flush=True); open(sys.argv[1], 'wb').write(b'x')", str(fifo)],
+                                  stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(writer.stdout.readline(), "ready\n")  # the writer is now blocking in open()
+            self.assertEqual(self.agents_for(fifo), (1, "ERR:agents-md unreadable\n"))
+            self.assertIsNone(writer.poll())  # still blocked: no reader came, so the script never opened the FIFO
+        finally:
+            writer.kill()
+            writer.wait()
+            writer.stdout.close()
+
+    def agents_for(self, path):
+        return run("agents-md", "--path", str(path), "--rules", str(self.rules))
+
+    @unittest.skipUnless(os.path.exists("/proc/self/fd"), "needs Linux /proc")
+    def test_a_descriptor_that_holds_a_proc_file_is_refused_after_a_swap_back(self):
+        done = subprocess.run([sys.executable, "-I", "-c", SWAP_BACK_DRIVER, str(SCRIPT), str(self.file), str(self.rules)],
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual((done.returncode, done.stdout + done.stderr), (1, "ERR:agents-md unreadable\n"))
+
+    def test_a_prerelease_ranks_below_its_release(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stack_config_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertLess(module.version_key("1.0.0-rc1"), module.version_key("1.0.0"))
+        self.assertEqual(sorted(["1.0.0", "1.0.0-rc1", "1.10.0", "1.9.0"], key=module.version_key),
+                         ["1.0.0-rc1", "1.0.0", "1.9.0", "1.10.0"])
+
+    def test_names_that_are_not_versions_sort_after_numeric_versions_by_name(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stack_config_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        names = ["9f3c2ab", "1.10.0", "b77e0c1", "1.9.0", "1.0.0-rc1", "1.0.0"]
+        self.assertEqual(sorted(names, key=module.version_key), ["1.0.0-rc1", "1.0.0", "1.9.0", "1.10.0", "9f3c2ab", "b77e0c1"])
+
     def test_the_shipped_skills_are_in_the_corpus(self):
         text = (ROOT / "plugins/templated-responses/skills/templated-responses/SKILL.md").read_text()
         paragraph = max(text.split("\n\n")[1:], key=lambda p: len(p.split()))
@@ -1061,6 +1179,23 @@ class AgentsMdTest(unittest.TestCase):
         done = subprocess.run([sys.executable, "-I", str(script), "agents-md", "--path", str(self.file)], capture_output=True, text=True)
         self.assertEqual(done.returncode, 0)
         self.assertIn("repeats line 3 (", done.stdout)
+
+    def test_only_the_newest_cache_version_of_a_member_counts(self):
+        market = self.root / "cache/shaked-plugins"
+        shutil.copytree(ROOT / "plugins/shaked-stack", market / "shaked-stack/1.0.0")
+        for version, text in (("1.9.0", self.OLD), ("1.10.0", self.NEW)):
+            folder = market / "templated-responses" / version / "skills/templated-responses"
+            folder.mkdir(parents=True)
+            (folder / "SKILL.md").write_text(f"# Skill\n\n{text}\n")
+        script = market / "shaked-stack/1.0.0/skills/setup/scripts/stack-config.py"
+
+        def report(paragraph):
+            self.write(f"{self.HOST}\n\n{paragraph}\n")
+            return subprocess.run([sys.executable, "-I", str(script), "agents-md", "--path", str(self.file)],
+                                  capture_output=True, text=True, timeout=30).stdout
+
+        self.assertNotIn("repeats", report(self.OLD))  # 1.9.0 is older than 1.10.0; as text "1.9.0" sorts after it
+        self.assertIn("repeats line 3 (", report(self.NEW))
 
     def test_usage_errors_never_echo_a_word(self):
         secret = "sk-" + "a" * 30

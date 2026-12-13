@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 
@@ -51,6 +52,7 @@ REPO_NAME = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 SKILL_DIR = re.compile(r"^/[A-Za-z0-9._/+~-]*$")
 BLANKS = re.compile(r"(?:[ \t]*\r?\n)*")
 FIRST_LINE = "Requires the stack and its required skills."
+VIRTUAL = ("/proc", "/sys")  # their files report as regular files but are not text
 QUIET = ("set", "start-dispatcher", "agents-md")  # a command word anywhere: argparse must not echo a typed word
 HOOK_COMMAND = 'bash "$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh"'
 HOOK = {"matcher": "startup|resume", "hooks": [{"type": "command", "command": HOOK_COMMAND, "timeout": 180}]}
@@ -572,15 +574,29 @@ def blocks(text):
     return out
 
 
+VERSION = re.compile(r"^v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?$")
+
+
+def version_key(folder):
+    """Sort key for a cache version folder: 1.10.0 is newer than 1.9.0, a pre-release ranks below its release,
+    and names that are not versions (commit shas, say) sort after every numeric version, by name."""
+    m = VERSION.match(folder)
+    if not m:
+        return (1, [], 0, "", folder)
+    pre = m.group(2)
+    return (0, [int(p) for p in m.group(1).split(".")], 0 if pre else 1, pre or "", folder)
+
+
 def corpus(host, rules):
     """Words of the stack members' skills (checkout or cache layout beside this plugin) and the model rule files."""
     here = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
     top, files = os.path.dirname(here), list(rules or ())
     files += [os.path.join(host, r) for r in RULES.values()]
     for name in ("shaked-stack", *(m["name"] for m in stack_members() if m.get("source") == REPO)):
-        # checkout: <plugins>/<name>/skills; cache: <market>/<name>/<version>/skills
-        for base in (os.path.join(glob.escape(top), glob.escape(name)), os.path.join(glob.escape(os.path.dirname(top)), glob.escape(name), "*")):
-            files += glob.glob(os.path.join(base, "skills", "**", "*.md"), recursive=True)
+        # checkout: <plugins>/<name>/skills; cache: <market>/<name>/<version>/skills, the newest version only
+        versions = [d for d in glob.glob(os.path.join(glob.escape(os.path.dirname(top)), glob.escape(name), "*")) if os.path.isdir(d)]
+        for base in [os.path.join(top, name), *sorted(versions, key=lambda d: version_key(os.path.basename(d)))[-1:]]:
+            files += glob.glob(os.path.join(glob.escape(base), "skills", "**", "*.md"), recursive=True)
     out = set()
     for name in files:
         try:
@@ -591,13 +607,39 @@ def corpus(host, rules):
     return out
 
 
+def virtual(path):
+    """True when the path resolves under /proc or /sys."""
+    real = os.path.realpath(path)
+    return any(real == v or real.startswith(v + os.sep) for v in VIRTUAL)
+
+
+def fd_virtual(fd):
+    """Linux: the file the descriptor really holds, from /proc/self/fd, is under /proc or /sys. Skipped where the link is absent."""
+    link = f"/proc/self/fd/{fd}"
+    return os.path.islink(link) and virtual(os.readlink(link))
+
+
+def read_regular(path):
+    """Bytes of a regular file. The stat before the open refuses a FIFO, tty or device without opening it; O_NONBLOCK
+    keeps a FIFO swapped in at the last moment from blocking; fstat and the descriptor's own link judge the open file."""
+    if virtual(path) or not stat.S_ISREG(os.stat(path).st_mode):
+        raise OSError
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode) or virtual(path) or fd_virtual(fd):  # a directory, FIFO, device or /proc file is never read
+            raise OSError
+        chunks = []
+        while chunk := os.read(fd, 1 << 16):
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
 def agents_md(args):
     """Report AGENTS.md paragraphs that repeat the stack's text; --trim prints the file without them. Never writes."""
     try:
-        if not os.path.isfile(args.path):  # a directory, FIFO or device is never read
-            raise OSError
-        with open(args.path, "rb") as f:
-            raw = f.read()
+        raw = read_regular(args.path)
         text = raw.decode("utf-8-sig")
     except (OSError, ValueError):
         return fail("ERR:agents-md unreadable")
