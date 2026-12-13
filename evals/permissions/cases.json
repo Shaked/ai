@@ -438,7 +438,7 @@
   {
    "id": "allow-22",
    "command": "rg --files plugins",
-   "allow": true
+   "allow": false
   },
   {
    "id": "allow-23",
@@ -874,6 +874,41 @@
    "id": "find-files0",
    "command": "find . -files0-from list",
    "allow": false
+  },
+  {
+   "id": "git-log-show-signature",
+   "command": "git log -1 --no-textconv --show-signature HEAD",
+   "allow": false
+  },
+  {
+   "id": "git-log-format-GS",
+   "command": "git log -1 --no-textconv --format=%GS",
+   "allow": false
+  },
+  {
+   "id": "git-show-pretty-GF",
+   "command": "git show --no-textconv --pretty=%GF",
+   "allow": false
+  },
+  {
+   "id": "git-rev-list-GK",
+   "command": "git rev-list -1 --format=%GK HEAD",
+   "allow": false
+  },
+  {
+   "id": "git-shortlog-GG",
+   "command": "git shortlog -1 --format=%GG HEAD",
+   "allow": false
+  },
+  {
+   "id": "rg-z",
+   "command": "rg -z x",
+   "allow": false
+  },
+  {
+   "id": "rg-search-zip",
+   "command": "rg --search-zip x",
+   "allow": false
   }
  ],
  "tools": [
@@ -1027,6 +1062,24 @@
    "input": {
     "sql": "select 1",
     "branch": "a;b"
+   },
+   "allow": false
+  },
+  {
+   "id": "sql-extra-odd-char",
+   "tool": "mcp__db__run_sql",
+   "input": {
+    "sql": "select 1",
+    "branch": "a b"
+   },
+   "allow": false
+  },
+  {
+   "id": "sql-extra-slash",
+   "tool": "mcp__db__run_sql",
+   "input": {
+    "sql": "select 1",
+    "branch": "a/b"
    },
    "allow": false
   }

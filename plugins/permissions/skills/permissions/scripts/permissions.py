@@ -16,13 +16,14 @@ GIT_READ = {"status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "
 # configured helpers run unless these flags are present (diff.external, textconv drivers)
 GIT_NEEDS = {"diff": ("--no-ext-diff", "--no-textconv"), "show": ("--no-textconv",), "blame": ("--no-textconv",),
              "log": ("--no-textconv",)}
-GIT_OPTS = ("--output", "--ext-diff", "--textconv", "--open-files-in-pager", "--exec-path", "--upload-pack")
+GIT_OPTS = ("--output", "--ext-diff", "--textconv", "--open-files-in-pager", "--exec-path", "--upload-pack",
+            "--show-signature")
 FIND_BAD = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls", "-files0-from"}
 GH_FLAGS = {"--paginate", "--slurp", "-i", "--include"}
 # command -> (short option letters, long option names) that must not appear
 FILES = {"ls": ("", ()), "cat": ("", ()), "head": ("", ()), "tail": ("fF", ("--follow",)), "wc": ("", ("--files0-from",)),
          "stat": ("", ()), "pwd": ("", ()), "du": ("", ("--files0-from",)), "diff": ("", ()), "basename": ("", ()),
-         "dirname": ("", ()), "realpath": ("", ()), "grep": ("", ()), "rg": ("", ("--pre", "--hostname-bin")),
+         "dirname": ("", ()), "realpath": ("", ()), "grep": ("", ()),
          "find": ("", ())}
 CODEX = (("git", "status"), ("git", "rev-parse"), ("git", "ls-files"), ("ls",), ("pwd",))
 
@@ -169,7 +170,7 @@ def shell_ok(text, cfg):
         return True
     cmd, args = argv[0], argv[1:]
     if cmd == "git":
-        return git_ok(args) and not any(sensitive(a) or outside(a) for a in args)
+        return git_ok(args) and not any(sensitive(a) or outside(a) or "%G" in a for a in args)
     if cmd == "gh":
         return gh_ok(args)
     return cmd in FILES and file_ok(cmd, args)
@@ -272,9 +273,9 @@ def sql_ok(text):
 
 
 def plain(value):
-    """An extra tool input is a number, a boolean or one word with no whitespace or semicolon."""
+    """An extra tool input is a number, a boolean or a word of letters, digits and _ . : - only."""
     if isinstance(value, str):
-        return not any(c.isspace() or c == ";" for c in value)
+        return all(c.isascii() and (c.isalnum() or c in "_.:-") for c in value)
     return isinstance(value, int)
 
 
