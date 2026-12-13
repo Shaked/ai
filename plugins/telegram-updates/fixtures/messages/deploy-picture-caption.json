@@ -1,5 +1,4 @@
 {
-  "proves": "A picture: sendPhoto, the caption equals the text of deploy-health-ok.json, under 1024 characters.",
   "message": {
     "kind": "deploy",
     "app": "Example App",

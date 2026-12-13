@@ -1,5 +1,4 @@
 {
-  "proves": "A started notice with a headline key from config.",
   "config": {
     "headlineKey": "weekly-started",
     "headlines": {

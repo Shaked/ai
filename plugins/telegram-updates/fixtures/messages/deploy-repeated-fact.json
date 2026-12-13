@@ -1,5 +1,4 @@
 {
-  "proves": "A version given twice, and once more in the title, is written once.",
   "message": {
     "kind": "deploy",
     "app": "Example App",

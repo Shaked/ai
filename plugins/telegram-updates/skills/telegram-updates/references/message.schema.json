@@ -1,29 +1,26 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Owner update message",
-  "description": "One update to the owner, independent of any channel. A channel renders it with templates/<kind>.txt.",
+  "description": "One update, independent of any channel.",
   "type": "object",
   "additionalProperties": false,
   "required": ["kind", "app", "headline"],
   "properties": {
-    "kind": {
-      "enum": ["deploy", "preview", "needs-you", "handoff", "incident", "alert", "status"],
-      "description": "Fixes the emoji, the quiet-hours mode and the default headline (x-kinds)."
-    },
-    "app": {"type": "string", "maxLength": 40, "description": "From config. Written once, on line 1, in bold."},
+    "kind": {"enum": ["deploy", "preview", "needs-you", "handoff", "incident", "alert", "status"]},
+    "app": {"type": "string", "maxLength": 40},
     "headline": {
       "type": "object",
       "additionalProperties": false,
       "required": ["text", "url"],
       "properties": {
-        "text": {"type": "string", "maxLength": 60, "description": "Fixed words per kind; an app may reword them in config. A status key resolves through config headlines."},
-        "url": {"type": "string", "pattern": "^https://", "description": "The headline words are this link."}
+        "text": {"type": "string", "maxLength": 60},
+        "url": {"type": "string", "pattern": "^https://"}
       }
     },
-    "title": {"type": "string", "maxLength": 256, "description": "The change or item in plain words, as found. Cleaned and cut to 120 when rendered (x-layout 6). Source order: changelog entry, pull request title, commit subject."},
-    "facts": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 300}, "description": "Each once. Facts of 40 characters or fewer share one line joined by ' · '; a longer fact has its own line."},
-    "howTo": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 140}, "description": "Only from Use: lines. Line 1 starts 'Try it: '. None, no block; never invented."},
-    "needsYou": {"type": "string", "maxLength": 120, "description": "One action, written as 'Needs you: <action>'."},
+    "title": {"type": "string", "maxLength": 256},
+    "facts": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 300}},
+    "howTo": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 140}, "description": "Only from Use: lines; line 1 starts 'Try it: '; none, no block."},
+    "needsYou": {"type": "string", "maxLength": 120},
     "checks": {
       "type": "array",
       "items": {
@@ -32,7 +29,7 @@
         "required": ["name", "ok"],
         "properties": {"name": {"type": "string"}, "ok": {"type": "boolean"}, "note": {"type": "string"}}
       },
-      "description": "None, no line (health display off). All ok: 'All checks passed'. Else one line (100) per failed check, at most 3, then 'and <n> more'."
+      "description": "None, no line. All ok: 'All checks passed'. Else a line (100) per failed check, at most 3, then 'and <n> more'."
     },
     "links": {
       "type": "array",
@@ -42,15 +39,14 @@
         "additionalProperties": false,
         "required": ["label", "url"],
         "properties": {"label": {"type": "string", "maxLength": 40}, "url": {"type": "string", "pattern": "^https://"}}
-      },
-      "description": "One line joined by ' · '. Labels are words (Pull request, Commit, Run); numbers live only in the urls."
+      }
     },
     "picture": {
       "type": "object",
       "additionalProperties": false,
       "required": ["path"],
       "properties": {"path": {"type": "string", "pattern": "^(?!/)(?!.*\\.\\.).+\\.png$"}},
-      "description": "A PNG of at most 200 KB inside the checkout. The same text is its caption. Any picture problem sends the text alone."
+      "description": "A PNG of at most 200 KB in the checkout; the same text is its caption; a problem sends text alone."
     }
   },
   "x-kinds": {
@@ -62,14 +58,11 @@
     "alert": {"emoji": "🐢", "quiet": "silent", "headline": null},
     "status": {"emoji": "✅", "quiet": "skip", "headline": null}
   },
-  "x-slots": "A template line holds one slot: emoji, app, headline, headline+title (link text 'Handoff: <title>'), title, facts, needsYou, howTo, checks, links. A slot with nothing to say, and its line, is left out.",
   "x-layout": [
-    "1 Block 1: line 1 is '<emoji> <app> · <headline>', then the title, then the facts. Block 2: Needs you: then Try it: lines. Block 3: the check lines, then the links line. A template says which slots a kind uses.",
-    "2 One empty line between blocks. A block or line with nothing to say is left out.",
-    "3 A message of 3 lines or fewer has no empty line.",
-    "4 A fact that repeats the title, the headline, the app or an earlier fact (same text, or part of it, ignoring case) is dropped. App name, version and commit each appear once.",
-    "5 No pull request or issue number in the headline or title; numbers live in the links.",
-    "6 Title cleaning: remove a leading '#128', '#128:', '128:' or '(#128)'; a 'feat:' or 'fix(scope):' type prefix; a trailing '(Implements #97 ...)', '(#128)' or 'Closes #97'; then capitalise the first letter and cut to 120.",
-    "7 A caption over 1024 visible characters is cut by the channel: whole tags kept, an ellipsis added."
+    "One empty line between blocks, none in 3 lines or fewer; empty blocks are left out.",
+    "Facts of 40 characters or fewer share a line joined by ' · '.",
+    "Drop a fact found in the title, headline, app or an earlier fact (ignoring case).",
+    "Title: strip a leading number, a type prefix and a trailing '(Implements #n ...)', '(#n)' or 'Closes #n'; capitalise; cut to 120.",
+    "A channel cuts a caption over 1024 characters: whole tags kept, an ellipsis added."
   ]
 }

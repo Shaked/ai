@@ -1,5 +1,4 @@
 {
-  "proves": "Failed smoke test: fact line, Needs you:, links.",
   "message": {
     "kind": "incident",
     "app": "Example App",

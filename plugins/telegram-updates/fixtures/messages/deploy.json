@@ -1,5 +1,4 @@
 {
-  "proves": "The base deploy message; health display is off in config, so no check line appears.",
   "message": {
     "kind": "deploy",
     "app": "Example App",

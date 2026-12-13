@@ -1,5 +1,4 @@
 {
-  "proves": "Every check ok gives the single line All checks passed.",
   "message": {
     "kind": "deploy",
     "app": "Example App",

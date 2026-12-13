@@ -1,5 +1,4 @@
 {
-  "proves": "Only the failed checks, one per line; the warning emoji and the count in the headline; 5 failed gives 3 lines and 'and 2 more'.",
   "message": {
     "kind": "deploy",
     "app": "Example App",

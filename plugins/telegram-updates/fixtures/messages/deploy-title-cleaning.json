@@ -1,5 +1,4 @@
 {
-  "proves": "The pull request title loses its number, prefix and (Implements ...) tail.",
   "message": {
     "kind": "deploy",
     "app": "Example App",
