@@ -4,8 +4,7 @@ Handle lines in the order printed. Write every board change with `python3 -I <sk
 
 | Line | Meaning: action |
 |---|---|
-| `ERR:config <key>` | Config missing (`file`), or a key missing, unknown, `allow...` or unparsable. Do nothing else; tell the owner. |
-| `ERR:no-state` | No valid state block. Do nothing else; tell the owner. |
+| `ERR:config <key>`, `ERR:no-state` | Config missing (`file`), a key missing, unknown, `allow...` or unparsable, or no valid state block. Do nothing else; tell the owner. |
 | `ERR:gh <path>` | A read failed. Act on no `DONE`, `GREEN` or `FILL`. Tell the owner if it repeats. |
 | `ID:<id>` | Owner comment newer than `last_id`: apply it; set `last_id` to the highest id. |
 | `NEW:<issue>` | Open issue not in `known`: add it. Unless in `trackers`, `ideas` or `neverPick`, list it as waiting in Priority. Never start it unasked. |
@@ -15,10 +14,10 @@ Handle lines in the order printed. Write every board change with `python3 -I <sk
 | `GREEN:<issue>:pr<n>:<sha>:needs-review` | Checks green; `reviewed_sha` is not `<sha>`. Start the validator on exactly `<sha>`. |
 | `GREEN:<issue>:pr<n>:<sha>:reviewed` | Checks green; PASS recorded for `<sha>`. Merge at `<sha>`. |
 | `RED:<issue>:pr<n>:<sha>` | A check outside `acceptedRed` failed. Send the failing names as a fix round. |
-| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for 180 minutes. Not `nudged`: nudge and set `nudged`. Already `nudged`: replace the session on the same branch with the child prompt. |
+| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for 180 minutes. Verify any reported push. Not `nudged`: nudge and set `nudged`. Already `nudged`: replace the session on the same branch with the child prompt. |
 | `UNHOLD:<issue>` | Held date passed and `deps` closed: `held_remove`, add to Priority. |
 | `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say what was done. |
-| `FILL:<n>` | Up to `n` free slots under `max` and `daily_cap`: `PICK` lines first, else Priority items not held, parked, in `neverPick` or before `notBefore`. Never two sessions on one item, branch or file set. Add `started_add`. |
+| `FILL:<n>` | Up to `n` free slots under `max` and `daily_cap`: `PICK` lines first, else Priority items not held, parked, in `neverPick` or before `notBefore`. Never two sessions on one item, branch or file set. Add `started_add`. Nothing startable: say so in the health line. |
 
 ## Fix rounds
 
@@ -41,5 +40,5 @@ The board row and every handoff name the role, tier and model that ran.
 ## Telegram record
 
 - `label`: Telegram records the ask, never replaces it: ask with the question tool first, then add `labels.owner`; the host workflow sends. Add it at no other time.
-- `workflow`: for handoff, incident and status run `gh api -X POST repos/<repo>/actions/workflows/notify-dispatch.yml/dispatches -f ref=<default branch> -f 'inputs[kind]=<kind>' -f 'inputs[item]=<number>'`; kind is one of those, item a whole number; never message text.
+- `workflow`: for handoff, incident and status, dispatch `notify-dispatch.yml` per telegram-updates SKILL.md, "In GitHub Actions": only the kind and the item number, never message text.
 - Refused or failed: write "Telegram: not sent" in the health line and go on. Never retry in a loop, ask for a wider token, or touch a secret. A child session never sends.

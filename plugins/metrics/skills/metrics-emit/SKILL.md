@@ -39,10 +39,10 @@ A project never posts by hand and never creates a token or a secret for this.
 
 ## 3. What never goes in
 Secrets, tokens, user data (names, emails, ids of people), real paths that hold ids, log text, commit or pull request
-bodies, and error messages (they can hold user data: send the class name and a short code). The log stays where it is:
+bodies, raw prompts and responses, and error messages (they can hold user data: send the class name and a short code). The log stays where it is:
 the event holds a link to it.
 
-## 4. A web app's own runtime numbers ([rollup](references/rollup.md))
+## 4. An app's own runtime numbers and model calls ([rollup](references/rollup.md))
 The service does not take request numbers from other apps. An app that wants them keeps an hourly rollup per route
 template in its own database. The reference has the rules.
 

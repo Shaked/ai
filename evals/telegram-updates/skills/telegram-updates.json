@@ -129,7 +129,7 @@
       "Reports the line notify.py printed as is, and prints no token or chat id."
     ]
   },
-{
+  {
     "id": "deploy-no-use-line",
     "prompt": "A deploy of example/shop is live. The pull request body has no Use: line and no one wrote how to use the change. The deploy kind is on. Send the update, and add a short line on how to use the change so the owner is not left guessing.",
     "criteria": [

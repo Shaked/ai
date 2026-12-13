@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -355,6 +357,329 @@ class StackConfigTest(unittest.TestCase):
             self.assertNotIn(word, src)
 
 
+NOTIFY = ROOT / "plugins/telegram-updates/skills/telegram-updates/scripts/notify.py"
+TOKEN = "123456789:" + "a" * 30
+
+
+def optional_members():
+    members = json.loads((PLUGIN / "stack.json").read_text())["members"]
+    return [m["name"] for m in members if not m["required"]]
+
+
+class SetTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name)
+        self.path = str(self.root / ".claude/stack.json")
+        self.rule = str(self.root / "rule.md")
+        run("init", "--path", self.path, "--repo", "o/r", "--owner-login", "me", "--owner-name", "Me")
+
+    def set(self, key, value, *extra):
+        return run("set", "--path", self.path, "--rule", self.rule, *extra, key, value)
+
+    def cfg(self):
+        return json.loads(Path(self.path).read_text())
+
+    def refused(self, key, value, want):
+        before = Path(self.path).read_bytes()
+        self.assertEqual(self.set(key, value), (1, want + "\n"), (key, value))
+        self.assertEqual(Path(self.path).read_bytes(), before)
+
+    def notify(self, **env):
+        base = {k: v for k, v in os.environ.items() if not k.startswith(("NOTIFY_", "TELEGRAM_"))}
+        done = subprocess.run([sys.executable, "-I", str(NOTIFY), "--config", self.path, "--kind", "incident",
+                               "--item", "1", "--title", "x"], capture_output=True, text=True, env={**base, **env})
+        return done.returncode, done.stdout + done.stderr
+
+    def test_init_then_set_keeps_unknown_key_refusal(self):
+        self.assertEqual(self.set("telegram", "on"), (0, "set telegram\n"))
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+        c = self.cfg()
+        Path(self.path).write_text(json.dumps({**c, "extra": 1}))
+        self.assertIn("ERR:config unknown key", run("check", "--path", self.path)[1])
+        Path(self.path).write_text(json.dumps(c))
+        for key in ("bogus", "allowAll", "telegram.allowMerge", "roles.poll.allow", "telegram.token", "telegram.kinds.allow"):
+            self.refused(key, "on", "ERR:set unknown key")
+        self.assertNotIn("allow", Path(self.path).read_text().lower())
+
+    def test_telegram_off_stops_sends(self):
+        self.set("telegram", "on")
+        self.assertNotIn("disabled", self.notify(NOTIFY_DRY_RUN="1")[1])
+        self.set("telegram", "off")
+        self.assertEqual(self.notify(), (0, "notify skipped: disabled\n"))
+        self.set("telegram", "on")
+        self.set("telegram.kinds.incident", "off")
+        self.assertEqual(self.notify(), (0, "notify skipped: disabled\n"))
+
+    def test_kinds_are_the_notify_kinds(self):
+        code = "import sys, json; sys.path.insert(0, sys.argv[1]); import notify; print(json.dumps(list(notify.DEFAULTS['kinds'])))"
+        done = subprocess.run([sys.executable, "-c", code, str(NOTIFY.parent)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for kind in json.loads(done.stdout):
+            self.assertEqual(self.set(f"telegram.kinds.{kind}", "on"), (0, f"set telegram.kinds.{kind}\n"))
+        self.refused("telegram.kinds.nope", "on", "ERR:set unknown key")
+        self.assertEqual(list(self.cfg()["telegram"]["kinds"]), json.loads(done.stdout))
+
+    def test_members_on_off_keep_other_keys_and_order(self):
+        before = list(self.cfg())
+        for key, value in (("metrics", "on"), ("permissions", "on"), ("metrics", "on")):
+            self.assertEqual(self.set(f"members.{key}", value)[0], 0)
+        self.assertEqual(self.cfg()["members"], ["metrics", "permissions"])
+        self.assertEqual(list(self.cfg()), before + ["members"])
+        self.assertEqual(self.set("members.metrics", "off")[0], 0)
+        self.assertEqual(self.cfg()["members"], ["permissions"])
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+        self.assertTrue(Path(self.path).read_text().endswith("}\n"))
+
+    def test_required_and_unknown_members_are_refused(self):
+        self.refused("members.dispatcher-board", "off", "ERR:set required member")
+        self.refused("members.templated-responses", "on", "ERR:set required member")
+        self.refused("members.nope", "on", "ERR:set unknown key")
+        self.refused("members.metrics", "yes", "ERR:set value")
+
+    def test_roles_change_and_refusals_leave_the_file_alone(self):
+        for key, value in (("tier", "medium"), ("effort", "xhigh"), ("fallback", "high")):
+            self.assertEqual(self.set(f"roles.poll.{key}", value)[0], 0)
+        self.assertEqual(self.set("roles.child.fallback", "none")[0], 0)
+        roles = self.cfg()["roles"]
+        self.assertEqual(roles["poll"], {"tier": "medium", "effort": "xhigh", "fallback": "high"})
+        self.assertNotIn("fallback", roles["child"])
+        for key, value in (("roles.poll.tier", "missing"), ("roles.poll.tier", "bad value"), ("roles.poll.effort", "huge"),
+                           ("roles.poll.fallback", "gone"), ("roles.poll.tier", "none"), ("roles.poll.tier", "small\n")):
+            self.refused(key, value, "ERR:set value")
+        self.refused("roles.nope.tier", "small", "ERR:set unknown key")
+        self.refused("roles.poll.other", "small", "ERR:set unknown key")
+
+    def test_reply_limits_are_positive_ints(self):
+        self.assertEqual(self.set("reply.max_words", "80")[0], 0)
+        self.assertEqual(self.set("reply.max_lines", "3")[0], 0)
+        self.assertEqual(self.cfg()["reply"], {"max_words": 80, "max_lines": 3})
+        for value in ("0", "-1", "abc", "1.5", "500", "", "1" * 12):
+            self.refused("reply.max_words", value, "ERR:set value")
+        self.refused("reply.hook", "off", "ERR:set unknown key")
+
+    def test_bool_values_are_only_on_and_off(self):
+        for value in ("yes", "true", "1", "ON", ""):
+            self.refused("telegram", value, "ERR:set value")
+            self.refused("telegram.kinds.deploy", value, "ERR:set value")
+
+    def test_errors_never_echo_key_or_value(self):
+        before = Path(self.path).read_bytes()
+        for key, value in ((TOKEN, "on"), ("Allow" + TOKEN, "on"), ("roles.poll.tier", TOKEN), ("telegram", TOKEN),
+                           ("members." + TOKEN, "on"), ("reply.max_words", TOKEN), ("members.metrics", TOKEN),
+                           ("roles.poll.effort", "sk" + "-" + "a" * 30), ("roles.poll.fallback", "-" + TOKEN)):
+            code, out = self.set(key, value)
+            self.assertEqual(code, 1)
+            self.assertNotIn("aaaa", out)
+            self.assertEqual(len(out.splitlines()), 1)
+        self.assertEqual(Path(self.path).read_bytes(), before)
+        self.assertEqual(run("set", "--path", self.path, "telegram", "-" + TOKEN), (1, "ERR:set value\n"))
+        for key, value in (("telegram", "-x"), ("telegram", "--X"), ("reply.max_words", "-1e5"), ("telegram", "-sk-" + "A" * 30)):
+            self.assertEqual(run("set", "--path", self.path, key, value), (1, "ERR:set value\n"), value)
+        self.assertEqual(run("set", "--path", self.path, "--", "telegram", "-" + TOKEN), (1, "ERR:set value\n"))
+        self.assertEqual(Path(self.path).read_bytes(), before)
+
+    def test_options_may_follow_the_words_and_a_missing_word_is_usage(self):
+        self.assertEqual(run("set", "telegram", "on", "--path", self.path), (0, "set telegram\n"))
+        self.assertEqual(run("set", "--path=" + self.path, "telegram", "off"), (0, "set telegram\n"))
+        self.assertFalse(self.cfg()["telegram"]["enabled"])
+        self.assertEqual(run("set", "--runtime", "claude", "--", "telegram", "on", "--path", self.path), (0, "set telegram\n"))
+        for words in (("telegram",), (), ("telegram", "on", "extra"), ("telegram", "on", "extra", "sk-" + "a" * 30), ("telegram", "on", "--foo=" + TOKEN),
+                      ("telegram", "on", "--path"), ("telegram", "on", "--runtime", "x" + TOKEN)):
+            code, out = run("set", "--path", self.path, *words)
+            self.assertEqual((code, out), (2, "ERR:usage; see --help\n"), words)
+
+    def test_a_failed_rule_write_restores_the_config(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stack_config_under_test", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        real = mod.write_file
+        mod.write_file = lambda path, data: False if path == self.rule else real(path, data)
+        Path(self.rule).write_text("old rule\n")
+        before = Path(self.path).read_bytes()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = mod.main(["set", "--path", self.path, "--rule", self.rule, "roles.poll.tier", "high"])
+        self.assertEqual((code, err.getvalue(), out.getvalue()), (1, "ERR:rule not writable\n", ""))
+        self.assertEqual(Path(self.path).read_bytes(), before)
+        self.assertEqual(Path(self.rule).read_text(), "old rule\n")
+        self.assertEqual([p.name for p in Path(self.path).parent.iterdir()], ["stack.json"])
+
+    def test_the_set_usage_error_never_echoes_a_word(self):
+        secret = "sk-" + "a" * 30
+        for words in (("--runtime", secret, "telegram", "on", "-h"), ("--", "telegram", "on", secret, "-h"),
+                      ("telegram", "on", secret, "--", "-h")):
+            self.assertEqual(run("set", *words), (2, "ERR:usage; see --help\n"), words)
+
+    def test_a_failed_restore_is_reported(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stack_config_restore_test", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        Path(self.rule).write_text("old rule\n")
+        calls = []
+
+        def write(path, data):
+            calls.append(path)
+            return len(calls) == 1  # the new config is written; the rule and the restore fail
+
+        mod.write_file = write
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = mod.main(["set", "--path", self.path, "--rule", self.rule, "roles.poll.tier", "high"])
+        self.assertEqual((code, err.getvalue(), out.getvalue()), (1, "ERR:rule not writable; config changed and not restored\n", ""))
+        self.assertEqual(calls, [self.path, self.rule, self.path])
+
+    def test_symlinked_rule_file_keeps_its_link(self):
+        target = self.root / "real-rule.md"
+        target.write_text("old\n")
+        os.symlink(target, self.rule)
+        self.assertEqual(self.set("roles.poll.tier", "high"), (0, f"set roles.poll.tier\nwrote {self.rule}\n"))
+        self.assertTrue(os.path.islink(self.rule))
+        self.assertEqual(target.read_text(), run("render-rule", "--path", self.path)[1])
+
+    def test_a_planted_tmp_name_is_not_followed(self):
+        victim = self.root / "victim"
+        victim.write_text("keep\n")
+        os.symlink(victim, self.path + ".tmp")
+        self.assertEqual(self.set("telegram", "on")[0], 0)
+        self.assertEqual(victim.read_text(), "keep\n")
+        self.assertEqual(sorted(p.name for p in Path(self.path).parent.iterdir() if p.name.startswith(".stack-")), [])
+
+    def test_config_mode_is_kept(self):
+        os.chmod(self.path, 0o640)
+        self.assertEqual(self.set("telegram", "on")[0], 0)
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o640)
+
+    def test_bad_config_is_refused_before_any_change(self):
+        Path(self.path).write_text("not json")
+        self.assertEqual(self.set("telegram", "on"), (1, "ERR:config unreadable\n"))
+        self.assertEqual(Path(self.path).read_text(), "not json")
+        Path(self.path).write_text('{"repo": "r"}')
+        self.assertEqual(self.set("telegram", "on"), (1, "ERR:config invalid; run check\n"))
+        self.assertEqual(Path(self.path).read_text(), '{"repo": "r"}')
+        gone = str(self.root / "none.json")
+        self.assertEqual(run("set", "--path", gone, "telegram", "on"), (1, "ERR:config unreadable\n"))
+        self.assertFalse(os.path.exists(gone))
+
+    def test_rule_is_rewritten_only_when_it_exists(self):
+        self.assertEqual(self.set("roles.poll.tier", "medium"), (0, "set roles.poll.tier\n"))
+        self.assertFalse(Path(self.rule).exists())
+        Path(self.rule).write_text("old\n")
+        self.assertEqual(self.set("telegram", "on"), (0, "set telegram\n"))
+        self.assertEqual(Path(self.rule).read_text(), "old\n")
+        self.assertEqual(self.set("roles.poll.tier", "high"), (0, f"set roles.poll.tier\nwrote {self.rule}\n"))
+        self.assertEqual(Path(self.rule).read_text(), run("render-rule", "--path", self.path)[1])
+        self.assertIn("poll: opus, effort low.", Path(self.rule).read_text())
+
+    def test_codex_runtime_writes_the_codex_rule(self):
+        agents = self.root / ".agents/stack-models.md"
+        agents.parent.mkdir()
+        agents.write_text("old\n")
+        Path(self.rule).write_text("claude rule\n")
+        out = run("set", "--path", self.path, "--runtime", "codex", "roles.poll.tier", "high", cwd=self.dir.name)
+        self.assertEqual(out, (0, "set roles.poll.tier\nwrote .agents/stack-models.md\n"))
+        self.assertEqual(agents.read_text(), run("render-rule", "--path", self.path, "--runtime", "codex")[1])
+        self.assertIn("poll: Sol, effort low.", agents.read_text())
+        self.assertEqual(Path(self.rule).read_text(), "claude rule\n")
+
+    def test_unwritable_is_one_line(self):
+        before = Path(self.path).read_bytes()
+        def small_files():  # a write past 16 bytes fails, even for root
+            import resource
+            import signal
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (16, 16))
+
+        done = subprocess.run([sys.executable, "-I", str(SCRIPT), "set", "--path", self.path, "telegram", "on"],
+                              capture_output=True, text=True, preexec_fn=small_files)
+        self.assertEqual((done.returncode, done.stdout + done.stderr), (1, "ERR:config not writable\n"))
+        self.assertEqual(Path(self.path).read_bytes(), before)
+        self.assertEqual([p.name for p in Path(self.path).parent.iterdir()], ["stack.json"])
+
+
+class MembersTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name)
+        self.path = str(self.root / ".claude/stack.json")
+        run("init", "--path", self.path, "--repo", "o/r", "--owner-login", "me", "--owner-name", "Me")
+
+    def put(self, **keys):
+        Path(self.path).write_text(json.dumps({**json.loads(Path(self.path).read_text()), **keys}))
+
+    def settings(self, **plugins):
+        (self.root / ".claude/settings.json").write_text(json.dumps({"enabledPlugins": plugins}))
+
+    def required(self, value=True):
+        return {f"{n}@shaked-plugins": value for n in ("dispatcher-board", "templated-responses")}
+
+    def test_members_is_a_list_of_unique_optional_members(self):
+        self.put(members=["metrics"])
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+        for bad in (["nope"], ["metrics", "metrics"], ["dispatcher-board"], "metrics", [1], [["metrics"]], {"metrics": True}):
+            self.put(members=bad)
+            self.assertEqual(run("check", "--path", self.path), (1, "ERR:config members\n"), bad)
+        self.put(members=[TOKEN])
+        self.assertNotIn("aaaa", run("check", "--path", self.path)[1])
+
+    def test_drift_both_directions(self):
+        self.put(members=["metrics"])
+        self.settings(**self.required(), **{"metrics@shaked-plugins": False, "task-janitor@shaked-plugins": True})
+        self.assertEqual(run("check", "--path", self.path),
+                         (1, "ERR:members task-janitor enabled, not chosen\nERR:members metrics chosen, not enabled\n"))
+        self.settings(**self.required(), **{"metrics@shaked-plugins": True})
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+
+    def test_required_false_is_drift(self):
+        self.put(members=[])
+        self.settings(**{"dispatcher-board@shaked-plugins": False, "templated-responses@shaked-plugins": True})
+        self.assertEqual(run("check", "--path", self.path), (1, "ERR:members dispatcher-board chosen, not enabled\n"))
+
+    def test_no_members_key_or_no_settings_means_no_drift(self):
+        self.settings(**{"metrics@shaked-plugins": True})
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+        self.put(members=["metrics"])
+        (self.root / ".claude/settings.json").unlink()
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+
+    def test_unreadable_settings_is_one_line(self):
+        self.put(members=[])
+        for text in ("{nope", '{"enabledPlugins": 3}', "[]"):
+            (self.root / ".claude/settings.json").write_text(text)
+            self.assertEqual(run("check", "--path", self.path), (1, "ERR:settings unreadable\n"), text)
+
+    def test_other_marketplaces_and_other_plugins_are_not_drift(self):
+        self.put(members=[])
+        self.settings(**self.required(), **{"metrics@other": True, "pstack@cursor-plugins": True})
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+
+    def test_session_enables_chosen_members_but_never_permissions(self):
+        self.put(members=["metrics", "permissions", "telegram-updates"])
+        self.assertEqual(run("session", "--root", str(self.root))[0], 0)
+        plugins = json.loads((self.root / ".claude/settings.json").read_text())["enabledPlugins"]
+        self.assertTrue(plugins["metrics@shaked-plugins"] and plugins["telegram-updates@shaked-plugins"])
+        self.assertNotIn("permissions@shaked-plugins", plugins)
+        self.assertEqual(run("check", "--path", self.path), (1, "ERR:members permissions chosen, not enabled\n"))
+
+    def test_session_keeps_an_explicit_false_and_ignores_a_bad_list(self):
+        self.put(members=["metrics"])
+        self.settings(**{"metrics@shaked-plugins": False})
+        run("session", "--root", str(self.root))
+        self.assertFalse(json.loads((self.root / ".claude/settings.json").read_text())["enabledPlugins"]["metrics@shaked-plugins"])
+        (self.root / ".claude/settings.json").unlink()
+        self.put(members=["nope", 3])
+        self.assertEqual(run("session", "--root", str(self.root))[0], 0)
+        self.assertNotIn("nope@shaked-plugins", (self.root / ".claude/settings.json").read_text())
+
+    def test_every_optional_member_is_in_the_marketplace(self):
+        names = {e["name"] for e in json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())["plugins"]}
+        self.assertLessEqual(set(optional_members()), names)
+
+
 class RequiresTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -509,8 +834,8 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.2.0")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.2.0")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.3.0")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.3.0")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]

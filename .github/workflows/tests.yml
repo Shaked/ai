@@ -16,4 +16,5 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 evals/run.py --check
+      - run: git fetch --depth=1 origin main:refs/remotes/origin/main
       - run: python3 -m unittest discover -s evals
