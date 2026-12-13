@@ -21,4 +21,6 @@ Use the question tool, one question per call. Ask in the turn the item starts to
 
 Example first line: `Answer needed: the retention change waits until you reply; nothing else is blocked.`
 
-With no question tool, post it as a board comment of the same shape. Everything else: DECISION with veto (actions.md).
+If the runtime has no question tool, post the question as a board comment with the same shape and say so.
+
+Doubts and verdicts: consult. Else: DECISION with veto (actions.md).

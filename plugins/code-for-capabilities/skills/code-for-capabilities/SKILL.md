@@ -12,7 +12,7 @@ description: Write or review shared code, templates, and policies whose behavior
 - **Setting** is a configuration value that enables or controls a capability.
 - **Resource scope** is the set of resources a permission applies to.
 
-The Billing Portal and Analytics Dashboard both export reports. Enable `report_export_enabled` in each product's configuration so the Partner Portal can opt in too.
+The Billing Portal and Analytics Dashboard both export reports. Enable `report_export_enabled` in each product's configuration so the Partner Portal can opt in by setting the same flag.
 
 | Deployment check | Capability or scope |
 |---|---|
@@ -25,4 +25,4 @@ The Billing Portal and Analytics Dashboard both export reports. Enable `report_e
 | `render_ingress(ingress_class="alb" if provider == "aws" else "nginx")` | `render_ingress(ingress_class=config.ingress.class_name, annotations=config.ingress.annotations)` |
 | `render_email(locale="fr-FR" if region == "eu-west-3" else "en-US")` | `render_email(locale=config.default_locale)` |
 
-Reuse existing settings and adapters. Keep deployment mappings in configuration or setup code, and initialize provider SDKs inside factories or adapters. Verify that current deployments keep their behavior, including the exact actions and resources rendered policies grant. An empty resource list grants no access through its rule.
+Reuse existing settings and adapters. Keep deployment mappings in configuration or setup code. Select and initialize provider SDKs inside factories or adapters. Verify that current deployments retain their behavior, including the exact actions and resources granted by rendered policies. An empty resource list grants no access through its rule.

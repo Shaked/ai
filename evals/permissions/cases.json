@@ -312,7 +312,7 @@
   },
   {
    "id": "allow-2",
-   "command": "git log --oneline -n 5",
+   "command": "git log --no-textconv --oneline -n 5",
    "allow": true
   },
   {
@@ -719,6 +719,76 @@
    "id": "git-blame-implicit-textconv",
    "command": "git blame README.md",
    "allow": false
+  },
+  {
+   "id": "git-log-S",
+   "command": "git log -S foo",
+   "allow": false
+  },
+  {
+   "id": "git-log-G",
+   "command": "git log -G foo",
+   "allow": false
+  },
+  {
+   "id": "git-log-U",
+   "command": "git log -U3",
+   "allow": false
+  },
+  {
+   "id": "git-log-unified",
+   "command": "git log --unified=1",
+   "allow": false
+  },
+  {
+   "id": "git-log-pickaxe-regex",
+   "command": "git log --pickaxe-regex -S fo",
+   "allow": false
+  },
+  {
+   "id": "git-log-plain",
+   "command": "git log --oneline -n 5",
+   "allow": false
+  },
+  {
+   "id": "cat-gh-hosts",
+   "command": "cat /home/user/.config/gh/hosts.yml",
+   "allow": false
+  },
+  {
+   "id": "grep-home",
+   "command": "grep -r ghp_ /home",
+   "allow": false
+  },
+  {
+   "id": "cat-claude-json",
+   "command": "cat /root/.claude.json",
+   "allow": false
+  },
+  {
+   "id": "find-root",
+   "command": "find / -name hosts.yml",
+   "allow": false
+  },
+  {
+   "id": "head-ccr",
+   "command": "head /root/.ccr/README.md",
+   "allow": false
+  },
+  {
+   "id": "cat-dotdot",
+   "command": "cat ../outside.txt",
+   "allow": false
+  },
+  {
+   "id": "cat-file-eq-abs",
+   "command": "grep --file=/etc/hosts x",
+   "allow": false
+  },
+  {
+   "id": "git-show-abs",
+   "command": "git show --no-textconv /tmp/x",
+   "allow": false
   }
  ],
  "tools": [
@@ -807,6 +877,35 @@
     "sql": 5
    },
    "allow": false
+  },
+  {
+   "id": "bash-sandbox-off",
+   "tool": "Bash",
+   "input": {
+    "command": "git status",
+    "dangerouslyDisableSandbox": true
+   },
+   "allow": false
+  },
+  {
+   "id": "bash-host",
+   "tool": "Bash",
+   "input": {
+    "command": "git status",
+    "_host": "laptop"
+   },
+   "allow": false
+  },
+  {
+   "id": "bash-known-keys",
+   "tool": "Bash",
+   "input": {
+    "command": "git status",
+    "description": "x",
+    "timeout": 5000,
+    "run_in_background": false
+   },
+   "allow": true
   }
  ]
 }

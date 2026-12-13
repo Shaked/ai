@@ -1,7 +1,7 @@
 # Members
 
-Read `<skill dir>/../../stack.json`. List each member as installed, missing or optional; installed means it is in the runtime's plugin list (Claude Code `claude plugin list`; Codex: ask the owner).
-Print the install lines for the runtime in use; install nothing.
+Read `<skill dir>/../../stack.json`. List each member as installed, missing or optional; installed means it is in the runtime's installed plugin list (Claude Code `claude plugin list`; Codex: ask the owner).
+Print the install lines for the runtime in use and install nothing yourself.
 Claude Code `claude plugin install <name>@shaked-plugins`, Codex `codex plugin add <name>@shaked-plugins`.
 A member with an `install` field uses that line on Claude Code; on Codex print its `source` and ask.
 

@@ -8,16 +8,17 @@ import os
 import sys
 
 CONFIG = ".claude/permissions.json"
+BASH_KEYS = {"command", "description", "timeout", "run_in_background"}
 SENSITIVE = (".env", ".ssh", ".aws", ".gnupg", ".netrc", ".npmrc", ".pypirc", "credential", "secret", "token",
              "id_rsa", "id_ed25519", ".pem", ".key", "/etc/", "/proc/")
 GIT_READ = {"status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "ls-tree", "rev-list", "describe",
             "shortlog", "merge-base", "grep", "diff-tree"}
 # configured helpers run unless these flags are present (diff.external, textconv drivers)
-GIT_NEEDS = {"diff": ("--no-ext-diff", "--no-textconv"), "show": ("--no-textconv",), "blame": ("--no-textconv",)}
-GIT_PATCH = ("-p", "-u", "--patch", "-c", "--cc", "--patch-with-stat", "--patch-with-raw")
+GIT_NEEDS = {"diff": ("--no-ext-diff", "--no-textconv"), "show": ("--no-textconv",), "blame": ("--no-textconv",),
+             "log": ("--no-textconv",)}
 GIT_OPTS = ("--output", "--ext-diff", "--textconv", "--open-files-in-pager", "--exec-path", "--upload-pack")
 FIND_BAD = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"}
-GH_FLAGS = {"--paginate", "--slurp", "-i", "--include", "--cache"}
+GH_FLAGS = {"--paginate", "--slurp", "-i", "--include"}
 # command -> (short option letters, long option names) that must not appear
 FILES = {"ls": ("", ()), "cat": ("", ()), "head": ("", ()), "tail": ("fF", ("--follow",)), "wc": ("", ()),
          "stat": ("", ()), "pwd": ("", ()), "du": ("", ()), "diff": ("", ()), "basename": ("", ()),
@@ -73,6 +74,11 @@ def split_shell(text):
     return words
 
 
+def outside(arg):
+    """True for a path outside the project: absolute, or with a .. part (also after an =)."""
+    return any(p.startswith("/") or ".." in p.split("/") for p in (arg, arg.partition("=")[2]))
+
+
 def sensitive(arg):
     low = arg.lower()
     return any(mark in low for mark in SENSITIVE)
@@ -96,8 +102,7 @@ def git_ok(args):
         return False
     sub, rest = args[0], args[1:]
     if sub in GIT_READ:
-        need = GIT_NEEDS.get(sub, ()) + (("--no-textconv",) if sub == "log" and any(a in GIT_PATCH for a in rest) else ())
-        return all(flag in rest for flag in need) and not bad_option(rest, "O", GIT_OPTS)
+        return all(flag in rest for flag in GIT_NEEDS.get(sub, ())) and not bad_option(rest, "O", GIT_OPTS)
     if sub == "branch":
         return all(a in ("-a", "-r", "-v", "-vv", "--list", "--show-current", "--all", "--remotes") for a in rest)
     if sub == "remote":
@@ -137,7 +142,7 @@ def gh_ok(args):
 
 def file_ok(cmd, args):
     shorts, longs = FILES[cmd]
-    if bad_option(args, shorts, longs) or any(sensitive(a) for a in args):
+    if bad_option(args, shorts, longs) or any(sensitive(a) or outside(a) for a in args):
         return False
     return not (cmd == "find" and any(a in FIND_BAD for a in args))
 
@@ -147,7 +152,7 @@ def configured(argv, commands):
         want = split_shell(entry)
         if want and argv[:len(want)] == want:
             extra = argv[len(want):]
-            if all(a and not a.startswith("-") and not sensitive(a) and all(ch.isalnum() or ch in "_./:=-" for ch in a)
+            if all(a and not a.startswith("-") and not sensitive(a) and not outside(a) and all(ch.isalnum() or ch in "_./:=-" for ch in a)
                    for a in extra):
                 return True
     return False
@@ -161,7 +166,7 @@ def shell_ok(text, cfg):
         return True
     cmd, args = argv[0], argv[1:]
     if cmd == "git":
-        return git_ok(args) and not any(sensitive(a) for a in args)
+        return git_ok(args) and not any(sensitive(a) or outside(a) for a in args)
     if cmd == "gh":
         return gh_ok(args)
     return cmd in FILES and file_ok(cmd, args)
@@ -278,6 +283,8 @@ def decide(tool_name, tool_input, cfg):
     if not isinstance(cfg, dict) or not isinstance(tool_input, dict):
         return False
     if tool_name == "Bash":
+        if set(tool_input) - BASH_KEYS:
+            return False
         return shell_ok(tool_input.get("command"), cfg)
     return sql_tool_ok(tool_name, tool_input, cfg)
 

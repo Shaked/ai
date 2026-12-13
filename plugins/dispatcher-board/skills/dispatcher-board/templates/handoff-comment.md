@@ -14,6 +14,6 @@ Nothing new.
 - [x] Main CI and the deploy passed; production runs `{sha7}` (checked with {production_check}).
 - [ ] {item}: not checked.
 ## Models
-- {executor_model} built it; {validator_model} checked it {once_or_twice} and found {nothing_or_what}.
+- child ({child_tier}, {child_model}) built it; validator ({validator_tier}, {validator_model}) checked it {once_or_twice}: {nothing_or_what}.
 ---
 {footer}
