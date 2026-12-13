@@ -150,6 +150,7 @@ class Decision(unittest.TestCase):
                            (steps, "Search ships behind a flag: checked."),
                            ("[dispatcher]\n" + new, "Search ships behind a flag: checked."),
                            ("[dispatcher] " + new, "Search ships behind a flag: checked."),
+                           ("[dispatcher (staging)] " + new, "Search ships behind a flag: checked."),
                            ("[dispatcher]\n" + old, "Search ships behind a flag."),
                            ("[dispatcher] " + steps, "Search ships behind a flag: checked."),
                            ("[PR 5](u) merged.\n" + new, "PR 5 merged."),
