@@ -1,6 +1,5 @@
 Nothing needed from you.
-{what_is_happening_and_why}: not checked.
-DECISION: [{decision}]({issue_url}), starting {when}.
+DECISION: [{decision}]({issue_url}), starting {when}, because {why}.
 To stop it, comment `VETO` and the issue number in [this thread]({thread_url}) before {veto_window_end}.
 <details>
 <summary>Details</summary>

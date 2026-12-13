@@ -13,6 +13,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 HANDOFF = re.compile(r"(PUSHED [0-9a-f]{7,}|BLOCKED) ")  # the last line a dispatched child sends the dispatcher
+STATUS = re.compile(r"are we done|what do you need from me", re.I)  # the owner's status questions, English only
 OPENING = ("what you need to do", "nothing needed from you.")
 COMMENT = re.compile(r"/(?:issues|pulls)/(?:\d+/(?:comments|reviews)|comments/\d+)$")
 HEREDOC = re.compile(r"\$\(\s*cat\s*<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*\n?\s*\)", re.S)
@@ -42,26 +43,59 @@ def enabled(cfg):
     return not (isinstance(reply, dict) and reply.get("hook") is False)
 
 
-def last_message(event):
-    """The last assistant message, from the event or the transcript."""
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    return "\n".join(b["text"] for b in content if isinstance(b, dict) and isinstance(b.get("text"), str))
+
+
+def turns(event):
+    """(kind, text) rows of the transcript: 'owner' for the owner's typed messages, 'reply' for assistant text.
+    An unreadable transcript gives no rows."""
+    try:
+        lines = Path(event["transcript_path"]).read_text().splitlines()
+    except (KeyError, TypeError, OSError, UnicodeDecodeError):
+        return []
+    rows = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+            kind, content = entry.get("type"), entry["message"]["content"]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if entry.get("isSidechain"):  # a subagent's messages are not the owner's turn
+            continue
+        if kind == "assistant" and isinstance(content, (str, list)):
+            rows.append(("reply", text_of(content)))
+        elif kind == "user" and isinstance(content, (str, list)) and not entry.get("isMeta"):
+            tool_result = isinstance(content, list) and any(
+                isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
+            if not tool_result:
+                rows.append(("owner", text_of(content)))
+    return rows
+
+
+def last_message(event, rows):
+    """The last assistant message, from the event or the transcript rows."""
     text = event.get("last_assistant_message")
     if isinstance(text, str):
         return text
-    try:
-        lines = Path(event["transcript_path"]).read_text().splitlines()
-    except (KeyError, TypeError, OSError):
-        return ""
-    for line in reversed(lines):
-        try:
-            entry = json.loads(line)
-            content = entry["message"]["content"] if entry.get("type") == "assistant" else None
-        except (ValueError, KeyError, TypeError, AttributeError):
-            continue
-        if isinstance(content, str):
-            return content
-        if isinstance(content, list):
-            return "\n".join(b["text"] for b in content if isinstance(b, dict) and isinstance(b.get("text"), str))
-    return ""
+    replies = [text for kind, text in rows if kind == "reply"]
+    return replies[-1] if replies else ""
+
+
+def previous_reply(rows):
+    """The assistant text of the turn before the owner's last message, or None."""
+    last_owner = max((i for i, (kind, _) in enumerate(rows) if kind == "owner"), default=-1)
+    if last_owner < 0:
+        return None
+    return next((text for kind, text in reversed(rows[:last_owner]) if kind == "reply" and text.strip()), None)
+
+
+def status_question(rows):
+    """True when the owner's last message asks for a status."""
+    owner = next((text for kind, text in reversed(rows) if kind == "owner"), "")
+    return STATUS.search(owner) is not None
 
 
 def for_owner(body, cfg):
@@ -154,8 +188,9 @@ def tool_text(event, cfg, cwd):
     return None
 
 
-def verdict(lint, text, surface, root):
-    return lint.lint(text, lint.setting("max_words", 120, 20, 400, root), lint.setting("max_lines", 3, 1, 400, root), surface)
+def verdict(lint, text, surface, root, previous=None, status=False):
+    return lint.lint(text, lint.setting("max_words", 120, 20, 400, root), lint.setting("max_lines", 3, 1, 400, root),
+                     surface, previous=previous, status=status)
 
 
 def run(event, env):
@@ -166,11 +201,12 @@ def run(event, env):
         return None
     lint, kind = load_lint(), event.get("hook_event_name")
     if kind == "Stop":
-        text = last_message(event)
+        rows = turns(event)
+        text = last_message(event, rows)
         lines = [x for x in text.splitlines() if x.strip()]
         if event.get("stop_hook_active") or not lines or (len(lines) <= 2 and HANDOFF.match(lines[-1].strip())):
             return None
-        problems = verdict(lint, text, "chat", root)
+        problems = verdict(lint, text, "chat", root, previous=previous_reply(rows), status=status_question(rows))
         if not problems:
             return None
         why = "Reply check failed. Rewrite your last message in the templated-responses shape, then send it:\n"

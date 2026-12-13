@@ -11,7 +11,7 @@ Finish the work first. A format the user requires wins.
 ## Shape
 
 1. **What you need to do**: numbered steps, each item named in words and linked. Or only `Nothing needed from you.`
-2. **What happened**: at most three lines, each ending in `checked` or `not checked`.
+2. **What happened**: at most three lines, each ending in `checked` or `not checked` (never for work in progress).
 3. **Details**: one link, or a `<details>` block for logs and commands in language-tagged fences.
 
 ## Wording
@@ -19,6 +19,7 @@ Finish the work first. A format the user requires wins.
 - Read pstack's `ketchup`, `unslop` and `technical-writing` SKILL.md files and follow them. This skill wins where
   they differ: name an item `#12 (tool text wording)`.
 - Never write `unchanged` or `still open` alone: say the item, its state, and what happens next.
+- A status question gets at most 60 words, the answer first. No internal ids.
 
 ## Questions
 
@@ -38,4 +39,5 @@ consult role answers the rest, and the reply says what it decided.
 Only GitHub comments end with the Claude Code footer.
 
 Before sending, run `python3 <skill dir>/scripts/reply_lint.py < reply.md` from the host root (`<skill dir>` is this
-file's folder) and fix each line it prints. Required on Codex. Add `--surface telegram`, `github` or `ask` (a Codex question) for those posts.
+file's folder) and fix each line it prints. Required on Codex, with `--previous <last reply>`.
+Add `--surface telegram`, `github` or `ask` (a Codex question) for those posts.

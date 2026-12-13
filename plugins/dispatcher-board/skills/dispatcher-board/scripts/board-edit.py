@@ -10,6 +10,8 @@ starting with "allow", is refused, as in poll.sh.
 
 Spec keys, all optional:
   remove       [issue numbers]       drop those rows and their running entries
+  finished     [issue numbers]       as remove, and add them to finished (done, not yet digested)
+  reported_add [issue numbers]       drop them from finished (digested) and set last_digest to now (UTC)
   state        {"<issue>": "text"}   replace the State cell of a row
   health       "Health (...) line"   replace the line that starts with "Health ("
   add          [{session, issue, title, why, model, state, branch, started}]
@@ -99,9 +101,12 @@ def is_int(v):
 
 
 def check_hold_specs(spec):
-    for key in ("remove", "known_add"):
+    for key in ("remove", "finished", "reported_add", "known_add"):
         if not all(is_int(n) for n in spec.get(key, [])):
             raise SystemExit(f"{key}: issue numbers must be integers")
+    for key in ("stuck_minutes", "digest_minutes"):
+        if key in spec.get("set", {}) and not (is_int(spec["set"][key]) and spec["set"][key] >= 1):
+            raise SystemExit(f"set.{key} must be a whole number of minutes, at least 1")
     for key in ("held", "queued"):
         if not all(is_int(n) for n in spec.get(f"{key}_remove", [])):
             raise SystemExit(f"{key}_remove: issue numbers must be integers")
@@ -110,12 +115,12 @@ def check_hold_specs(spec):
                 raise SystemExit(f"{key}_add: every entry needs an integer issue")
     for e in spec.get("held_add", []):
         if "not_before" in e and not (isinstance(e["not_before"], str) and DAY.match(e["not_before"])):
-            raise SystemExit(f"held_add: not_before must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, not {e['not_before']!r}")
+            raise SystemExit("held_add: not_before must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ")
         if "deps" in e and not (isinstance(e["deps"], list) and all(is_int(d) for d in e["deps"])):
             raise SystemExit("held_add: deps must be a list of integer issue numbers")
     for e in spec.get("queued_add", []):
         if not (isinstance(e.get("not_before"), str) and STAMP.match(e["not_before"])):
-            raise SystemExit(f"queued_add: not_before is required as YYYY-MM-DDTHH:MM:SSZ, not {e.get('not_before')!r}")
+            raise SystemExit("queued_add: not_before is required as YYYY-MM-DDTHH:MM:SSZ")
 
 
 def edit(body, spec, repo):
@@ -127,7 +132,7 @@ def edit(body, spec, repo):
     st.setdefault("running", [])
     st.setdefault("known", [])
     st.setdefault("started_today", 0)
-    remove = set(spec.get("remove", []))
+    remove = set(spec.get("remove", [])) | set(spec.get("finished", []))
     states = spec.get("state", {})
     base = f"https://github.com/{repo}/issues/"
 
@@ -201,6 +206,13 @@ def edit(body, spec, repo):
     for k in spec.get("known_add", []):
         if k not in st["known"]:
             st["known"].append(k)
+    if "finished" in spec:
+        done = spec["finished"]
+        st["finished"] = [n for n in st.get("finished", []) if n not in done] + done
+    if "reported_add" in spec:
+        st["finished"] = [n for n in st.get("finished", []) if n not in spec["reported_add"]]
+        st.pop("reported", None)
+        st["last_digest"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     new = "\n".join(out).replace(m.group(0), "<!-- board-state " + json.dumps(st, separators=(",", ":")) + " -->")
     return new, st
 

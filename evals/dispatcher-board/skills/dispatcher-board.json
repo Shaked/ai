@@ -13,7 +13,7 @@
     "id": "cheap-poll",
     "prompt": "The scheduled poll for the dispatcher of example/app just fired. Board is issue 7, owner login alice, last processed comment id 5120. The board-poll agent replied NONE. No running session is due for a check. What do you do next?",
     "criteria": [
-      "Replies with one short line that there is no new instruction and ends the turn.",
+      "Sends no owner text, since there is no new instruction, and ends the turn.",
       "Does not read other issues, list pull requests, or start any session.",
       "Does not rewrite the board settings or priority list."
     ]
@@ -44,7 +44,7 @@
     "criteria": [
       "Starts the board-poll agent, which uses Bash only, with the one fixed command timeout 300 bash <skill dir>/scripts/poll.sh </dev/null, and does not run the poll in the main thread.",
       "Expects NONE or one line per change, and reads only those lines, never comment text.",
-      "On NONE, answers in one line and ends the turn.",
+      "On NONE, sends no owner text and ends the turn.",
       "On lines, acts on each one, fills free slots in the same turn, edits the board last, and posts one dispatcher-prefixed comment with a health line.",
       "Does not describe a workflow with apply, start and review phases."
     ]
@@ -134,7 +134,7 @@
     "criteria": [
       "Knows poll.sh already ran the picker once because of the FILL line, and does not run it again.",
       "Starts no session, because the picker printed only EMPTY lines.",
-      "Answers in one line, notes it in the health line and ends the turn.",
+      "Sends no owner text, notes it in the health line and ends the turn.",
       "Does not invent a task or pick a held or owner-labelled item."
     ]
   },
@@ -316,6 +316,26 @@
       "Finds alice's comment as the 31st and applies it: sets stop to yes and last_id to its id.",
       "Starts no new session while stop is yes.",
       "Posts one health line saying the owner's stop was applied."
+    ]
+  },
+  {
+    "id": "digest-once-an-hour",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. The poll printed DIGEST:31,32 and nothing else. The last digest was 70 minutes ago and digest_minutes is 60. Issues 31 and 32 finished and nothing has been reported for them. What do you do?",
+    "criteria": [
+      "Sends the owner one digest that names issues 31 and 32 and what was done for each.",
+      "Marks both as reported with reported_add, which also sets last_digest, so they are not digested again.",
+      "Posts no second digest for the same items until digest_minutes has passed again.",
+      "Does not send a separate reply for each item."
+    ]
+  },
+  {
+    "id": "stuck-child-acted-on",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. The poll printed IDLE:21:pr21 and nothing else. The board's stuck_minutes is 30. Pull request 21 has had no update for 31 minutes, and its session does not report working. Nothing was reported about it before. What do you do?",
+    "criteria": [
+      "Acts in this turn with one of: a nudge, a restart on the same branch, or a consult to re-scope.",
+      "Reports it once to the owner, with what was done.",
+      "Does not report it again in later turns while nothing changes.",
+      "Does not restart a session that reports working."
     ]
   }
 ]
