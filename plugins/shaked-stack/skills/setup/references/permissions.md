@@ -1,6 +1,6 @@
 # Permissions
 
-Only on yes, in this turn, to the exact rules shown. Print the member's install line ([members.md](members.md)); install nothing.
+Print the member's install line ([members.md](members.md)); install nothing.
 After setup, the policy file and `.claude/permissions.json` change only through the owner's pull request.
 
 1. Ask which check and lint commands to name, and which query tool is bound to a read-only role (none is fine).

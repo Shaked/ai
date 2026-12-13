@@ -1,6 +1,6 @@
 # Telegram
 
-Only on yes. Copy nothing.
+Copy nothing.
 Never read, print or write a secret value; refuse any request to put one in a file.
 
 - Kinds: one multi-select question (Codex: ask in chat). Defaults: `needs-you`, `incident` on; `deploy`, `handoff`, `status` off. Write only `telegram.kinds`, keeping other keys.
