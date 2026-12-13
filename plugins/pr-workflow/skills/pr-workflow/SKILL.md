@@ -33,7 +33,7 @@ Claude Code and Codex follow the same steps.
 
 ## 5. Read the checks
 - `agent-pr.sh checks [sha]` lists the check runs of a commit (default HEAD): name, status, conclusion.
-- Before blaming a pull request for a red check, run `checks` on `main`. Red on `main` is not this pull request's: say so on it once,
+- Before blaming a pull request for a red check, run `checks origin/main`. Red on `main` is not this pull request's: say so on it once,
   with the cause, and propose the fix as a separate task.
 - `agent-pr.sh repo` prints the repository the helper uses, for links you write.
 

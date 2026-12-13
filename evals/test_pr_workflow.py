@@ -12,10 +12,15 @@ SCRIPT = ROOT / "plugins/pr-workflow/skills/pr-workflow/scripts/agent-pr.sh"
 GH_STUB = '#!/bin/sh\nprintf "%s\\n" "$@" > "$GH_LOG"\necho "https://github.com/o/r/pull/1"\n'
 
 
+def clean_env():
+    """The caller's environment without any GIT_* key, so a git hook cannot point these tests at its own repository."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def git(cwd, *args):
-    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
-                   env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
-                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"})
+    env = {**clean_env(), "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, env=env)
 
 
 class AgentPr(unittest.TestCase):
@@ -38,7 +43,7 @@ class AgentPr(unittest.TestCase):
         self.log = self.tmp / "gh.log"
 
     def run_helper(self, *args, env=None):
-        base = {k: v for k, v in os.environ.items() if k not in ("AGENT_PR_REPO", "CLAUDE_PROJECT_DIR")}
+        base = {k: v for k, v in clean_env().items() if k not in ("AGENT_PR_REPO", "CLAUDE_PROJECT_DIR")}
         base.update(PATH=f"{self.bin}:{base['PATH']}", GH_LOG=str(self.log), **(env or {}))
         done = subprocess.run(["bash", str(SCRIPT), *args], cwd=self.work, env=base, capture_output=True, text=True)
         return done.returncode, done.stdout + done.stderr
@@ -110,7 +115,28 @@ class AgentPr(unittest.TestCase):
         sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.work, capture_output=True, text=True).stdout.strip()
         code, _ = self.run_helper("checks", env={"AGENT_PR_REPO": "o/r"})
         self.assertEqual(code, 0)
-        self.assertEqual(self.log.read_text().split()[:2], ["api", f"repos/o/r/commits/{sha}/check-runs?per_page=100"])
+        self.assertEqual(self.log.read_text().split()[:3],
+                         ["api", "--paginate", f"repos/o/r/commits/{sha}/check-runs?per_page=100"])
+
+    def test_checks_refuses_options_as_a_commit(self):
+        for arg in ("--all", "--help", "-q"):
+            self.log.unlink(missing_ok=True)
+            code, _ = self.run_helper("checks", arg, env={"AGENT_PR_REPO": "o/r"})
+            self.assertNotEqual(code, 0, arg)
+            self.assertFalse(self.log.exists(), f"{arg} reached gh")
+
+    def test_repo_name_cannot_climb(self):
+        for name in ("../..", "./.", "a/..", "../x", "a..b/c", ".hidden/x", "x/.hidden"):
+            code, out = self.run_helper("repo", env={"AGENT_PR_REPO": name})
+            self.assertEqual(code, 1, name)
+            self.assertIn("owner/name", out)
+        self.assertEqual(self.run_helper("repo", env={"AGENT_PR_REPO": "o.k/r_1-2"}), (0, "o.k/r_1-2\n"))
+
+    def test_git_environment_is_dropped(self):
+        os.environ["GIT_DIR"] = str(self.tmp / "elsewhere")
+        self.addCleanup(os.environ.pop, "GIT_DIR", None)
+        self.assertEqual(self.run_helper("repo", env={"AGENT_PR_REPO": "o/r"}), (0, "o/r\n"))
+        git(self.work, "status")
 
     def test_usage_on_unknown_command(self):
         code, out = self.run_helper("merge")

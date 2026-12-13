@@ -19,7 +19,7 @@ shift || true
 die() { echo "agent-pr: $*" >&2; exit 1; }
 current_branch() { git rev-parse --abbrev-ref HEAD; }
 
-name_re='^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+name_re='^[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$'
 
 # Prints owner/name. A broken config file stops the script; a missing file or key falls through to origin.
 repo_name() {
@@ -43,9 +43,9 @@ sys.stdout.write(r)' "$file" 2>/dev/null)" \
     # Only the owner/name part of the origin URL is kept; the URL itself (it may hold a token) is never printed.
     remote="$(git remote get-url origin 2>/dev/null || true)"
     found="$(printf '%s' "$remote" | sed -E 's#^(git@github\.com:|ssh://git@github\.com/|https://([^/@]*@)?github\.com/)##; s#\.git$##')"
-    [[ "$found" =~ $name_re ]] || die 'no repository: set AGENT_PR_REPO, "repo" in .claude/stack.json, or an origin remote on github.com'
+    [[ "$found" =~ $name_re && "$found" != *..* ]] || die 'no repository: set AGENT_PR_REPO, "repo" in .claude/stack.json, or an origin remote on github.com'
   fi
-  [[ "$found" =~ $name_re ]] || die 'repository must be owner/name: check AGENT_PR_REPO or "repo" in .claude/stack.json'
+  [[ "$found" =~ $name_re && "$found" != *..* ]] || die 'repository must be owner/name: check AGENT_PR_REPO or "repo" in .claude/stack.json'
   printf '%s\n' "$found"
 }
 
@@ -86,8 +86,8 @@ case "$cmd" in
     ;;
   checks)
     repo="$(repo_name)"
-    sha="$(git rev-parse "${1:-HEAD}")"
-    gh api "repos/$repo/commits/$sha/check-runs?per_page=100" --jq '.check_runs[] | [.name, .status, (.conclusion // "-")] | @tsv'
+    sha="$(git rev-parse --verify --end-of-options "${1:-HEAD}^{commit}")"
+    gh api --paginate "repos/$repo/commits/$sha/check-runs?per_page=100" --jq '.check_runs[] | [.name, .status, (.conclusion // "-")] | @tsv'
     ;;
   *)
     sed -n '2,13p' "$0"
