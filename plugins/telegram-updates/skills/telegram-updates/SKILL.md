@@ -1,10 +1,10 @@
 ---
 name: telegram-updates
 description: >-
-  Send the owner one short Telegram message about a repository, of four kinds
-  (status, needs-you, handoff, incident), through notify.py with quiet hours,
-  rate limits and dedupe. Use when work goes live, an issue or PR needs the
-  owner, a handoff is posted or something fails.
+  Send the owner one short Telegram message about a repository, of seven kinds
+  (deploy, preview, needs-you, handoff, incident, alert, status), through notify.py
+  with quiet hours, rate limits and dedupe. Use when work goes live, an issue or PR
+  needs the owner, a handoff is posted or something fails.
 ---
 
 # Telegram updates
@@ -14,12 +14,15 @@ One short message per event, to the one chat the owner set up. `<skill dir>` is 
 | Kind | Emoji | When | Default |
 |---|---|---|---|
 | `deploy` | ✅ | production is live (`--kind status --headline-key deploy-live`) | off |
-| `status` | ✅ | preview ready, review started, PR merged, release published, issue closed | off |
+| `preview` | 👀 | a preview is ready (`--message`) | off |
+| `status` | ✅ | review started, PR merged, release published, issue closed | off |
 | `needs-you` | 🙋 | an ask names an owner-only class ([rules.md](references/rules.md)) | on |
 | `handoff` | 📦 | a handoff comment is posted | off |
 | `incident` | 🚨 | something failed and is measured | on |
+| `alert` | 🐢 | over a limit, no action (`--message`) | off |
 
-Escaping: [references/templates.md](references/templates.md); target: [schema](references/message.schema.json), [templates](templates).
+Escaping: [references/templates.md](references/templates.md).
+New shape: [references/message.schema.json](references/message.schema.json) and [templates/](templates).
 Hosts add headline words via `telegram.headlines`, not new kinds.
 
 ## Never
@@ -43,17 +46,17 @@ python3 -I <skill dir>/scripts/notify.py --kind needs-you --item 42 --headline-k
 `--comment-id` takes the ask comment's id (a dedupe key). Other flags: `--commit <sha>`, `--needs "<one action>"`, `--link <https url>` (up to 3),
 `--config <path>`.
 
+`--message <file>` sends any kind from a JSON message ([schema](references/message.schema.json)); `--kind` must match it.
+`--use-file <file>` (a changelog entry or PR body) gives "Try it" from its first two `Use:` lines.
+A picture is a PNG path in the checkout; if it fails, the text goes alone.
+
 It prints one line: `notify sent`, `notify skipped: <reason>` (disabled, quiet hours, rate, duplicate, no Telegram secrets, could not read runs),
 `notify failed: <status>`, `ERR:config <key>` or `ERR:input <field>`. An error exits 0 unless `NOTIFY_FAIL_ON_ERROR=1`. `NOTIFY_DRY_RUN=1` prints the
 text without sending.
 
 Report the printed line as is. On `ERR:config`, fix the named key; never retry with another chat.
 
-## Details
-
-- Config keys and defaults: [references/config.md](references/config.md)
-- When each kind is sent, the needs-you decision, rate, quiet hours, dedupe: [references/rules.md](references/rules.md)
-- Bot, secrets, workflows, turning it off: [references/setup.md](references/setup.md)
+Details: [config](references/config.md), [rules](references/rules.md), [setup](references/setup.md).
 
 ## In GitHub Actions
 

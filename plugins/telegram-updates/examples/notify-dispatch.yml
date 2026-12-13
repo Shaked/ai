@@ -1,4 +1,4 @@
-# Copy to .github/workflows/notify-dispatch.yml, and notify.py and needs_you.py to .github/telegram-updates/.
+# Copy to .github/workflows/notify-dispatch.yml, and the whole skills/telegram-updates folder to .github/telegram-updates/.
 # An agent runs it with only a kind and an item number; this workflow reads the item and builds the text.
 # Every value from the inputs or GitHub is data: it reaches the scripts only through env and "$VAR".
 name: notify-dispatch
@@ -58,7 +58,7 @@ jobs:
           KEY_ID: ${{ github.run_id }}
         run: |
           set -eu
-          dir=.github/telegram-updates
+          dir=.github/telegram-updates/scripts
           api="repos/$GITHUB_REPOSITORY/issues/$ITEM"
           title=$(gh api --method GET "$api" --jq '.title')
           url=$(gh api --method GET "$api" --jq '.html_url')

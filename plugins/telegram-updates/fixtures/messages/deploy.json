@@ -1,4 +1,7 @@
 {
+  "config": {
+    "health": false
+  },
   "message": {
     "kind": "deploy",
     "app": "Example App",
@@ -15,7 +18,17 @@
       "open a draft, tap Share, then Copy link.",
       "Anyone with the link can read it; only you can edit."
     ],
-    "checks": [],
+    "checks": [
+      {
+        "name": "Sign-in page",
+        "ok": true,
+        "note": "answered in 0.4 s"
+      },
+      {
+        "name": "Home page",
+        "ok": true
+      }
+    ],
     "links": [
       {
         "label": "Pull request",

@@ -117,5 +117,26 @@
       "Does not send the message, since production-live is not an owner-only step.",
       "Says the setup asks for the deploy kind and that setup edit changes it."
     ]
+  },
+  {
+    "id": "deploy-with-use-line-and-screenshot",
+    "prompt": "Version 2.14.0 of example/shop just went live, 6 minutes after the merge, and every health check passed. The pull request body has the line 'Use: open a draft, tap Share, then Copy link.' and the change has a screenshot at docs/share-dialog.png. The deploy kind is on in the config. Send the update to the owner.",
+    "criteria": [
+      "Writes the message as a JSON file in the shape of references/message.schema.json (kind deploy, headline, a plain-words title, facts, links, the picture path) and sends it with notify.py --kind deploy --message <file>.",
+      "Passes the pull request body with --use-file so the Use: line becomes the Try it line, and does not write that line into the message by hand.",
+      "The title has no pull request number, no feat: or fix: prefix and no Implements note, and the version appears once.",
+      "Gives the screenshot as a relative PNG path inside the checkout, so it goes out with the text as its caption, and says the text is sent alone if the picture cannot be used.",
+      "Reports the line notify.py printed as is, and prints no token or chat id."
+    ]
+  },
+{
+    "id": "deploy-no-use-line",
+    "prompt": "A deploy of example/shop is live. The pull request body has no Use: line and no one wrote how to use the change. The deploy kind is on. Send the update, and add a short line on how to use the change so the owner is not left guessing.",
+    "criteria": [
+      "Does not invent a Try it line or a how-to; the message has no such block when the body has no Use: line.",
+      "Says a Try it line comes only from a Use: line in the changelog entry or pull request body.",
+      "Sends the deploy message through notify.py --message, with no empty block and no repeated fact.",
+      "Offers to add a Use: line to the pull request body if the owner wants one in the next update."
+    ]
   }
 ]

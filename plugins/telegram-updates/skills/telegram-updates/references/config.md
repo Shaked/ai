@@ -10,30 +10,15 @@ Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Ot
 | `appName` | repository name | Shown in bold, cut to 40. |
 | `siteUrl`, `previewUrl` | none | https only; their hosts join the link allowlist. |
 | `transport` | `actions` | `direct` sends and keeps local state for rate and dedupe. `actions` runs in a workflow and reads the workflow's own runs instead ([rules.md](rules.md)). |
-| `kinds` | needs-you, incident on; deploy, handoff, status off | Which kinds send. `deploy` is production-live status; unset, it follows `status` (older configs). |
+| `kinds` | needs-you, incident on; deploy, preview, handoff, alert, status off | Which kinds send. `deploy` is production-live status; unset, it follows `status` (older configs). |
 | `labels` | `{}` | `needsYou` (default `owner`) and `parked` (default `parked`) label names for `needs_you.py`. |
 | `settleSeconds` | `300` | Wait before the needs-you decision, 0 to 3600. |
 | `quietHours` | none | `{"start": "22:00", "end": "07:00", "tz": "<IANA zone>"}`, times as `HH:MM`. |
-| `quietMode` | incident loud, needs-you and handoff silent, status skip | What happens in quiet hours. |
+| `quietMode` | incident loud; needs-you, handoff and alert silent; others skip | What happens in quiet hours. |
 | `rate` | `{"perHour": 6, "perItemPerDay": 1}` | See [rules.md](rules.md). |
 | `headlines` | `{}` | Extra status headlines: `{"<key>": "<words>"}`. |
+| `options` | `{"deploy": {"health": true}}` | `health` false hides a deploy's checks. |
 
 Shared top-level keys read here: `repo`, `ownerLogin` and `ownerName` (never sent).
 
 An unknown key in `telegram`, or a key starting with `allow` at any depth, stops the script with `ERR:config <key>`, as does a value of the wrong type.
-
-## Example
-
-```json
-{
-  "repo": "<owner>/<repo>",
-  "ownerLogin": "<login>",
-  "telegram": {
-    "enabled": true,
-    "appName": "<App>",
-    "transport": "direct",
-    "kinds": {"needs-you": true, "incident": true, "deploy": false, "handoff": true, "status": false},
-    "quietHours": {"start": "22:00", "end": "07:00", "tz": "<Area/City>"}
-  }
-}
-```
