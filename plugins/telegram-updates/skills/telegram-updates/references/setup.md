@@ -4,11 +4,11 @@ Only the owner does these steps. Only secret NAMES appear here.
 
 ## 1. Create the bot
 
-In Telegram, talk to `@BotFather`, send `/newbot` and follow the prompts. Keep the token it gives you private.
+In Telegram, message `@BotFather`, send `/newbot` and follow the prompts. Keep the token private.
 
 ## 2. Find the chat
 
-Send any message to your new bot (or add it to a private group). Find the chat id with a Telegram id bot or the Bot API `getUpdates` call in your own browser; never paste it to an agent.
+Message your new bot (or add it to a private group). Find the chat id with a Telegram id bot or the Bot API `getUpdates` call in your own browser; never paste it to an agent.
 
 ## 3. Store the two secrets
 
@@ -17,7 +17,7 @@ In the repository: Settings, Secrets and variables, Actions, New repository secr
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
 
-For the `direct` transport on your own machine, export the same two names in your shell profile or a secrets manager instead. Other `TELEGRAM_*` names work if `tokenEnv` and `chatEnv` say so.
+For `direct` on your own machine, export the same two names in your shell profile or a secrets manager. Other `TELEGRAM_*` names work if `tokenEnv` and `chatEnv` say so.
 
 ## 4. Copy the workflows
 

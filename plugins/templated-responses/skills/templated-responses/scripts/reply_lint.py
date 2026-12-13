@@ -31,7 +31,8 @@ def prepare(text, surface):
         return "\n".join(raw)
     if surface == "telegram":
         text = re.sub(r'<a\s+href="([^"]+)"[^>]*>(.*?)</a>', r"[\2](\1)", text, flags=re.S)
-        text = html.unescape(re.sub(r"</?(?:b|i|u|s|code|pre)>", "", text))
+        text = re.sub(r"<pre>(?:<code>)?(.*?)(?:</code>)?</pre>", lambda m: "\n".join(f"`{x}`" if x.strip() else x for x in m[1].split("\n")), text, flags=re.S)
+        text = html.unescape(re.sub(r"</?(?:b|i|u|s)>", "", re.sub(r"<code>(.*?)</code>", r"`\1`", text, flags=re.S)))
         return re.sub(r"(?<!\()https?://[^\s)]+", lambda m: f"[link]({m.group(0)})", text)
     return text
 
@@ -48,16 +49,16 @@ def fenced_free(raw):
 def asking(line):
     """Link targets, URLs and inline code do not count."""
     line = re.sub(r"`[^`]*`|https?://\S+", "", LINK.sub(lambda k: k.group(1), line))
-    return re.search(r"\?(?=[\"')\]*_]*(?:\s|$))", line) is not None
+    return len(re.findall(r"\?(?=[\"')\]*_]*(?:\s|$))", line))
 
 
 def lone_question(raw, limit):
-    """Problems of a message that is one question with its options, or None when it is not one."""
+    """Problems of a lone question with its options, or None."""
     rows = [x.strip() for x in fenced_free(raw) if x.strip()]
     if not rows or not re.sub(r"[#*_]", "", rows[0]).strip().endswith("?"):
         return None
-    problems = [f"one question, then only options: {x}"
-                for x in rows[1:] if asking(x) or not re.match(r"([-*]|\d+[.)])\s", x) or re.search(r"checked\W*$", x, re.I)]
+    problems = [f"one question, then only options: {x}" for i, x in enumerate(rows)
+                if asking(x) > 1 or i and (asking(x) or not re.match(r"([-*]|\d+[.)])\s", x) or re.search(r"checked\W*$", x, re.I))]
     return problems + [f"over {limit} words"] * (len(" ".join(rows).split()) > limit)
 
 

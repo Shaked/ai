@@ -191,6 +191,18 @@ class QuestionInBody(unittest.TestCase):
                 self.assertTrue(lint(ASK + extra, surface="github"))
         self.assertTrue(any("over 5 words" in p for p in lint(ASK, limit=5, surface="ask")))
 
+    def test_two_questions_on_the_opening_line_fail(self):
+        text = "Delete the backups? Upgrade the plan?\n- Yes: do both.\n- No: do neither.\n"
+        for surface in ("github", "telegram", "ask"):
+            self.assertTrue(lint(text, surface=surface), surface)
+
+    def test_telegram_code_keeps_its_question_marks(self):
+        text = "Nothing needed from you.\n\n- Tried <code>a ? b : c</code>: checked\n"
+        self.assertEqual(lint(text, surface="telegram"), [])
+        pre = "Nothing needed from you.\n\n- Ran it: checked\n\n<details>\n<pre><code>grep -E 'a? b'\n\nsed 's/x?/y/'</code></pre>\n</details>\n"
+        self.assertEqual(lint(pre, surface="telegram"), [])
+        self.assertTrue(lint(text.replace("<code>", "").replace("</code>", ""), surface="telegram"))
+
 
 if __name__ == "__main__":
     unittest.main()

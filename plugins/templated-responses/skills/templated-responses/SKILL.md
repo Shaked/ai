@@ -37,4 +37,4 @@ consult role answers the rest, and the reply says what it decided.
 Only GitHub comments end with the Claude Code footer.
 
 Before sending, run `python3 <skill dir>/scripts/reply_lint.py < reply.md` from the host root (`<skill dir>` is this
-file's folder) and fix each line it prints. Required on Codex. Add `--surface telegram`, `github` or `ask` (a Codex question) for those posts.
+file's folder) and fix each line it prints. Required on Codex. Add `--surface telegram`, `github` or `ask` for those posts.
