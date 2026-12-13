@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build and send one short Telegram message. Run as `python3 -I notify.py`. Stdlib only.
+"""Send one owner update. Run as `python3 -I notify.py`. Stdlib only.
 
-Prints `notify sent`, `notify skipped: <reason>` or `notify failed: <status or class>`. Never prints the token
-or chat id. NOTIFY_DRY_RUN=1 sends nothing.
+The one command and the only file that makes network calls. message.py builds the message, channels/telegram.py
+renders and sends it through `post` below. Prints `notify sent`, `notify skipped: <reason>` or
+`notify failed: <status or class>`. Never prints the token or chat id. NOTIFY_DRY_RUN=1 sends nothing.
 """
 
 import argparse
-import html
 import json
 import math
 import os
@@ -15,58 +15,38 @@ import re
 import sys
 import tempfile
 import time
-import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+HERE = str(Path(__file__).resolve().parent)
+if HERE not in sys.path:  # python3 -I does not put the script folder on the path
+    sys.path.insert(0, HERE)
+
+import message as msg  # noqa: E402
+from channels import telegram  # noqa: E402
+from message import clean, https_host, scrub  # noqa: E402,F401  (re-exported: callers use notify.<name>)
+
 API = "https://api.telegram.org"  # the only host messages go to; no setting changes it
 GITHUB_API = "https://api.github.com"  # actions transport: GET of the workflow's own runs only
 HOSTING = "github.com"  # link allowlist only, never called
-KINDS = ("status", "needs-you", "handoff", "incident")
-EMOJI = {"status": "✅", "needs-you": "\U0001F64B", "handoff": "\U0001F4E6", "incident": "\U0001F6A8"}
-STATUS_HEADLINES = {
-    "deploy-live": "Production is live", "preview-ready": "Preview is ready",
-    "review-started": "Review started", "pr-merged": "PR merged",
-    "release-published": "Release published", "issue-closed": "Issue closed",
-}
-ASK_HEADLINES = {"issue": "An issue needs you", "pr": "A PR needs you"}  # never from config
 DEFAULTS = {
     "enabled": False, "tokenEnv": "TELEGRAM_BOT_TOKEN", "chatEnv": "TELEGRAM_CHAT_ID",
     "appName": "", "siteUrl": "", "previewUrl": "", "transport": "actions",
-    "kinds": {"needs-you": True, "incident": True, "handoff": False, "status": False, "deploy": False},
+    "kinds": {"needs-you": True, "incident": True, "handoff": False, "status": False, "deploy": False,
+              "preview": False, "alert": False},
     "labels": {}, "settleSeconds": 300, "quietHours": None,
-    "quietMode": {"incident": "loud", "needs-you": "silent", "handoff": "silent", "status": "skip"},
+    "quietMode": {kind: found["quiet"] for kind, found in msg.KINDS.items()},
     "rate": {"perHour": 6, "perItemPerDay": 1}, "headlines": {},
+    "options": {"deploy": {"health": True}},
 }
 SHARED = ("repo", "ownerLogin", "ownerName")
-CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
-INVISIBLE = re.compile(r"[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
-SCRUB = [
-    (re.compile(r"[0-9]{6,}:[A-Za-z0-9_-]{20,}"), "[hidden]"),
-    (re.compile(r"(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)\S+"), "[hidden]"),
-    (re.compile(r"session_\w+"), "[hidden]"),
-    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[email]"),
-    (re.compile(r"(?<![\w/])@[A-Za-z0-9-]+"), "[user]"),
-    (re.compile(r"(?:~|/home|/Users|/tmp|/root)/\S*"), "[path]"),
-    (re.compile(r"-?[0-9]{9,}"), "[number]"),
-]
-
-
-SECRET_PARAM = re.compile(r"[?&#;](?:[\w-]*(?:token|key|secret|pass|auth|sig|code|session|chat)[\w-]*)=", re.I)
 
 
 class ConfigError(Exception):
     pass
-
-
-def clean(value, limit):
-    text = (value or "").encode("utf-8", "ignore").decode()  # drops lone surrogates
-    text = CONTROL.sub(" ", INVISIBLE.sub("", unicodedata.normalize("NFKC", text))).strip()
-    text = re.sub(r"\s+", " ", text)
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def secret_values(cfg, env):
@@ -79,41 +59,6 @@ def secret_values(cfg, env):
             if len(part) >= 6:
                 found.add(part)
     return sorted(found, key=len, reverse=True)
-
-
-def scrub(value, limit, names=(), secrets=()):
-    text = clean(value, 1000)
-    for secret in secrets:
-        text = text.replace(secret, "[hidden]")
-    for pattern, repl in SCRUB:
-        text = pattern.sub(repl, text)
-    for name in filter(None, names):
-        text = re.sub(rf"\b{re.escape(name)}\b", "[user]", text, flags=re.IGNORECASE)
-    return clean(text, limit)
-
-
-def https_host(url, secrets=()):
-    """Host of a plain https URL; None with userinfo, a port, spaces, backslashes or secret-shaped text."""
-    url = url or ""
-    try:
-        url.encode("utf-8")
-    except UnicodeEncodeError:
-        return None
-    if len(url) > 500:
-        return None
-    if any(secret in u for secret in secrets for u in (url, urllib.parse.unquote(url))):
-        return None
-    if any(SECRET_PARAM.search(u) or any(p.search(u) for p, _ in SCRUB[:4]) for u in (url, urllib.parse.unquote(url))):
-        return None
-    if CONTROL.search(url) or INVISIBLE.search(url) or re.search(r"[\s\\]", url):
-        return None
-    try:
-        p = urllib.parse.urlsplit(url)
-        if p.username or p.password or p.port not in (None, 443):
-            return None
-    except ValueError:
-        return None
-    return p.hostname if p.scheme == "https" and p.hostname else None
 
 
 def same_type(value, default):
@@ -133,6 +78,15 @@ def allow_keys(node, path):
     elif isinstance(node, list):
         for value in node:
             allow_keys(value, path)
+
+
+def merge_options(defaults, value):
+    """Per-kind options laid over the defaults; a kind or key the defaults lack, or a non-boolean, is an error."""
+    for kind, found in value.items():
+        if not (kind in defaults and isinstance(found, dict) and set(found) <= set(defaults[kind])
+                and all(isinstance(v, bool) for v in found.values())):
+            raise ConfigError("telegram.options")
+    return {kind: {**keys, **value.get(kind, {})} for kind, keys in defaults.items()}
 
 
 def load_config(path):
@@ -155,7 +109,9 @@ def load_config(path):
         ok = value is None or isinstance(value, dict) if key == "quietHours" else same_type(value, cfg[key])
         if not ok:
             raise ConfigError(f"telegram.{key}")
-        if isinstance(cfg[key], dict) and key not in ("labels", "headlines"):
+        if key == "options":
+            cfg[key] = merge_options(cfg[key], value)
+        elif isinstance(cfg[key], dict) and key not in ("labels", "headlines"):
             if not set(value) <= set(cfg[key]) or not all(same_type(v, cfg[key][k]) for k, v in value.items()):
                 raise ConfigError(f"telegram.{key}")
             cfg[key].update(value)
@@ -189,15 +145,8 @@ def load_config(path):
     cfg["app"] = clean(app, 40) or "app"
     cfg["hosts"] = {HOSTING} | {https_host(cfg[k]) for k in ("siteUrl", "previewUrl") if cfg[k]}
     cfg["secrets"] = []
+    cfg["root"] = Path.cwd()  # a picture must lie inside this folder
     return cfg
-
-
-def link(url, label, cfg, plain):
-    label = clean(label, 200)
-    ok = https_host(url, cfg["secrets"]) in cfg["hosts"]
-    if plain:
-        return f"{label} {url}" if ok else label
-    return f'<a href="{html.escape(url)}">{html.escape(label)}</a>' if ok else html.escape(label)
 
 
 def gate(args):
@@ -205,41 +154,21 @@ def gate(args):
 
 
 def build(cfg, args, plain=False):
-    """Return the message text, at most five lines."""
-    hide = {"names": (cfg["ownerLogin"], cfg["ownerName"]), "secrets": cfg["secrets"]}
-    esc = (lambda s: s) if plain else html.escape
-    title = scrub(args.title, 120, **hide)
-    kind = args.kind
-    if kind in ("status", "needs-you"):
-        if kind == "needs-you":
-            headline = ASK_HEADLINES.get(args.headline_key or "issue")
-        else:
-            merged = {**STATUS_HEADLINES, **cfg["headlines"]}
-            headline = None if args.headline_key in ASK_HEADLINES else merged.get(args.headline_key)
-        if not headline:
-            raise ValueError("headline-key")
-        headline = clean(headline, 60)
-    elif kind == "handoff":
-        headline = clean("Handoff: " + title, 120)
-    else:
-        headline = title
-    app = cfg["app"] if plain else f"<b>{html.escape(cfg['app'])}</b>"
-    lines = [f"{EMOJI[kind]} {app} · {link(args.url, headline, cfg, plain)}"]
-    if kind == "status":
-        commit = re.sub(r"[^0-9a-f]", "", (args.commit or "").lower())[:7]
-        lines.append(esc(f"{commit} {title}".strip()))
-    elif kind == "needs-you":
-        lines.append(esc(f"Needs you: {scrub(args.line, 120, **hide) or 'open it and answer'}"))
-    else:
-        fact = scrub(args.line, 200 if kind == "handoff" else 120, **hide)
-        if fact:
-            lines.append(esc(fact))
-        if args.needs:
-            lines.append(esc("Needs you: " + scrub(args.needs, 120, **hide)))
-    extra = [] if kind == "needs-you" else [link(u, https_host(u, cfg["secrets"]) or "link", cfg, plain) for u in args.link[:3]]
-    if extra:
-        lines.append(" · ".join(extra))
-    return "\n".join(line for line in lines if line.strip())[:4000]
+    """The text of the message the old flags describe."""
+    return telegram.render(msg.from_flags(cfg, args), cfg)["plain" if plain else "html"]
+
+
+def build_message(cfg, args):
+    """The message to send: a --message file (any kind), or the old flags (the four old kinds only)."""
+    if args.message:
+        use = msg.read_text(args.use_file) if args.use_file else None
+        found = msg.from_file(args.message, cfg, use)
+        if found["kind"] != args.kind:
+            raise ValueError("message")
+        return found
+    if args.use_file or args.kind not in msg.LEGACY:
+        raise ValueError("message")
+    return msg.from_flags(cfg, args)
 
 
 def state_path(env):
@@ -307,10 +236,27 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def post(token, method, fields):
-    """POST to the Bot API. Returns (status, json body). Never follows redirects."""
-    body = urllib.parse.urlencode(fields).encode()
-    headers = {"Content-Type": "application/x-www-form-urlencoded"}
+def multipart(fields, photo):
+    """Body and headers of a sendPhoto request: the text fields, then the PNG. The boundary is not in any part."""
+    while True:
+        boundary = os.urandom(16).hex()
+        if boundary.encode() not in photo and not any(boundary in str(value) for value in fields.values()):
+            break
+    head = "".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+                   for name, value in fields.items())
+    file_head = (f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="picture.png"\r\n'
+                 "Content-Type: image/png\r\n\r\n")
+    body = head.encode() + file_head.encode() + photo + f"\r\n--{boundary}--\r\n".encode()
+    return body, {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+
+
+def post(token, method, fields, photo=None):
+    """POST to the Bot API; photo is PNG bytes for sendPhoto. Returns (status, json body). Never follows redirects."""
+    if photo is None:
+        body = urllib.parse.urlencode(fields).encode()
+        headers = {"Content-Type": "application/x-www-form-urlencoded"}
+    else:
+        body, headers = multipart(fields, photo)
     request = urllib.request.Request(f"{API}/bot{token}/{method}", data=body, headers=headers)
     opener = urllib.request.build_opener(NoRedirect)
     try:
@@ -327,18 +273,6 @@ def as_json(raw):
     except ValueError:
         return {}
     return body if isinstance(body, dict) else {}
-
-
-def deliver(sender, token, chat, html_text, plain_text, silent):
-    fields = {"chat_id": chat, "text": html_text, "parse_mode": "HTML",
-              "disable_notification": "true" if silent else "false",
-              "link_preview_options": '{"is_disabled": true}'}
-    status, body = sender(token, "sendMessage", fields)
-    if status == 400 and "parse" in str((body or {}).get("description", "")).lower():
-        fields["text"] = plain_text
-        del fields["parse_mode"]
-        status, body = sender(token, "sendMessage", fields)
-    return status
 
 
 def github_get(path, token):
@@ -403,8 +337,8 @@ class Parser(argparse.ArgumentParser):
 
 
 def parse(argv):
-    p = Parser(description="Send one short Telegram message.")
-    p.add_argument("--kind", required=True, choices=KINDS)
+    p = Parser(description="Send one short owner update.")
+    p.add_argument("--kind", required=True, choices=tuple(msg.KINDS))
     p.add_argument("--item", required=True)
     p.add_argument("--title", default="")
     p.add_argument("--url", default="")
@@ -414,6 +348,8 @@ def parse(argv):
     p.add_argument("--headline-key", default="")
     p.add_argument("--comment-id", default="")
     p.add_argument("--link", action="append", default=[])
+    p.add_argument("--message", default="")
+    p.add_argument("--use-file", default="")
     p.add_argument("--config", default=".claude/stack.json")
     return p.parse_args(argv)
 
@@ -440,7 +376,7 @@ def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
         return 0
     cfg["secrets"] = secret_values(cfg, env)
     try:
-        html_text, plain_text = build(cfg, args), build(cfg, args, plain=True)
+        rendered = telegram.render(build_message(cfg, args), cfg)
     except ValueError as error:
         print(f"ERR:input {error}")
         return fail
@@ -449,7 +385,7 @@ def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
         print("notify skipped: quiet hours")
         return 0
     marker = re.sub(r"[^A-Za-z0-9]", "", args.comment_id or args.commit)[:40] or "-"
-    message = (html_text, plain_text, mode)
+    ready = (rendered, mode)
     if cfg["transport"] != "direct":
         # The workflow's run-name is `notify <key>`; GITHUB_REPOSITORY is what the run-name holds.
         key = f"{args.kind}:{env.get('GITHUB_REPOSITORY', '')}#{args.item}:{marker}"
@@ -459,7 +395,7 @@ def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
             return 0
         # A skipped label run still succeeds and would use up perItemPerDay; needs-you is exempt ("already announced" stops repeats).
         per_item = args.kind != "needs-you"
-        return send_once(cfg, args, env, sender, now, key, rows, message, fail, None, per_item)
+        return send_once(cfg, args, env, sender, now, key, rows, ready, fail, None, per_item)
     key = f"{args.kind}:{cfg['repo']}#{args.item}:{marker}"
     path = state_path(env)
 
@@ -467,7 +403,7 @@ def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
         write_state(path, [(k, t) for k, t in read_state(path, now) if now - t < 2 * 86400] + [(key, now)])
 
     if env.get("NOTIFY_DRY_RUN") == "1":
-        return send_once(cfg, args, env, sender, now, key, read_state(path, now), message, fail, record)
+        return send_once(cfg, args, env, sender, now, key, read_state(path, now), ready, fail, record)
     try:
         import fcntl  # Unix only; a dry run never needs it
 
@@ -478,7 +414,7 @@ def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
         return fail
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)  # one check-send-record at a time
-        return send_once(cfg, args, env, sender, now, key, read_state(path, now), message, fail, record)
+        return send_once(cfg, args, env, sender, now, key, read_state(path, now), ready, fail, record)
     except OSError as exc:
         print(f"notify failed: {type(exc).__name__}")
         return fail
@@ -488,20 +424,22 @@ def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
 
 def send_once(cfg, args, env, sender, now, key, rows, message, fail, record, per_item=True):
     """The one dedupe, rate and send path for both transports. rows: (key, time) already sent."""
-    html_text, plain_text, mode = message
+    rendered, mode = message
     reason = limit_reason(cfg, args.kind, key, rows, now, per_item)
     if reason:
         print(f"notify skipped: {reason}")
         return 0
     if env.get("NOTIFY_DRY_RUN") == "1":
-        print(html_text)
+        if rendered["picture"]:
+            print(f"[picture: {rendered['picture']}]")
+        print(rendered["html"])
         return 0
     token, chat = env.get(cfg["tokenEnv"], ""), env.get(cfg["chatEnv"], "")
     if not token or not chat:
         print("notify skipped: no Telegram secrets")
         return 0
     try:
-        status = deliver(sender, token, chat, html_text, plain_text, mode == "silent")
+        status = telegram.send(rendered, sender, (token, chat), mode == "silent")
         error = None if status == 200 else f"HTTP {status}"
     except Exception as exc:  # print the class only: messages can hold the request
         error = type(exc).__name__

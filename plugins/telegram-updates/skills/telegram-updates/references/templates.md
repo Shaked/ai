@@ -4,6 +4,4 @@ Text is HTML-escaped and control characters are removed. A link is plain text un
 
 `--headline-key`: `deploy-live`, `preview-ready`, `review-started`, `pr-merged`, `release-published`, `issue-closed`, `issue`, `pr`, or a key from `telegram.headlines`.
 
-## Plain text
-
-The same lines without HTML; a link shows as `<label> <url>`. Used when Telegram rejects the HTML.
+When Telegram rejects the HTML, the same lines go as plain text; a link shows as `<label> <url>`.

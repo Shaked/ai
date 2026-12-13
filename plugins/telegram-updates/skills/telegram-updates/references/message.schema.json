@@ -57,6 +57,7 @@
     "alert": {"emoji": "🐢", "quiet": "silent", "headline": null},
     "status": {"emoji": "✅", "quiet": "skip", "headline": null}
   },
+  "x-limits": {"shortFact": 40, "checkLines": 3, "checkLine": 100, "caption": 1024, "text": 4000, "pictureBytes": 200000, "fileBytes": 65536},
   "x-layout": [
     "One empty line between blocks, none in 3 lines or fewer; empty blocks are left out.",
     "Facts of 40 characters or fewer share a line joined by ' · '.",

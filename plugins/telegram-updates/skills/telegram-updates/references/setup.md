@@ -24,7 +24,7 @@ For the `direct` transport on your own machine, export the same two names in you
 Copy from this plugin:
 
 - `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`
-- `skills/telegram-updates/scripts/notify.py` and `needs_you.py` to `.github/telegram-updates/`
+- the whole `skills/telegram-updates` folder to `.github/telegram-updates/`
 
 `notify-labels.yml` sends needs-you when you add the needs-you label (default `owner`; keep the name in its `if:` line equal to `telegram.labels.needsYou`). `notify-dispatch.yml` sends handoff, incident or status when run with a kind and an item number. Both read with the built-in token only (read scopes) and check out the default branch, never PR code. For an organization repository, put your login in place of `github.repository_owner`.
 
@@ -40,13 +40,7 @@ Use `"transport": "direct"` to send from your own machine instead.
 
 ## 6. Dry run
 
-Check the text first, on your machine:
-
-```sh
-NOTIFY_DRY_RUN=1 python3 -I <skill dir>/scripts/notify.py --kind incident --item 1 --title "Setup check"
-```
-
-With `actions` a dry run also needs the run list, so try it as `direct` first, or set `NOTIFY_DRY_RUN: "1"` in a workflow step's `env` for one run. Sending with `direct` needs a Unix system (`fcntl`).
+Check the text first: `NOTIFY_DRY_RUN=1 python3 -I <skill dir>/scripts/notify.py --kind incident --item 1 --title "Setup check"`. With `actions` it also needs the run list, so try `direct` first. Sending with `direct` needs a Unix system (`fcntl`).
 
 ## Turn it off
 

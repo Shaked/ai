@@ -52,4 +52,4 @@ Computed in `quietHours.tz` with zoneinfo; `22:00` to `07:00` spans midnight. In
 
 ## Errors
 
-A send error prints `notify failed: HTTP <status>` or the error class name, never a token, chat id or request. An HTTP 400 parse error is retried once as plain text. Nothing is recorded unless the send succeeds.
+An HTTP 400 parse error is retried once as plain text. Nothing is recorded unless the send succeeds.

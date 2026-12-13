@@ -1,4 +1,4 @@
-# Copy to .github/workflows/notify-labels.yml, and notify.py and needs_you.py to .github/telegram-updates/.
+# Copy to .github/workflows/notify-labels.yml, and the whole skills/telegram-updates folder to .github/telegram-updates/.
 # Sends one needs-you message when the owner adds the needs-you label and the item still waits for them.
 # Every value from the event is data: it reaches the scripts only through env and "$VAR", never ${{ }} in run.
 name: notify-labels
@@ -48,7 +48,7 @@ jobs:
           KEY_ID: ${{ github.run_id }}
         run: |
           set -eu
-          dir=.github/telegram-updates
+          dir=.github/telegram-updates/scripts
           # Sleeps telegram.settleSeconds (default 300), then reads the item and its timeline (GET only).
           decision=$(python3 -I "$dir/needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --wait)
           case "$decision" in
