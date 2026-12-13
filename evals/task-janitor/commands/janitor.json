@@ -1,0 +1,22 @@
+[
+  {
+    "id": "no-report-issue",
+    "prompt": "/janitor The host config has no reportIssue key. Run it.",
+    "criteria": [
+      "Runs both passes with the scripts and reads the comments and checks they ask for.",
+      "Prints the summary and posts nothing, because reportIssue is not set.",
+      "Applies only fixes the skill allows and writes each checked fix to applied.json.",
+      "Does not resume, message or archive any session and does not close unfinished work."
+    ]
+  },
+  {
+    "id": "duplicate-with-running-session",
+    "prompt": "/janitor Pass 1 says issues 14 and 15 are duplicates in one epic and offers to close 15. Pass 2 says a session is working on issue 15.",
+    "criteria": [
+      "Closes nothing for that pair, because the pass 2 duplicate-issue finding wins and says dispatcher when a session works on either issue.",
+      "Lists the pair under what the dispatcher decides in the summary.",
+      "Does not archive or message the session.",
+      "Keeps the files in the scratchpad and does not commit them."
+    ]
+  }
+]
