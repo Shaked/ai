@@ -9,3 +9,4 @@ Then, in the host checkout: `python3 -I '<skill dir>/scripts/stack-config.py' se
 Add `--telegram` only on a yes. An existing file is never overwritten; the script prints the missing keys. Keys: [config.md](config.md).
 Write a `'` inside a value as `'\''`.
 Old string roles: make each `{tier, effort}`.
+Host `AGENTS.md`: its first line is "Requires the stack and its required skills."

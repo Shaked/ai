@@ -3,6 +3,7 @@
 # Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ERR:gh <path> ID: NEW: BLOCKED:
 # DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: FILL: (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
 # Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable).
+# Config keys: references/config.md.
 
 GH=${GH:-gh}
 CFG=${DISPATCHER_CONFIG:-./.claude/dispatcher-board.json}
@@ -44,9 +45,6 @@ BPFX=$(cfg '.botPrefix // ""')
 ALLOWED=$(cfg '.botAllowed // []')
 OWNER_LABEL=$(cfg '.labels.owner // "owner"')
 PICKER=$(cfg '.picker.command // ""')
-# acceptedRed: a list of check names (any conclusion) or {name, conclusion} objects. A listed check
-# that finished red or cancelled still counts as ok. The default is [] (nothing is accepted),
-# the same as merge-at-sha.sh. Any other entry shape prints ERR:config acceptedRed.
 RULES=$(jq -c '
   if .acceptedRed == null then []
   elif (.acceptedRed | type) == "array"
@@ -55,13 +53,10 @@ RULES=$(jq -c '
     .acceptedRed | map(if type == "string" then {name: .} else {name: .name, conclusion: .conclusion} end
       | with_entries(select(.value != null)))
   else error("acceptedRed") end' <<<"$CONF" 2>/dev/null) || { echo "ERR:config acceptedRed"; exit 0; }
-# botAllowed: anchored regexes, written without the bot prefix (the script strips the prefix first).
 jq -e 'type == "array" and all(.[]; type == "string" and (. as $p | try (("" | test($p)) as $x | "" | test("^(?:" + $p + ")$") | true) catch false))' \
   <<<"$ALLOWED" >/dev/null 2>&1 || { echo "ERR:config botAllowed"; exit 0; }
 [ "$(jq -r '.botPrefix // "" | type' <<<"$CONF")" = string ] || { echo "ERR:config botPrefix"; exit 0; }
 
-# Build a prefix regex like the host tick: tolerant lead (spaces, quotes, emphasis, backticks,
-# tildes, hashes, invisible and combining marks, fillers, short HTML tags) and tolerant brackets.
 prefix_re() {
   jq -nr --arg p "$1" '
     ("ᅟᅠㅤﾠ⠀") as $f
@@ -94,8 +89,6 @@ last=$(jq -r 'if (.last_id // 0) | type == "number" then .last_id // 0 else empt
 gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" | jq -r \
   --arg owner "$OWNER" --arg footer "$FOOTER" --arg dre "$DRE" --arg bre "$BRE" \
   --argjson allowed "$ALLOWED" --argjson last "$last" '
-  # A bot comment counts only if, after its prefix is stripped, every non-empty line fully matches
-  # one botAllowed pattern (and at least one line is left).
   def botok: if $bre == "" or ((.body | test($bre; "i")) | not) then true
     else (.body | sub($bre; ""; "i") | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))
       | length > 0 and all(. as $l | any($allowed[]; . as $p | $l | test("^(?:" + $p + ")$"))))

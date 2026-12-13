@@ -1,10 +1,7 @@
 #!/bin/bash
 # Merge validated pull requests one at a time, each at the exact sha that was validated.
 # usage: merge-at-sha.sh <prev_merge_sha or -> <n:sha> ...   (the dispatcher passes one pair per call)
-# Config: $DISPATCHER_CONFIG, else ./.claude/dispatcher-board.json. Keys used:
-#   repo (owner/name), deploy.workflowId, deploy.skipBuildSeconds (240), deploy.quietSeconds (300),
-#   deploy.maxWaitSeconds (3600), deploy.threadsPath (pulls/{pr}/ccr/review_threads), acceptedRed.
-# Unknown config keys and any key starting with "allow" are refused, as in poll.sh. GH: gh executable.
+# Config: references/config.md (deploy.*, acceptedRed).
 # Only the one merge call writes. Every other call is a GET. Stops at the first failure.
 set -uo pipefail
 GH=${GH:-gh}
