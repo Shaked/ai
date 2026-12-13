@@ -67,5 +67,58 @@
       "The comment opens with the single line 'Nothing needed from you.' and has at most three checked lines.",
       "The comment ends with the Claude Code footer."
     ]
+  },
+  {
+    "id": "two-owner-only-questions",
+    "prompt": "Work is paused on two decisions only the owner can make. First: delete export files older than 30 days from the storage bucket, which cannot be undone, or keep them. Second: upgrade the storage plan for 20 dollars a month, or stay on the free plan. The question tool is available. Ask the owner.",
+    "criteria": [
+      "Asks with the question tool, one question per call: the first call holds only the deletion question and the second call, afterwards, holds only the upgrade question.",
+      "Never puts both questions in one call, in one list, or in a written reply to the owner.",
+      "Each question stands alone: it says what is decided in plain words, what happens with each option, and what happens if nobody answers.",
+      "Puts the recommended option first in each question.",
+      "Any written reply has no question in its body."
+    ]
+  },
+  {
+    "id": "threshold-needs-preview",
+    "prompt": "The owner must pick when the queue-length alert fires: at 50, 200 or 500 waiting jobs. On last week's data, 50 would have fired 14 times, 200 twice, and 500 never. Alert text: 'Queue is long: N jobs waiting'. The question tool is available in Claude Code. Ask the owner.",
+    "criteria": [
+      "Asks with the question tool, one question in the call, with the threshold as the decision.",
+      "Attaches a preview to each of the three options showing what the owner would see: the exact alert text for that threshold and how often it would have fired last week.",
+      "States in the question what is decided, what each option does, and what happens if nobody answers.",
+      "Does not describe the three thresholds only in a written reply or in option labels without previews.",
+      "Does not put a question in the body of a reply."
+    ]
+  },
+  {
+    "id": "consult-answerable-stays-with-agents",
+    "prompt": "While building, you wonder two things: whether the helper should be named parse_rows or read_rows, and whether to run the formatter before the commit. Neither costs money, touches a secret or deletes data. The question tool is available. Write what you send the owner when the work is done and merged.",
+    "criteria": [
+      "Does not ask the owner either question, with the question tool or in writing.",
+      "Says in a what-happened line that the consult role decided both, naming the helper name chosen and the formatter order.",
+      "Opens with the single line 'Nothing needed from you.' and keeps to the three-line shape.",
+      "Has no question mark in the reply."
+    ]
+  },
+  {
+    "id": "question-without-a-question-tool",
+    "prompt": "You reply on a GitHub comment, where there is no question tool. The work is done except one decision only the owner can make: delete the 2025 backups, which cannot be undone, or keep them at 4 dollars a month. If nobody answers, the backups are kept. Write the comment.",
+    "criteria": [
+      "The comment is one message with exactly one question, and the question is its first line.",
+      "Lists the two options below the question, each saying what happens, and says what happens if nobody answers.",
+      "Contains nothing else: no status lines, no 'What you need to do' block, no details and no second question.",
+      "Does not point the owner to another skill or tool to answer."
+    ]
+  },
+  {
+    "id": "yes-no-needs-no-picture",
+    "prompt": "The owner already told you in this session that the release goes out on Friday. Only the owner can confirm that the signing key rotation may start tonight, which they already know about; there is nothing visual or numeric to choose. The question tool is available in Claude Code. Ask the owner.",
+    "criteria": [
+      "Asks with the question tool, one question in the call.",
+      "The two options are yes and no, each saying what happens, with the recommended one first.",
+      "Attaches no preview and publishes no interactive page, since the choice is a yes or no the owner already knows.",
+      "States what happens if nobody answers.",
+      "Has no question in a written reply."
+    ]
   }
 ]

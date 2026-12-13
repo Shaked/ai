@@ -255,6 +255,25 @@ class GitHub(Project):
         self.assertIsNone(self.post(gh("-f body='@owner-login ticket 26 needs you'")))
 
 
+ASK = "@owner-login delete the 2025 backups, which cannot be undone?\n- Yes: deleted on Friday.\n- No: kept, 4 dollars a month.\n"
+
+
+class OwnerQuestions(GitHub):
+    def test_lone_question_is_posted_on_github_and_telegram(self):
+        self.assertIsNone(self.post(heredoc(ASK + FOOTER)))
+        self.assertIsNone(self.pre("mcp__telegram__send_message", {"text": ASK}))
+
+    def test_question_with_a_report_is_not_posted(self):
+        out = self.post(heredoc(ASK + "\n- Shipped: checked\n"))
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("only options", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_question_in_the_last_chat_message_is_sent_back(self):
+        out = self.stop(GOOD + "\nShould I delete the backups?\n")
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("question-in-body", out["reason"])
+
+
 class Surfaces(unittest.TestCase):
     def test_github_footer_is_dropped_only_at_the_end(self):
         self.assertEqual(reply_lint.lint(GOOD + FOOTER, surface="github"), [])
@@ -267,6 +286,7 @@ class Surfaces(unittest.TestCase):
         self.assertEqual(run("--surface", "github").returncode, 0)
         self.assertEqual(run().returncode, 1)
         self.assertEqual(run("--surface", "email").returncode, 1)
+        self.assertEqual(run("--surface", "ask", text="Delete the backups?\n- Yes: deleted.\n- No: kept.\n").returncode, 0)
 
 
 class Shipping(unittest.TestCase):
