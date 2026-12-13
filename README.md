@@ -24,7 +24,7 @@ Select the skill with `$code-for-capabilities` when asking Codex to review a dif
 
 ## Templated Responses
 
-[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) opens with what the owner needs to do, in numbered linked steps. Then come at most three checked lines of what happened, and details behind a link. `scripts/reply_lint.py` checks the shape. On Claude Code an end-of-turn hook runs it by default, and also on Telegram MCP text (`notify.py` keeps its own templates) and owner-bound GitHub comments; set `reply.hook` to false in `.claude/stack.json` to turn it off. Codex has no hook, so the skill makes the lint a required step.
+[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) opens with what the owner needs to do, in numbered linked steps. Then come at most three checked lines of what happened, and details behind a link. `scripts/reply_lint.py` checks the shape. On Claude Code an end-of-turn hook runs it by default, and also on Telegram MCP text (`notify.py` keeps its own templates) and owner-bound GitHub comments posted with `gh api` or an MCP tool (`gh issue comment` and `gh pr comment` are not checked); set `reply.hook` to false in `.claude/stack.json` to turn it off. Codex has no hook, so the skill makes the lint a required step.
 
 From this checkout, add the local marketplace and install the plugin.
 

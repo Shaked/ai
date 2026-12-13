@@ -87,10 +87,15 @@ class EndOfTurn(Project):
         self.assertIsNone(self.stop("BLOCKED bad prompt"))
 
     def test_only_the_exact_handoff_form_is_skipped(self):
-        self.assertIsNone(self.stop("Built it.\nPUSHED 42779bf2f5ee PR 72"))
+        self.assertIsNone(self.stop("Built it.\nPUSHED abc1234def5 PR 7"))
         for text in ("PUSHED soon", "PUSHED abc PR 7", "Pushed abc1234 PR 7", "BLOCKEDX bad prompt", "BLOCKED"):
             with self.subTest(text=text):
                 self.assertIsNotNone(self.stop(text))
+
+    def test_handoff_skip_needs_a_message_of_at_most_two_lines(self):
+        self.assertIsNone(self.stop("Built it.\n\nBLOCKED bad prompt"))
+        out = self.stop("What you need to do\n1. x\nBLOCKED on your approval")
+        self.assertEqual(out["decision"], "block")
 
     def test_empty_message_is_allowed(self):
         self.assertIsNone(self.stop("  \n"))
@@ -136,6 +141,11 @@ class Telegram(Project):
         text = "What you need to do\n1. Pick a plan at https://x.example/1\n\n- Plans written: checked\n"
         self.assertEqual(reply_lint.lint(text, surface="telegram"), [])
         self.assertTrue(any("no link" in p for p in reply_lint.lint(text)))
+
+    def test_only_telegram_tools_that_post_are_linted(self):
+        self.assertIsNone(self.pre("mcp__telegram__search_messages", {"text": "backup"}))
+        for tool in ("send_message", "reply_to_message", "edit_message", "post_update"):
+            self.assertIsNotNone(self.pre(f"mcp__telegram__{tool}", {"text": BAD}), tool)
 
     def test_other_mcp_tools_and_notify_templates_are_left_alone(self):
         self.assertIsNone(self.pre("mcp__calendar__create_event", {"text": BAD}))
@@ -205,6 +215,12 @@ class GitHub(Project):
         (self.root / "reply.md").write_text("@owner-login ticket 26 needs you")
         self.assertIsNotNone(self.post(gh("-F body=@reply.md")))
         self.assertIsNone(self.post("cd sub && " + gh("-F body=@reply.md")))
+
+    def test_pushd_and_a_subshell_cd_allow_the_post(self):
+        (self.root / "reply.md").write_text("@owner-login ticket 26 needs you")
+        for prefix in ("pushd sub && ", "(cd sub && "):
+            with self.subTest(prefix=prefix):
+                self.assertIsNone(self.post(prefix + gh("-F body=@reply.md")))
 
     def test_only_a_small_regular_file_is_read(self):
         (self.root / "dir.md").mkdir()

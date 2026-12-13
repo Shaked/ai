@@ -95,7 +95,7 @@ def bash_body(command, cwd):
     except ValueError:
         return None
     for i, word in enumerate(words[:-1]):
-        if word == "cd":
+        if word in ("cd", "pushd") or word.lstrip("(") == "cd":
             return None  # the folder the post runs in is unknown
         if word != "gh" or words[i + 1] != "api":
             continue
@@ -146,7 +146,8 @@ def tool_text(event, cfg, cwd):
         body = bash_body(args["command"], cwd)
         return (body, "github") if body and for_owner(body, cfg) else None
     low = name.lower()
-    if name.startswith("mcp__") and ("telegram" in low or ("github" in low and ("comment" in low or "review" in low))):
+    sends = re.search(r"send|reply|edit|post", low.rsplit("__", 1)[-1])
+    if name.startswith("mcp__") and (("telegram" in low and sends) or ("github" in low and ("comment" in low or "review" in low))):
         body = next((args[k] for k in TEXT_KEYS if isinstance(args.get(k), str)), None)
         if not body:
             return None
@@ -170,7 +171,7 @@ def run(event, env):
     if kind == "Stop":
         text = last_message(event)
         lines = [x for x in text.splitlines() if x.strip()]
-        if event.get("stop_hook_active") or not lines or HANDOFF.match(lines[-1].strip()):
+        if event.get("stop_hook_active") or not lines or (len(lines) <= 2 and HANDOFF.match(lines[-1].strip())):
             return None
         problems = verdict(lint, text, "chat", root)
         if not problems:
