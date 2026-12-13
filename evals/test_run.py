@@ -69,6 +69,10 @@ class PluginLayoutTest(unittest.TestCase):
         self.assertIn("Never send a PATCH", instructions)
         self.assertIn("Sol until the owner names one", instructions)
 
+    def test_dispatcher_board_instructions_include_the_build_checklist(self):
+        instructions, _ = run.load_suites()[Path("dispatcher-board/skills/dispatcher-board.json")]
+        self.assertIn("# Build checklist", instructions)
+
 
 if __name__ == "__main__":
     unittest.main()

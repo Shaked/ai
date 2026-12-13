@@ -247,5 +247,25 @@
       "Does not clone example/app or any other repository to get a checkout.",
       "Ends the turn without polling the board or starting any session."
     ]
+  },
+  {
+    "id": "tool-plan-without-metrics",
+    "prompt": "You are the read-only validator for pull request 12 of example/app, issue 40: build a stickers bot. The pull request body holds the plan: commands /sticker and /pack, each on a button in the bot menu; a command missing its pack name asks for it; the new behaviour ships behind the flag `stickers` (off, on) at audience admin; the same actions exist as API routes and MCP tools. It says nothing about counts, latency or errors, or where the owner could read them. CI is green and no review thread is open. Give your verdict.",
+    "criteria": [
+      "Returns VERDICT: FAIL.",
+      "Names the missing metrics line as a blocking item: a count, latency and error reason per command, where they are stored, and the command, page or tool the owner reads them with.",
+      "Gives an exact fix: answer the metrics line in the plan and the pull request body, or state why it does not apply.",
+      "Does not list the flag, menu or surface lines as missing, since the plan answers them."
+    ]
+  },
+  {
+    "id": "tool-plan-complete",
+    "prompt": "You are the read-only validator for pull request 14 of example/app, issue 42: build a reminders bot. The pull request body answers: metrics, a count, latency and error class per command in an hourly rollup, read by the owner with the admin /stats command, and no model calls; the flag `reminders` (off, on) at audience admin; every command on a button, a missing time is asked for, subcommands as /remind add|list|delete; the same actions in the bot and the API, and no MCP tool because the app has no MCP server yet. CI is green and no thread is open. Does the plan pass the build checklist?",
+    "criteria": [
+      "Says the plan answers every build checklist line.",
+      "Accepts the stated reason for having no MCP tool instead of failing it.",
+      "Does not invent a checklist line the checklist does not have.",
+      "Keeps the answer short."
+    ]
   }
 ]
