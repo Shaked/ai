@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Lint an owner reply on stdin: one line per problem, exit 1 if any. Host .claude/stack.json may set reply.max_words."""
+import json
+import re
+import sys
+from pathlib import Path
+
+LINK = re.compile(r"\[([^\]]*)\]\(\S+?\)")
+LABEL = re.compile(r"#\d+|\b(?i:ticket|task|item|issue|pr|pull request)\s+\d+\b|\b[A-Z]{2,}-\d{2,}\b")
+STEP = re.compile(r"\d+[.)]\s+\S")
+CHECKED = re.compile(r"\bchecked\b", re.I)
+
+
+def max_words(root=Path(".")):
+    try:
+        return int(json.loads((root / ".claude/stack.json").read_text())["reply"]["max_words"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 120
+
+
+def lint(text, limit=120):
+    lines = text.splitlines()
+    cut = next((i for i, x in enumerate(lines) if x.strip().lower().startswith("<details")), len(lines))
+    above = [x.strip() for x in lines[:cut] if x.strip()]
+    if not above:
+        return ["reply is empty"]
+    rest, problems = above[1:], []
+    head = re.sub(r"[#*_:]", "", above[0]).strip().lower()
+    if head == "what you need to do":
+        steps = []
+        while rest and STEP.match(rest[0]):
+            steps.append(rest.pop(0))
+        if not steps:
+            problems.append("no numbered steps")
+        problems += [f"step has no link: {s}" for s in steps if not LINK.search(s)]
+    elif head != "nothing needed from you.":
+        problems.append("open with 'What you need to do' or 'Nothing needed from you.'")
+    if sum(bool(CHECKED.search(x)) for x in rest) > 3:
+        problems.append("more than 3 what-happened lines")
+    problems += [f"no checked label or link: {x}"
+                 for x in rest if not (CHECKED.search(x) or LINK.search(x))]
+    if len(" ".join(above).split()) > limit:
+        problems.append(f"over {limit} words above Details")
+    fenced = False
+    for line in lines:
+        if line.strip().startswith("```"):
+            fenced = not fenced
+        elif not fenced:
+            problems += [f"name it in words: {m.group(0)}" for m in unnamed(line)]
+    return problems
+
+
+def unnamed(line):
+    for m in LABEL.finditer(line):
+        link = next((k for k in LINK.finditer(line) if k.start() <= m.start() < k.end()), None)
+        if not (re.match(r"\s*\(", line[m.end():]) or (link and len(link.group(1).split()) > 2)):
+            yield m
+
+
+if __name__ == "__main__":
+    problems = lint(sys.stdin.read(), max_words())
+    if problems:
+        print("\n".join(problems))
+    sys.exit(bool(problems))

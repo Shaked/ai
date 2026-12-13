@@ -4,11 +4,5 @@
     "over": [
       "long lines"
     ]
-  },
-  "plugins/templated-responses/skills/templated-responses/SKILL.md": {
-    "reason": "trim planned: long lines 11>0",
-    "over": [
-      "long lines"
-    ]
   }
 }

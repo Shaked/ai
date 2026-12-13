@@ -1,6 +1,6 @@
 {
   "name": "templated-responses",
-  "description": "Write concise final responses with a TLDR, numbered next steps, human blockers, and runnable instructions when relevant.",
+  "description": "Owner replies: action first, three checked lines, details behind a link.",
   "author": {
     "name": "Shaked"
   }
