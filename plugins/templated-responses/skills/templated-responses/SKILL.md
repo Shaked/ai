@@ -24,5 +24,7 @@ Finish the work first. A format the user requires wins.
 - Read pstack's `principle-never-block-on-the-human` SKILL.md and follow it for reversible work. Ask the owner
   only about money, secrets, deleting data, or a decision no agent can make.
 
-Before sending, run `python3 scripts/reply_lint.py < reply.md` from the host repository root, with `scripts/` taken
-from this SKILL.md's folder. Fix each line it prints.
+Only GitHub comments end with the Claude Code footer.
+
+Before sending, run `python3 <skill dir>/scripts/reply_lint.py < reply.md` from the host root and fix each
+line it prints (`<skill dir>` is this folder).

@@ -82,8 +82,26 @@ class Golden(Base):
 
     def test_title_is_cut_to_120(self):
         cfg = notify.load_config(self.config())
-        args = notify.parse(CASES["needs-you"][:-2] + ["--title", "x" * 300])
-        self.assertEqual(len(notify.build(cfg, args, plain=True).splitlines()[1]), 120)
+        args = notify.parse(CASES["incident"][:-4] + ["--title", "x" * 300])  # incident shows the title as its headline
+        header = notify.build(cfg, args, plain=True).splitlines()[0]
+        self.assertEqual(header.count("x"), 119)  # cut to 120 with the ellipsis; link() then shows it as three dots
+
+    def test_needs_you_is_what_to_do_and_one_link(self):
+        cfg = notify.load_config(self.config())
+        args = notify.parse(CASES["needs-you"] + ["--link", "https://shop.example.net/status"])
+        text = notify.build(cfg, args, plain=True)
+        self.assertEqual(text.count("https://"), 1)
+        self.assertEqual(len(text.splitlines()), 2)
+        self.assertNotIn("Checkout", text)
+
+    def test_deploy_gate_and_fallback_to_status(self):
+        live = notify.parse(["--kind", "status", "--item", "1", "--headline-key", "deploy-live", "--title", "t"])
+        merged = notify.parse(["--kind", "status", "--item", "1", "--headline-key", "pr-merged", "--title", "t"])
+        self.assertEqual(notify.gate(live), "deploy")
+        self.assertEqual(notify.gate(merged), "status")
+        self.assertFalse(notify.load_config(self.config(kinds={"status": False}))["kinds"]["deploy"])
+        self.assertTrue(notify.load_config(self.config(kinds={"status": True}))["kinds"]["deploy"])
+        self.assertFalse(notify.load_config(self.config(kinds={"status": True, "deploy": False}))["kinds"]["deploy"])
 
     def test_hygiene_of_goldens(self):
         shaped = re.compile(r"\d{6,}:[\w-]{20,}|-?\d{9,}|session_\w+|[\w.+-]+@[\w-]+\.\w+|@\w|/home/")

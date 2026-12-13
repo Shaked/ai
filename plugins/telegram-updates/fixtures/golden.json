@@ -4,8 +4,8 @@
     "plain": "✅ shop · Production is live https://github.com/example/app/actions/runs/1\n9f3c2a1 Add saved carts"
   },
   "shop/needs-you": {
-    "html": "🙋 <b>shop</b> · <a href=\"https://github.com/example/app/pull/42#issuecomment-5001\">A PR needs you</a>\nCheckout fails for [email]\nNeeds you: Pick plan A or plan B, as [user] asked",
-    "plain": "🙋 shop · A PR needs you https://github.com/example/app/pull/42#issuecomment-5001\nCheckout fails for [email]\nNeeds you: Pick plan A or plan B, as [user] asked"
+    "html": "🙋 <b>shop</b> · <a href=\"https://github.com/example/app/pull/42#issuecomment-5001\">A PR needs you</a>\nNeeds you: Pick plan A or plan B, as [user] asked",
+    "plain": "🙋 shop · A PR needs you https://github.com/example/app/pull/42#issuecomment-5001\nNeeds you: Pick plan A or plan B, as [user] asked"
   },
   "shop/handoff": {
     "html": "📦 <b>shop</b> · <a href=\"https://github.com/example/app/issues/43#issuecomment-5002\">Handoff: Search &lt;beta&gt; &amp; filters</a>\nTL;DR: search ships behind a flag; logs stay in [path]\nNeeds you: Turn on the flag when ready",
@@ -20,8 +20,8 @@
     "plain": "✅ Notes <App> · Production is live https://github.com/example/app/actions/runs/1\n9f3c2a1 Add saved carts"
   },
   "notes/needs-you": {
-    "html": "🙋 <b>Notes &lt;App&gt;</b> · <a href=\"https://github.com/example/app/pull/42#issuecomment-5001\">A PR needs you</a>\nCheckout fails for [email]\nNeeds you: Pick plan A or plan B, as [user] asked",
-    "plain": "🙋 Notes <App> · A PR needs you https://github.com/example/app/pull/42#issuecomment-5001\nCheckout fails for [email]\nNeeds you: Pick plan A or plan B, as [user] asked"
+    "html": "🙋 <b>Notes &lt;App&gt;</b> · <a href=\"https://github.com/example/app/pull/42#issuecomment-5001\">A PR needs you</a>\nNeeds you: Pick plan A or plan B, as [user] asked",
+    "plain": "🙋 Notes <App> · A PR needs you https://github.com/example/app/pull/42#issuecomment-5001\nNeeds you: Pick plan A or plan B, as [user] asked"
   },
   "notes/handoff": {
     "html": "📦 <b>Notes &lt;App&gt;</b> · <a href=\"https://github.com/example/app/issues/43#issuecomment-5002\">Handoff: Search &lt;beta&gt; &amp; filters</a>\nTL;DR: search ships behind a flag; logs stay in [path]\nNeeds you: Turn on the flag when ready",

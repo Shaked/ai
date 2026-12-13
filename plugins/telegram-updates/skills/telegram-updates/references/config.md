@@ -10,7 +10,7 @@ Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Ot
 | `appName` | repository name | Shown in bold, cut to 40. |
 | `siteUrl`, `previewUrl` | none | https only; their hosts join the link allowlist. |
 | `transport` | `actions` | `direct` sends and keeps local state for rate and dedupe. `actions` runs in a workflow and reads the workflow's own runs instead ([rules.md](rules.md)). |
-| `kinds` | needs-you, incident on; handoff, status off | Which kinds send. |
+| `kinds` | needs-you, incident on; deploy, handoff, status off | Which kinds send. `deploy` is production-live status; unset, it follows `status` (older configs). |
 | `labels` | `{}` | `needsYou` (default `owner`) and `parked` (default `parked`) label names for `needs_you.py`. |
 | `settleSeconds` | `300` | Wait before the needs-you decision, 0 to 3600. |
 | `quietHours` | none | `{"start": "22:00", "end": "07:00", "tz": "<IANA zone>"}`, times as `HH:MM`. |
@@ -18,9 +18,9 @@ Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Ot
 | `rate` | `{"perHour": 6, "perItemPerDay": 1}` | See [rules.md](rules.md). |
 | `headlines` | `{}` | Extra status headlines: `{"<key>": "<words>"}`. |
 
-Shared top-level keys read here: `repo` (`owner/name`), `ownerLogin` and `ownerName` (both never sent).
+Shared top-level keys read here: `repo`, `ownerLogin` and `ownerName` (never sent).
 
-An unknown key in `telegram`, or any key starting with `allow` (in `telegram` at any depth, or at the top level), stops the script with `ERR:config <key>`, as does a value of the wrong type. The API host is fixed in the script; no key or variable changes it.
+An unknown key in `telegram`, or a key starting with `allow` at any depth, stops the script with `ERR:config <key>`, as does a value of the wrong type. The API host is fixed in the script.
 
 ## Example
 
@@ -31,11 +31,9 @@ An unknown key in `telegram`, or any key starting with `allow` (in `telegram` at
   "telegram": {
     "enabled": true,
     "appName": "<App>",
-    "siteUrl": "https://<site host>",
     "transport": "direct",
-    "kinds": {"needs-you": true, "incident": true, "handoff": true, "status": false},
-    "quietHours": {"start": "22:00", "end": "07:00", "tz": "<Area/City>"},
-    "headlines": {"cart-live": "Cart is live"}
+    "kinds": {"needs-you": true, "incident": true, "deploy": false, "handoff": true, "status": false},
+    "quietHours": {"start": "22:00", "end": "07:00", "tz": "<Area/City>"}
   }
 }
 ```

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build and send one short Telegram message. Run as `python3 -I notify.py`. Stdlib only.
 
-Prints one line: `notify sent`, `notify skipped: <reason>`, `notify failed: <status or class>`.
-Never prints the token or the chat id. NOTIFY_DRY_RUN=1 prints the text and sends nothing.
+Prints `notify sent`, `notify skipped: <reason>` or `notify failed: <status or class>`. Never prints the token
+or chat id. NOTIFY_DRY_RUN=1 sends nothing.
 """
 
 import argparse
@@ -36,7 +36,7 @@ ASK_HEADLINES = {"issue": "An issue needs you", "pr": "A PR needs you"}  # never
 DEFAULTS = {
     "enabled": False, "tokenEnv": "TELEGRAM_BOT_TOKEN", "chatEnv": "TELEGRAM_CHAT_ID",
     "appName": "", "siteUrl": "", "previewUrl": "", "transport": "actions",
-    "kinds": {"needs-you": True, "incident": True, "handoff": False, "status": False},
+    "kinds": {"needs-you": True, "incident": True, "handoff": False, "status": False, "deploy": False},
     "labels": {}, "settleSeconds": 300, "quietHours": None,
     "quietMode": {"incident": "loud", "needs-you": "silent", "handoff": "silent", "status": "skip"},
     "rate": {"perHour": 6, "perItemPerDay": 1}, "headlines": {},
@@ -70,7 +70,7 @@ def clean(value, limit):
 
 
 def secret_values(cfg, env):
-    """The configured token and chat id and their parts, longest first; read only to hide them."""
+    """Token and chat id, and their parts, longest first; read only to hide them."""
     found = set()
     for name in (cfg["tokenEnv"], cfg["chatEnv"], "GITHUB_TOKEN"):
         value = env.get(name, "")
@@ -161,6 +161,8 @@ def load_config(path):
             cfg[key].update(value)
         else:
             cfg[key] = value
+    if "deploy" not in (tg.get("kinds") or {}):
+        cfg["kinds"]["deploy"] = cfg["kinds"]["status"]  # unset: deploy follows status
     for key in SHARED:
         cfg[key] = data.get(key, "") if isinstance(data.get(key, ""), str) else ""
     for key in ("tokenEnv", "chatEnv"):
@@ -198,8 +200,13 @@ def link(url, label, cfg, plain):
     return f'<a href="{html.escape(url)}">{html.escape(label)}</a>' if ok else html.escape(label)
 
 
+def gate(args):
+    """The kinds key that gates a send: `deploy` for production-live status."""
+    return "deploy" if args.kind == "status" and args.headline_key == "deploy-live" else args.kind
+
+
 def build(cfg, args, plain=False):
-    """Return the message text; at most five lines."""
+    """Return the message text, at most five lines."""
     hide = {"names": (cfg["ownerLogin"], cfg["ownerName"]), "secrets": cfg["secrets"]}
     esc = (lambda s: s) if plain else html.escape
     title = scrub(args.title, 120, **hide)
@@ -223,16 +230,14 @@ def build(cfg, args, plain=False):
         commit = re.sub(r"[^0-9a-f]", "", (args.commit or "").lower())[:7]
         lines.append(esc(f"{commit} {title}".strip()))
     elif kind == "needs-you":
-        lines.append(esc(title))
-        ask = scrub(args.line, 120, **hide) or "open it and answer"
-        lines.append(esc(f"Needs you: {ask}"))
+        lines.append(esc(f"Needs you: {scrub(args.line, 120, **hide) or 'open it and answer'}"))
     else:
         fact = scrub(args.line, 200 if kind == "handoff" else 120, **hide)
         if fact:
             lines.append(esc(fact))
         if args.needs:
             lines.append(esc("Needs you: " + scrub(args.needs, 120, **hide)))
-    extra = [link(u, https_host(u, cfg["secrets"]) or "link", cfg, plain) for u in args.link[:3]]
+    extra = [] if kind == "needs-you" else [link(u, https_host(u, cfg["secrets"]) or "link", cfg, plain) for u in args.link[:3]]
     if extra:
         lines.append(" · ".join(extra))
     return "\n".join(line for line in lines if line.strip())[:4000]
@@ -317,7 +322,7 @@ def post(token, method, fields):
 
 
 def as_json(raw):
-    """The reply body as a dict; {} when it is not JSON. A 200 counts as sent whatever the body."""
+    """The reply body as a dict, {} when not JSON; a 200 counts as sent."""
     try:
         body = json.loads(raw or b"{}")
     except ValueError:
@@ -355,14 +360,14 @@ def run_time(value):
 
 
 def run_rows(env, key, now, fetch):
-    """(key, time) rows from this workflow's successful runs in the last two days; None when unreadable.
+    """(key, time) rows of this workflow's successful runs in two days; None when unreadable.
 
-    A run's name is `notify <key>`. A successful earlier attempt of this same run counts as a row for key.
+    A run named `notify <key>` counts for key, and so does a successful earlier attempt of this run.
     """
     repo, token = env.get("GITHUB_REPOSITORY", ""), env.get("GITHUB_TOKEN", "")
     workflow = env.get("NOTIFY_WORKFLOW_FILE", "") or "notify-dispatch.yml"
     run_id, attempt = env.get("GITHUB_RUN_ID", ""), env.get("GITHUB_RUN_ATTEMPT", "") or "1"
-    # Outside a workflow run there is no run list to dedupe against: fail safe rather than send without limit.
+    # Outside a workflow run: fail safe, there is no run list.
     if not (env.get("GITHUB_ACTIONS") == "true" and re.fullmatch(r"[0-9]{1,20}", run_id)
             and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo) and ".." not in repo and token
             and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}\.ya?ml", workflow)
@@ -431,7 +436,7 @@ def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", args.item):
         print("ERR:input item")
         return fail
-    if not cfg["enabled"] or not cfg["kinds"].get(args.kind):
+    if not cfg["enabled"] or not cfg["kinds"].get(gate(args)):
         print("notify skipped: disabled")
         return 0
     cfg["secrets"] = secret_values(cfg, env)
@@ -453,8 +458,7 @@ def main(argv=None, env=None, sender=post, now=None, fetch=github_get):
         if rows is None:
             print("notify skipped: could not read runs")
             return 0
-        # A labels run that skipped still ends as success, so it would use up perItemPerDay for nothing;
-        # needs-you is exempt here (needs_you.py's "already announced" stops a repeat).
+        # A skipped label run still succeeds and would use up perItemPerDay; needs-you is exempt ("already announced" stops repeats).
         per_item = args.kind != "needs-you"
         return send_once(cfg, args, env, sender, now, key, rows, message, fail, None, per_item)
     key = f"{args.kind}:{cfg['repo']}#{args.item}:{marker}"
