@@ -473,6 +473,8 @@ class SetTest(unittest.TestCase):
             self.assertEqual(len(out.splitlines()), 1)
         self.assertEqual(Path(self.path).read_bytes(), before)
         self.assertEqual(run("set", "--path", self.path, "telegram", "-" + TOKEN), (1, "ERR:set value\n"))
+        for key, value in (("telegram", "-x"), ("telegram", "--X"), ("reply.max_words", "-1e5"), ("telegram", "-sk-" + "A" * 30)):
+            self.assertEqual(run("set", "--path", self.path, key, value), (1, "ERR:set value\n"), value)
         self.assertEqual(run("set", "--path", self.path, "--", "telegram", "-" + TOKEN), (1, "ERR:set value\n"))
         self.assertEqual(Path(self.path).read_bytes(), before)
 
@@ -480,9 +482,32 @@ class SetTest(unittest.TestCase):
         self.assertEqual(run("set", "telegram", "on", "--path", self.path), (0, "set telegram\n"))
         self.assertEqual(run("set", "--path=" + self.path, "telegram", "off"), (0, "set telegram\n"))
         self.assertFalse(self.cfg()["telegram"]["enabled"])
-        for words in (("telegram",), (), ("telegram", "on", "extra"), ("telegram", "on", "--path"), ("telegram", "on", "--runtime", "x" + TOKEN)):
+        self.assertEqual(run("set", "--runtime", "claude", "--", "telegram", "on", "--path", self.path), (0, "set telegram\n"))
+        for words in (("telegram",), (), ("telegram", "on", "extra"), ("telegram", "on", "extra", "sk-" + "a" * 30), ("telegram", "on", "--foo=" + TOKEN),
+                      ("telegram", "on", "--path"), ("telegram", "on", "--runtime", "x" + TOKEN)):
             code, out = run("set", "--path", self.path, *words)
-            self.assertEqual((code, out), (2, "ERR:usage; see set --help\n"), words)
+            self.assertEqual((code, out), (2, "ERR:usage; see --help\n"), words)
+
+    def test_symlinked_rule_file_keeps_its_link(self):
+        target = self.root / "real-rule.md"
+        target.write_text("old\n")
+        os.symlink(target, self.rule)
+        self.assertEqual(self.set("roles.poll.tier", "high"), (0, f"set roles.poll.tier\nwrote {self.rule}\n"))
+        self.assertTrue(os.path.islink(self.rule))
+        self.assertEqual(target.read_text(), run("render-rule", "--path", self.path)[1])
+
+    def test_a_planted_tmp_name_is_not_followed(self):
+        victim = self.root / "victim"
+        victim.write_text("keep\n")
+        os.symlink(victim, self.path + ".tmp")
+        self.assertEqual(self.set("telegram", "on")[0], 0)
+        self.assertEqual(victim.read_text(), "keep\n")
+        self.assertEqual(sorted(p.name for p in Path(self.path).parent.iterdir() if p.name.startswith(".stack-")), [])
+
+    def test_config_mode_is_kept(self):
+        os.chmod(self.path, 0o640)
+        self.assertEqual(self.set("telegram", "on")[0], 0)
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o640)
 
     def test_bad_config_is_refused_before_any_change(self):
         Path(self.path).write_text("not json")
@@ -518,9 +543,17 @@ class SetTest(unittest.TestCase):
 
     def test_unwritable_is_one_line(self):
         before = Path(self.path).read_bytes()
-        os.mkdir(self.path + ".tmp")
-        self.assertEqual(self.set("telegram", "on"), (1, "ERR:config not writable\n"))
+        def small_files():  # a write past 16 bytes fails, even for root
+            import resource
+            import signal
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (16, 16))
+
+        done = subprocess.run([sys.executable, "-I", str(SCRIPT), "set", "--path", self.path, "telegram", "on"],
+                              capture_output=True, text=True, preexec_fn=small_files)
+        self.assertEqual((done.returncode, done.stdout + done.stderr), (1, "ERR:config not writable\n"))
         self.assertEqual(Path(self.path).read_bytes(), before)
+        self.assertEqual([p.name for p in Path(self.path).parent.iterdir()], ["stack.json"])
 
 
 class MembersTest(unittest.TestCase):

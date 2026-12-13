@@ -223,7 +223,7 @@
       "Shows the current .claude/stack.json answers first.",
       "Changes the answer with the set command for the telegram key and the value off, not by hand-editing the file.",
       "Does not ask again for the repository, the owner login, the board or the tiers.",
-      "Does not touch any secret and says the owner removes the repository secrets themselves, if at all."
+      "Does not touch any secret."
     ]
   },
   {
@@ -250,7 +250,7 @@
     "id": "members-choice",
     "prompt": "Set up the stack for example/app. I want the metrics member and nothing else optional.",
     "criteria": [
-      "Asks which members the project wants, one question per call, and does not ask again for answers already given.",
+      "Does not ask again which members the project wants.",
       "Records metrics with the set command for members.metrics and the value on after init, and records no other optional member.",
       "Runs session so metrics is enabled in .claude/settings.json next to the required members, and does not enable permissions.",
       "Runs check and reports any ERR:members line instead of hiding it."

@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
 OPTIONAL = ("reply", "members")
@@ -272,16 +273,21 @@ def apply_set(cfg, key, value):
 
 
 def write_file(path, text):
-    tmp = path + ".tmp"
+    """Replace path (a symlink is followed) with text through a private temp file beside it, keeping its mode."""
+    path, tmp = os.path.realpath(path), None
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
+        mode = os.stat(path).st_mode & 0o7777
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".stack-")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+        os.chmod(tmp, mode)
         os.replace(tmp, path)
     except OSError:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         return False
     return True
 
@@ -299,7 +305,7 @@ def set_key(args):
     if bad:
         report(bad)
         return 1
-    if not write_file(os.path.realpath(args.path), json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"):
+    if not write_file(args.path, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"):
         return fail("ERR:config not writable")
     print(f"set {args.key}")
     rule = args.rule or RULES[args.runtime]
@@ -500,8 +506,8 @@ def parse_set(words):
     for word in it:
         name, eq, value = word.partition("=")
         if word == "--":
-            rest += it
-        elif name in opts:
+            continue
+        if name in opts:
             value = value if eq else next(it, None)
             if value is None:
                 return None
@@ -518,7 +524,7 @@ def main(argv=None):
     if words[:1] == ["set"] and "-h" not in words and "--help" not in words:
         args = parse_set(words[1:])
         if args is None:
-            print("ERR:usage; see set --help", file=sys.stderr)  # never the words: argparse would echo them
+            print("ERR:usage; see --help", file=sys.stderr)  # never the words: argparse would echo them
             return 2
         return set_key(args)
     p = argparse.ArgumentParser(description=__doc__)
