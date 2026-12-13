@@ -48,6 +48,7 @@ python3 -I <skill dir>/scripts/notify.py --kind needs-you --item 42 --headline-k
 
 `--message <file>` sends any kind from a JSON message ([schema](references/message.schema.json)); `--kind` must match it.
 `--use-file <file>` (a changelog entry or PR body) gives "Try it" from its first two `Use:` lines.
+Never write `howTo` yourself; it comes only from `--use-file`.
 A picture is a PNG path in the checkout; if it fails, the text goes alone.
 
 It prints one line: `notify sent`, `notify skipped: <reason>` (disabled, quiet hours, rate, duplicate, no Telegram secrets, could not read runs),

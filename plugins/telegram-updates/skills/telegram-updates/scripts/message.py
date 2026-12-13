@@ -21,7 +21,7 @@ STATUS_HEADLINES = {
     "review-started": "Review started", "pr-merged": "PR merged",
     "release-published": "Release published", "issue-closed": "Issue closed",
 }
-ASK_HEADLINES = {"issue": "An issue needs you", "pr": "A PR needs you"}  # never from config
+ASK_HEADLINES = {"issue": "An issue needs you", "pr": "A PR needs you"}  # the flags never read config here; a message file may (headlines[kind])
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 INVISIBLE = re.compile(r"[­؜᠎​-‏‪-‮⁠-⁩﻿]")
 SCRUB = [
@@ -117,8 +117,8 @@ def problems(value, schema, path="message"):
     return out
 
 
-def clean_title(raw):
-    """The change in plain words: no number, type prefix or '(Implements #n)'; first letter capital; 120."""
+def clean_title(raw, limit=120, capital=True):
+    """The change in plain words: no number, type prefix or '(Implements #n)'; first letter capital; cut to limit."""
     title = raw.strip()
     while True:
         before = title
@@ -127,10 +127,9 @@ def clean_title(raw):
         if title == before:
             break
     first = title.split(" ", 1)[0]
-    # "iPhone" and a 7-character commit id (a status title starts with one) keep their case
-    if not re.search(r"[A-Z]", first[1:]) and not re.fullmatch(r"[0-9a-f]{7}", first):
+    if capital and not re.search(r"[A-Z]", first[1:]):  # "iPhone" keeps its case
         title = title[:1].upper() + title[1:]
-    return title[:120].rstrip()
+    return title[:limit].rstrip()
 
 
 def squash(text):
@@ -193,7 +192,9 @@ def prepare(message, cfg):
 
     out = {"kind": message["kind"], "app": clean(message["app"], 40)}
     out["headline"] = {"text": hid(message["headline"]["text"], 120), "url": message["headline"]["url"]}
-    out["title"] = clean_title(hid(message.get("title", ""), 1000))
+    commit = re.sub(r"[^0-9a-f]", "", message.get("commit", ""))[:7]  # only from_flags sets it; a file cannot
+    title = clean_title(hid(message.get("title", ""), 1000), 119 - len(commit) if commit else 120, not commit)
+    out["title"] = f"{commit} {title}".strip()
     out["facts"] = [f for f in (hid(t, 300) for t in message.get("facts", [])) if f]
     out["needsYou"] = hid(message.get("needsYou", ""), 120)
     out["howTo"] = [t for t in (hid(t, 140) for t in message.get("howTo", [])) if t]
@@ -270,8 +271,8 @@ def from_flags(cfg, args):
         headline = title
     out = {"kind": kind, "app": cfg["app"], "headline": {"text": headline, "url": args.url}}
     if kind == "status":
-        commit = re.sub(r"[^0-9a-f]", "", (args.commit or "").lower())[:7]
-        out["title"] = f"{commit} {title}".strip()
+        out["commit"] = re.sub(r"[^0-9a-f]", "", (args.commit or "").lower())[:7]
+        out["title"] = title
     elif kind == "needs-you":
         out["needsYou"] = scrub(args.line, 120, **hide) or "open it and answer"
     else:
