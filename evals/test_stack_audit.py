@@ -456,10 +456,15 @@ class Report(unittest.TestCase):
         os.symlink("/etc/hostname", tree.dir / "events/session_own/R-3.json")
         tree.write("events/session_own/A-1.json", json.dumps({"ccr": {"data": [5, "x", {"created_at": "bad", "user": {}}, {"created_at": "2026-12-12T01:00:00Z", "dance": {}}]}}))
         out = tree.out()
-        for line in ("files over 8 MiB: 1", "files that are not valid JSON or are nested too deep: 2", "files with an unknown shape: 1",
-                     "files that are not regular files: 1", "files that could not be opened (missing, a link or no access): 1",
-                     "events that are not objects: 2", "events with an unknown shape: 1", "events of an unknown kind (dance): 1"):
+        for line in ("files over 8 MiB: 1", "files with an unknown shape: 1", "files that are not regular files: 1",
+                     "files that could not be opened (missing, a link or no access): 1", "events with an unknown shape: 1",
+                     "events of an unknown kind (dance): 1"):
             self.assertIn(line, out)
+        # The 100,000-deep list is a JSON error where the parser's recursion limit stops it and a nested list where it does not
+        # (it differs between Pythons and builds): either way it is counted once, and nothing crashes.
+        invalid = int(re.search(r"files that are not valid JSON or are nested too deep: (\d)", out).group(1))
+        loose = int(re.search(r"events that are not objects: (\d)", out).group(1))
+        self.assertIn((invalid, loose), ((2, 2), (1, 3)))
         tree = Tree(self)
         tree.session("own")
         for i in range(AUDIT.MAX_FILES + 5):
@@ -555,6 +560,7 @@ class Report(unittest.TestCase):
     def test_hostile_json_never_crashes(self):
         deep = "[" * 200000 + "]" * 200000
         docs = {
+            "nested but parseable": "[" * 500 + "]" * 500, "nested objects, parseable": '{"ccr": {"data": [' + '{"a":' * 500 + "1" + "}" * 500 + "]}}",
             "deep": deep, "deep objects": '{"a":' * 100000 + "1" + "}" * 100000, "big int": "1" + "0" * 100000, "nan": "[NaN, Infinity]",
             "null": "null", "string": '"x"', "number": "5", "empty": "", "binary": b"\xff\xfe\x00\x01", "bom": b"\xef\xbb\xbf{}",
             "huge string": json.dumps({"ccr": {"data": [{"created_at": "2026-12-12T01:00:00Z", "user": {"internal_anthropic_catchall": {"message": {"content": "x " * 3000000}}}}]}}),
