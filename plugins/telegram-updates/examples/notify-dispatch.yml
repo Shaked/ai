@@ -1,4 +1,3 @@
-# Copy to .github/workflows/notify-dispatch.yml, and notify.py and needs_you.py to .github/telegram-updates/.
 # An agent runs it with only a kind and an item number; this workflow reads the item and builds the text.
 # Every value from the inputs or GitHub is data: it reaches the scripts only through env and "$VAR".
 name: notify-dispatch

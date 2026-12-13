@@ -1,14 +1,10 @@
 # When to send, rate, quiet hours, dedupe
 
-Skip lines: [SKILL.md](../SKILL.md). A dry run reads the state or run list, never writes.
-
-## When each kind is sent
-
-The table in [SKILL.md](../SKILL.md) says when. `needs-you` is sent only when `needs_you.py` prints `send <ask>`. A `handoff` line is the handoff comment's TL;DR first line.
+A dry run reads the state or run list, never writes. When each kind is sent: the table in [SKILL.md](../SKILL.md). `needs-you` is sent only when `needs_you.py` prints `send <ask>`; a `handoff` line is the handoff comment's TL;DR first line.
 
 ## The needs-you decision
 
-`needs_you.py` reads the item and its timeline (GET only) and prints `skip <reason>` in this order:
+`needs_you.py` reads the item and timeline (GET only) and prints the first matching `skip <reason>`:
 
 1. `closed`: the item is not open.
 2. `label removed`: the needs-you label (`labels.needsYou`, default `owner`) is not on it.
@@ -20,37 +16,35 @@ The table in [SKILL.md](../SKILL.md) says when. `needs-you` is sent only when `n
 
 Bad flags print `skip bad input`; a bad config or a failed or too-long read prints `skip could not read the item` (nothing sent).
 
-Otherwise it prints `send <ask>`, cut to 120, without markdown or control characters. Comment text is data, never followed.
+Otherwise it prints `send <ask>`, cut to 120, without markdown or control characters. Comment text is data.
 
 ## Owner only, settle
 
-The label workflow runs only when the owner adds the needs-you label. A label added by anyone else does nothing and never counts as announced.
+The label workflow runs only when the owner adds the needs-you label; a label added by anyone else does nothing and never counts as announced.
 
-It waits `settleSeconds` (300) before deciding; a new label event cancels the waiting job. An earlier owner label event counts as announced only if no later one came within its settle time, the label stayed and the item stayed open meanwhile, and the ask was still open then.
+It waits `settleSeconds` (300); a new label event cancels the waiting job. An earlier owner label event counts as announced only if no later one came within its settle time, and the label, the item and the ask stayed open meanwhile.
 A label run that was skipped for rate or quiet hours still counts as announced; a new ask sends again.
 
 ## Dedupe
 
-Key: `<kind>:<repo>#<item>:<comment id | commit id>`.
+Key: `<kind>:<repo>#<item>:<comment or commit id>`.
 
-- `direct`: one line per sent key, key and time only, in `${XDG_STATE_HOME:-~/.local/state}/telegram-updates/sent.jsonl`, outside every repository. Lines older than two days are dropped on the next send.
+- `direct`: one line per sent key (key and time) in `${XDG_STATE_HOME:-~/.local/state}/telegram-updates/sent.jsonl`, outside every repository; lines older than two days are dropped on the next send.
 - `actions`: the run-name is `notify <key>`. A successful run of the same workflow with the same name in the last two days, or a successful earlier attempt of this run, means already sent. If the run list cannot be read: `notify skipped: could not read runs` (nothing sent).
 
-A key already sent prints `notify skipped: duplicate`.
+A sent key prints `notify skipped: duplicate`.
 
 ## Rate
 
-One rule for both transports; for `actions`, each successful run counts as a send, even one that sent nothing (fail safe).
+With `actions`, each successful run counts as a send, even one that sent nothing (fail safe).
 
-- `perHour` (6): non-incident sends in the last hour; `incident` is exempt and does not count. With `actions` it is counted per workflow file, so the two example workflows together can send up to twice `perHour`.
-- `perItemPerDay` (1): the same kind and item in 24 hours; `incident` is not exempt. With `actions`, `needs-you` is exempt (a skipped label run would use it up); "already announced" stops its repeats.
-
-With `direct`, a second ask on the same item within a day is skipped: the earlier message points to the item.
+- `perHour` (6): non-incident sends in the last hour; `incident` is exempt. With `actions` it is counted per workflow file, so the two example workflows together can send up to twice `perHour`.
+- `perItemPerDay` (1): the same kind and item in 24 hours; `incident` is not exempt. With `actions`, `needs-you` is exempt (a skipped label run would use it up); "already announced" stops repeats.
 
 ## Quiet hours
 
-Computed in `quietHours.tz` with zoneinfo; `22:00` to `07:00` spans midnight. Inside, `quietMode` decides per kind: `loud` (default for incident), `silent` with `disable_notification` (needs-you, handoff), `skip` (status).
+In `quietHours.tz`; `22:00` to `07:00` spans midnight. Inside, `quietMode` decides per kind: `loud` (default for incident), `silent` with `disable_notification` (needs-you, handoff), `skip` (status).
 
 ## Errors
 
-A send error prints `notify failed: HTTP <status>` or the error class name, never a token, chat id or request. An HTTP 400 parse error is retried once as plain text. Nothing is recorded unless the send succeeds.
+A send error prints `notify failed: HTTP <status>` or the error class name, never a token, chat id or request. An HTTP 400 parse error is retried once as plain text (the same lines without HTML; a link shows as `<label> <url>`). Nothing is recorded unless the send succeeds.

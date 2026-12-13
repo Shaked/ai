@@ -1,4 +1,3 @@
-# Copy to .github/workflows/notify-labels.yml, and notify.py and needs_you.py to .github/telegram-updates/.
 # Sends one needs-you message when the owner adds the needs-you label and the item still waits for them.
 # Every value from the event is data: it reaches the scripts only through env and "$VAR", never ${{ }} in run.
 name: notify-labels
