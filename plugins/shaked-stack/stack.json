@@ -6,7 +6,7 @@
     {"name": "permissions", "required": false, "source": "Shaked/ai", "for": "read-only commands and queries never prompt"},
     {"name": "code-for-capabilities", "required": false, "source": "Shaked/ai", "for": "code and policy review"},
     {"name": "feature-flags", "required": false, "source": "Shaked/ai", "for": "multi-value feature flags"},
-    {"name": "task-janitor", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "clean up finished tasks"},
+    {"name": "task-janitor", "required": false, "source": "Shaked/ai", "for": "clean up finished tasks"},
     {"name": "reply-style", "required": false, "source": "merged into templated-responses", "for": "old name, removed in the next version"},
     {"name": "metrics", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "usage numbers"},
     {"name": "pr-workflow", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "pull request flow"},
