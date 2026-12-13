@@ -1,6 +1,6 @@
 # Edit
 
-Print `.claude/stack.json`. Ask only what the owner changes, one question per call, current answers as defaults. Per answer:
+Print `.claude/stack.json`. Ask only what the owner changes, current answers as defaults. Per answer:
 
 `python3 -I '<skill dir>/scripts/stack-config.py' set '<key>' '<value>'`
 

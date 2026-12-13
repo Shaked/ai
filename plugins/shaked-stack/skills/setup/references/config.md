@@ -1,6 +1,6 @@
 # `.claude/stack.json`
 
-Written by `stack-config.py init` and `set`. These keys and no others:
+Written by `stack-config.py init` and `set`. These keys:
 
 | Key | Meaning |
 | - | - |
