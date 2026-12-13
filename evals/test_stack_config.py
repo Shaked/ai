@@ -472,9 +472,9 @@ class SetTest(unittest.TestCase):
             self.assertNotIn("aaaa", out)
             self.assertEqual(len(out.splitlines()), 1)
         self.assertEqual(Path(self.path).read_bytes(), before)
-        code, out = run("set", "--path", self.path, "telegram", "-" + TOKEN)
-        self.assertEqual(code, 2)
-        self.assertNotIn("aaaa", out)
+        self.assertEqual(run("set", "--path", self.path, "--", "telegram", "-" + TOKEN), (1, "ERR:set value\n"))
+        code, out = run("set", "--path", self.path, "--bogus-" + TOKEN, "telegram")
+        self.assertEqual((code, out), (2, "ERR:usage; see --help\n"))
 
     def test_bad_config_is_refused_before_any_change(self):
         Path(self.path).write_text("not json")
