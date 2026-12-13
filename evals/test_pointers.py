@@ -86,7 +86,8 @@ class PointerTest(unittest.TestCase):
 
     def test_an_abbreviation_does_not_split_a_skill_tool_sentence(self):
         req = required()
-        self.assertTrue(list(skill_tool_violations("Use the Skill tool, e.g. for ketchup.\n", req)))
+        _, name = sorted(req)[0]
+        self.assertTrue(list(skill_tool_violations(f"Use the Skill tool, e.g. for {name}.\n", req)))
 
 
 if __name__ == "__main__":

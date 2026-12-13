@@ -45,7 +45,7 @@ class WordsBudgetTest(unittest.TestCase):
     def test_max_md_did_not_grow_past_origin_main(self):
         base = base_max_md()
         if base is None:
-            self.skipTest("origin/main has no max_md to compare: no origin/main copy of evals/words-budget.json here, or no max_md key in it")
+            self.skipTest("no max_md on origin/main (file or key missing)")
         self.assertLessEqual(BUDGET["max_md"], base, "max_md grew past origin/main; the budget only shrinks")
 
     def test_no_origin_main_gives_no_base(self):
