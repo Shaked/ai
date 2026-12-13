@@ -44,7 +44,7 @@ the event holds a link to it.
 
 ## 4. An app's own runtime numbers and model calls ([rollup](references/rollup.md))
 The service does not take request numbers from other apps. An app that wants them keeps an hourly rollup per route
-template in its own database. The reference has the rules.
+template, tool or command in its own database. The reference has the rules.
 
 ## 5. Check it: dry run
 1. The collector has `--dry-run --repo <owner/name>`: it prints the batches it would send and sends nothing. It needs

@@ -4,7 +4,7 @@
 
 1. Read the PR's head sha from the API. Fill templates/validator-prompt.md with the PR, issue, sha, `validator.extraChecks` and `acceptedRed` from the config, and the [build checklist](build-checklist.md). Start it read-only on the validator role's model.
 2. A verdict counts only for its sha; a moved head voids it, so review again, always after a fix round.
-3. FAIL: send the blocking items as one fix round (actions.md). PASS: record the sha with the `reviewed` spec (`{"reviewed": {"<issue>": "<sha>"}}`), so the poll prints `GREEN ...:reviewed`.
+3. PASS: record the sha with the `reviewed` spec (`{"reviewed": {"<issue>": "<sha>"}}`), so the poll prints `GREEN ...:reviewed`.
 4. Notes needing the owner (owner-questions.md) go to the owner; no merge until they answer.
 
 ## Merge without asking
@@ -25,7 +25,7 @@ Run from the host repository root:
 bash <skill dir>/scripts/merge-at-sha.sh <previous merge sha, or -> <pr>:<validated sha>
 ```
 
-One pair per call. The script merges by merge commit at the sha, so GitHub refuses a moved head. On a `STOP` line, merge nothing more and put the reason on the board.
+The script merges by merge commit at the sha, so GitHub refuses a moved head. On a `STOP` line, merge nothing more and put the reason on the board.
 
 ## Deploy and production check
 
