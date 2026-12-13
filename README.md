@@ -197,6 +197,24 @@ codex plugin marketplace add Shaked/ai
 codex plugin add pr-workflow@shaked-plugins
 ```
 
+## Contract Tests
+
+[Contract Tests](plugins/contract-tests/skills/contract-tests/SKILL.md) is a method for end-to-end contract tests of a server and the clients that talk to it, run with no person, no client binary, no browser sign-in and no paid model call. It keeps the server real, mocks each human or binary step with a protocol speaker, follows discovery, uses one profile per client, fails on hidden spend and proves each write atomic and idempotent. It ships text only, no scripts. Helper names and paths come from the host's own short skill, which links to this one. It reads the same on Claude Code and on Codex.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install contract-tests@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add contract-tests@shaked-plugins
+```
+
 ## Local evals
 
 Sign in to Codex and Claude Code, then run `pre-commit install` with [pre-commit](https://pre-commit.com/#installation) installed. The hook runs for staged plugin, marketplace, or eval changes. Run `python3 evals/run.py` anytime and see `results.json` for the results.
