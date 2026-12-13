@@ -483,5 +483,57 @@ class SessionTest(unittest.TestCase):
         self.assertNotIn("claude plugin", codex)
 
 
+    def test_hook_added_once_and_existing_hook_kept(self):
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude/settings.json").write_text(json.dumps({"hooks": {"SessionStart": [
+            {"matcher": "startup", "hooks": [{"type": "command", "command": "echo mine"}]}]}}))
+        self.session()
+        self.session()
+        starts = self.settings()["hooks"]["SessionStart"]
+        commands = [h["command"] for group in starts for h in group["hooks"]]
+        self.assertEqual(commands.count('bash "$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh"'), 1)
+        self.assertIn("echo mine", commands)
+
+    def test_script_copied_once_and_never_overwritten(self):
+        self.session()
+        script = self.root / "scripts/cloud-plugins.sh"
+        self.assertEqual(script.read_text(), (PLUGIN / "skills/setup/templates/cloud-plugins.sh").read_text())
+        script.write_text("owner version\n")
+        self.assertEqual(self.session(), (0, ""))
+        self.assertEqual(script.read_text(), "owner version\n")
+
+    def test_template_is_valid_bash(self):
+        template = PLUGIN / "skills/setup/templates/cloud-plugins.sh"
+        result = subprocess.run(["bash", "-n", str(template)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_explicit_false_is_not_overwritten(self):
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude/settings.json").write_text(json.dumps({
+            "enabledPlugins": {"dispatcher-board@shaked-plugins": False}}))
+        self.session()
+        self.assertFalse(self.settings()["enabledPlugins"]["dispatcher-board@shaked-plugins"])
+        self.assertTrue(self.settings()["enabledPlugins"]["templated-responses@shaked-plugins"])
+
+    def test_missing_root_is_refused_and_not_created(self):
+        missing = self.root / "nope"
+        code, out = run("session", "--root", str(missing))
+        self.assertNotEqual(code, 0)
+        self.assertIn("ERR:root not a directory", out)
+        self.assertFalse(missing.exists())
+
+    def test_unwritable_settings_is_one_line(self):
+        (self.root / ".claude").write_text("a file, not a folder")
+        code, out = self.session()
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, "ERR:settings not writable; not changed\n")
+        self.assertEqual((self.root / ".claude").read_text(), "a file, not a folder")
+
+    def test_slash_form_of_worktrees_line_counts_as_present(self):
+        (self.root / ".gitignore").write_text("/.claude/worktrees\n")
+        self.session()
+        self.assertEqual((self.root / ".gitignore").read_text(), "/.claude/worktrees\n")
+
+
 if __name__ == "__main__":
     unittest.main()
