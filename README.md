@@ -161,6 +161,24 @@ codex plugin marketplace add Shaked/ai
 codex plugin add task-janitor@shaked-plugins
 ```
 
+## Metrics
+
+[Metrics emit](plugins/metrics/skills/metrics-emit/SKILL.md) joins a repository with a central metrics service (one line on its source list) and holds the event shape, its caps and the dry run. [Metrics read and act](plugins/metrics/skills/metrics-read-act/SKILL.md) reads the service's summary, decides what is a problem, names one cause, opens an issue from a template with the numbers and never changes a limit. The app name, repository and service addresses come from `.claude/metrics.json`, read by `scripts/metrics-config.py`; `scripts/finding-check.py` checks the issue body.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install metrics@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add metrics@shaked-plugins
+```
+
 ## PR Workflow
 
 [PR Workflow](plugins/pr-workflow/skills/pr-workflow/SKILL.md) is the order of work for an agent that changes a GitHub repository: scope, branch, commit, pull request, then read the checks. Its helper `agent-pr.sh` (`repo`, `branch`, `push`, `pr`, `checks`) calls the GitHub REST API through `gh api`, so it works in shallow clones and where GraphQL is blocked. It never merges and never runs a workflow. The repository comes from `AGENT_PR_REPO`, else `repo` in `.claude/stack.json`, else the `origin` remote. It needs `git`, `gh` and `python3`; a project keeps its own extras in a wrapper that calls the helper.
