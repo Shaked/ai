@@ -6,10 +6,13 @@ import shutil
 from pathlib import Path
 import subprocess
 import sys
+import re
 import tempfile
 import unittest
 
 import test_pointers
+import test_skill_budget
+import test_words_budget
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins/shaked-stack"
@@ -512,6 +515,16 @@ class SetTest(unittest.TestCase):
         for words in (("--runtime", secret, "telegram", "on", "-h"), ("--", "telegram", "on", secret, "-h"),
                       ("telegram", "on", secret, "--", "-h")):
             self.assertEqual(run("set", *words), (2, "ERR:usage; see --help\n"), words)
+        for argv in ((f"--runtime={secret}", "set", "telegram", "on"), (secret, "set"), ("set", secret), (secret, "set", "-h"),
+                     ("check", "--path", "x", secret, "set"), ("session", "--runtime", secret, "set")):
+            self.assertEqual(run(*argv), (2, "ERR:usage; see --help\n"), argv)
+
+    def test_other_usage_errors_are_still_argparse_errors(self):
+        for argv, text in ((("check", "--bogus"), "unrecognized arguments: --bogus"), (("session", "--runtime", "bogus"), "invalid choice: 'bogus'"),
+                           (("bogus",), "invalid choice: 'bogus'")):
+            code, out = run(*argv)
+            self.assertEqual(code, 2, argv)
+            self.assertIn(text, out)
 
     def test_a_failed_restore_is_reported(self):
         import importlib.util
@@ -827,6 +840,218 @@ class RequiresTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertTrue(out.startswith("ERR:requires missing pstack, "))
         self.assertEqual(len(out.splitlines()), 1)
+
+
+def module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("stack_config_start_test", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class StartDispatcherTest(unittest.TestCase):
+    TOOLS = ("poll.sh", "board-edit.py", "merge-at-sha.sh")
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name).resolve()
+        self.path = str(self.root / ".claude/stack.json")
+        self.board = self.root / ".claude/dispatcher-board.json"
+        self.skill = self.root / "skills/dispatcher-board"
+        run("init", "--path", self.path, "--repo", "o/r", "--owner-login", "me", "--owner-name", "Me")
+        self.board.write_text(json.dumps({"repo": "o/r", "board": 7}))
+        for name in self.TOOLS:
+            (self.skill / "scripts" / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.skill / "scripts" / name).write_text("")
+
+    def start(self, *extra, folder=None):
+        return run("start-dispatcher", "--path", self.path, "--board-config", str(self.board),
+                   "--board-skill-dir", str(self.skill) if folder is None else folder, *extra)
+
+    def tree(self):
+        return {str(p.relative_to(self.root)): p.read_bytes() for p in sorted(self.root.rglob("*")) if p.is_file()}
+
+    def test_prints_the_prompt_and_the_tools_for_that_session(self):
+        folder = self.skill
+        want = (f"Start the dispatcher for o/r, board issue #7: load the dispatcher-board skill and follow its fresh start.\n\n"
+                f"Pre-approve for this session only:\n"
+                f"Bash(timeout 300 bash {folder}/scripts/poll.sh:*)\n"
+                f"Bash(python3 -I {folder}/scripts/board-edit.py:*)\n"
+                f"Bash(bash {folder}/scripts/merge-at-sha.sh:*)\n")
+        self.assertEqual(self.start(), (0, want))
+
+    def test_codex_prints_only_the_prompt(self):
+        code, out = self.start("--runtime", "codex")
+        self.assertEqual(code, 0)
+        self.assertNotIn("Bash(", out)
+        self.assertEqual(out.splitlines(), ["Start the dispatcher for o/r, board issue #7: load the dispatcher-board skill and follow its fresh start."])
+
+    def test_nothing_is_created_or_written(self):
+        before = self.tree()
+        for extra in ((), ("--runtime", "codex")):
+            self.assertEqual(self.start(*extra)[0], 0)
+        self.assertEqual(self.tree(), before)
+        source = SCRIPT.read_text()
+        self.assertNotIn("create_trigger", source)
+        self.assertNotIn("schedule", source.lower())
+
+    def test_the_prompt_names_no_model_id_or_model(self):
+        mod = module()
+        names = {n for tier in mod.TIERS.values() for n in tier.values()} | {"opus", "sonnet", "haiku", "fable", "luna", "terra", "sol"}
+        texts = [self.start()[1], self.start("--runtime", "codex")[1], (PLUGIN / "skills/setup/templates/start-dispatcher.md").read_text()]
+        for text in texts:
+            self.assertIsNone(mod.IDLIKE.search(text))
+            self.assertIsNone(test_skill_budget.MODEL_ID.search(text))
+            for name in names:
+                self.assertIsNone(re.search(rf"\b{re.escape(name)}\b", text, re.I), name)
+
+    def test_each_tool_line_is_the_form_the_dispatcher_board_text_uses(self):
+        text = "\n".join(p.read_text() for p in (ROOT / "plugins/dispatcher-board").rglob("*.md"))
+        lines = [l for l in self.start()[1].splitlines() if l.startswith("Bash(")]
+        self.assertEqual(len(lines), 3)
+        for line in lines:
+            form = line[len("Bash("):-len(":*)")].replace(str(self.skill), "<skill dir>")
+            self.assertIn(form, text, form)
+
+    def refused(self, want, **kw):
+        before = self.tree()
+        self.assertEqual(self.start(**kw), (1, want + "\n"))
+        self.assertEqual(self.tree(), before)
+
+    def test_a_bad_stack_config_is_refused(self):
+        Path(self.path).write_text(json.dumps({"repo": "o/r"}))
+        self.refused("ERR:config invalid; run check")
+        Path(self.path).unlink()
+        self.refused("ERR:config unreadable")
+
+    def test_a_board_that_is_not_a_positive_number_is_refused(self):
+        for text in ("", "{", "[]", "{}", '{"repo": "o/r", "board": 0}', '{"repo": "o/r", "board": -3}', '{"repo": "o/r", "board": true}',
+                     '{"repo": "o/r", "board": "7"}', '{"repo": "o/r", "board": 7.5}'):
+            self.board.write_text(text)
+            self.refused("ERR:start no board")
+        self.board.unlink()
+        self.refused("ERR:start no board")
+
+    def test_a_repository_that_differs_or_is_malformed_is_refused(self):
+        for repo in ("x/y", "", None):
+            self.board.write_text(json.dumps({"repo": repo, "board": 7}))
+            self.refused("ERR:start repo")
+        for repo in ("no-slash", "a b/c", "a/b/c", "a/b;c"):
+            cfg = json.loads(Path(self.path).read_text())
+            Path(self.path).write_text(json.dumps({**cfg, "repo": repo}))
+            self.board.write_text(json.dumps({"repo": repo, "board": 7}))
+            self.refused("ERR:start repo")
+
+    def test_a_skill_dir_that_is_not_the_board_skill_is_refused(self):
+        secret = "sk-" + "a" * 30
+        for folder in ("relative/dir", secret, "", str(self.skill) + " x", str(self.skill) + ";x", str(self.skill) + "'", "/no/such/dir",
+                       str(self.skill / "scripts"), "/" + "a" * 30 + "$HOME"):
+            code, out = self.start(folder=folder)
+            self.assertEqual((code, out), (1, "ERR:start skill dir\n"), folder)
+        (self.skill / "scripts/merge-at-sha.sh").unlink()
+        self.refused("ERR:start skill dir")
+
+    def test_an_id_shaped_output_is_redacted(self):
+        odd = self.root / "ghp_" / "dispatcher-board"
+        for name in self.TOOLS:
+            (odd / "scripts").mkdir(parents=True, exist_ok=True)
+            (odd / "scripts" / name).write_text("")
+        code, out = self.start(folder=str(odd))
+        self.assertEqual((code, out), (1, "ERR:start redacted\n"))
+
+    def test_usage_errors_never_echo_a_word(self):
+        secret = "sk-" + "a" * 30
+        for argv in (("start-dispatcher", "--runtime", secret), (secret, "start-dispatcher"), ("start-dispatcher", secret),
+                     ("start-dispatcher", f"--board-skill-dir={secret}", "--bogus"), (f"--runtime={secret}", "start-dispatcher"),
+                     ("start-dispatcher", "--board", secret), ("start-dispatcher", "--runtime", secret, "-h")):
+            self.assertEqual(run(*argv), (2, "ERR:usage; see --help\n"), argv)
+        self.assertEqual(run("start-dispatcher", "--path", self.path)[0], 1)  # no skill dir: refused, not a usage error
+
+
+class AgentsMdTest(unittest.TestCase):
+    STACK = ("Never widen a permission, except installing the reviewed permissions member after the owner says yes, "
+             "in that turn, to the exact rules shown.")
+    HOST = "Deploys go out from the main branch through the release workflow, and the owner approves every migration by hand."
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name)
+        self.rules = self.root / "rules.md"
+        self.rules.write_text(f"# Rules\n\n{self.STACK}\n")
+        self.file = self.root / "AGENTS.md"
+        self.write(f"Requires the stack and its required skills.\n\n{self.HOST}\n\n{self.STACK}\n\nShort line here.\n")
+
+    def write(self, text):
+        self.file.write_text(text)
+
+    def agents(self, *extra):
+        return run("agents-md", "--path", str(self.file), "--rules", str(self.rules), *extra)
+
+    def test_reports_words_and_the_repeated_paragraph_without_its_text(self):
+        count = test_words_budget.count(self.file.read_bytes())
+        self.assertEqual(self.agents(), (0, f"words {count}\nrepeats line 5 (100%)\n"))
+
+    def test_trim_prints_the_file_without_the_repeat_and_changes_nothing(self):
+        before = self.file.read_bytes()
+        want = f"Requires the stack and its required skills.\n\n{self.HOST}\n\nShort line here.\n"
+        self.assertEqual(self.agents("--trim"), (0, want))
+        self.assertEqual(self.file.read_bytes(), before)
+        self.agents()
+        self.assertEqual(self.file.read_bytes(), before)
+
+    def test_the_first_line_and_host_only_text_are_kept(self):
+        self.write(f"Requires the stack and its required skills.\n\n{self.HOST}\n")
+        self.assertEqual(self.agents("--trim"), (0, self.file.read_text()))
+        self.assertEqual(self.agents()[1].splitlines()[1:], [])
+        self.write("Requires the stack and its required skills. " + self.STACK + "\n")
+        self.assertEqual(self.agents()[1].splitlines()[1:], [])
+
+    def test_a_flagged_last_paragraph_leaves_one_newline(self):
+        self.write(f"{self.HOST}\n\n\n{self.STACK}\n\n")
+        self.assertEqual(self.agents("--trim"), (0, f"{self.HOST}\n"))
+        self.write(f"{self.STACK}\n")
+        self.assertEqual(self.agents("--trim"), (0, ""))
+
+    def test_short_paragraphs_and_fenced_blocks_are_not_split(self):
+        self.write(f"```\n{self.STACK}\n\nsecond\n```\n\nOne two three four five six seven.\n")
+        self.assertRegex(self.agents()[1], r"\nrepeats line 1 \(\d+%\)\n$")
+        self.write("One two three four five six seven.\n")
+        self.assertEqual(self.agents()[1].splitlines()[1:], [])
+
+    def test_a_partial_match_below_the_threshold_is_kept(self):
+        half = self.STACK.split()
+        self.write(" ".join(half[:10]) + " and then something the stack never says about the host deploy and its release train now.\n")
+        self.assertEqual(self.agents()[1].splitlines()[1:], [])
+
+    def test_a_secret_in_the_file_is_never_printed(self):
+        secret = "sk-" + "a" * 30
+        self.write(f"{self.HOST} {secret}\n\n{self.STACK}\n")
+        code, out = self.agents()
+        self.assertEqual(code, 0)
+        self.assertNotIn("aaaa", out)
+        self.assertEqual(self.agents("--trim"), (1, "ERR:agents-md redacted\n"))
+
+    def test_a_missing_or_unreadable_file_is_one_line(self):
+        for target in (self.root / "nope.md", self.root, ):
+            self.assertEqual(run("agents-md", "--path", str(target), "--rules", str(self.rules)), (1, "ERR:agents-md unreadable\n"))
+        self.file.write_bytes(b"\xff\xfe\x00bad")
+        self.assertEqual(self.agents(), (1, "ERR:agents-md unreadable\n"))
+
+    def test_the_shipped_skills_are_in_the_corpus(self):
+        text = (ROOT / "plugins/templated-responses/skills/templated-responses/SKILL.md").read_text()
+        paragraph = max(text.split("\n\n")[1:], key=lambda p: len(p.split()))
+        self.write(f"{self.HOST}\n\n{paragraph.strip()}\n")
+        code, out = run("agents-md", "--path", str(self.file))
+        self.assertEqual(code, 0)
+        self.assertIn("repeats line 3 (", out)
+
+    def test_usage_errors_never_echo_a_word(self):
+        secret = "sk-" + "a" * 30
+        for argv in (("agents-md", "--bogus", secret), (secret, "agents-md"), ("agents-md", "--trim=" + secret), ("agents-md", "--tri", secret)):
+            self.assertEqual(run(*argv), (2, "ERR:usage; see --help\n"), argv)
 
 
 class PluginFilesTest(unittest.TestCase):
