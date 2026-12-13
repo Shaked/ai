@@ -42,8 +42,6 @@ For `actions`, each successful run counts as a send, even one that sent nothing 
 - `perHour`: non-incident sends in the last hour; `incident` is exempt. With `actions` it is counted per workflow file, so the two example workflows together can send up to twice `perHour`.
 - `perItemPerDay`: the same kind and item in 24 hours; `incident` is not exempt. With `actions`, `needs-you` is exempt (a skipped label run would use it up); "already announced" stops its repeats.
 
-With `direct`, a second ask on the same item within a day is skipped.
-
 ## Quiet hours
 
 Computed in `quietHours.tz` with zoneinfo. Inside, `quietMode` decides per kind: `loud`, `silent` (with `disable_notification`) or `skip`; defaults in [config.md](config.md).

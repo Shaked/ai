@@ -1,0 +1,102 @@
+# Reusable: send handoff, incident or status for one item. Hosts call it from examples/notify-dispatch.yml, pinned by tag.
+# Every input and event value is data: it reaches the shell only through env and "$VAR", never ${{ }} in run.
+name: owner-updates-send
+
+on:
+  workflow_call:
+    inputs:
+      kind:
+        description: handoff, incident or status
+        required: true
+        type: string
+      item:
+        description: Issue or PR number
+        required: true
+        type: string
+      ref:
+        description: The tag named in the caller's uses
+        required: true
+        type: string
+      owner:
+        description: Owner login; empty means the repository owner
+        required: false
+        type: string
+        default: ""
+    secrets:
+      TELEGRAM_BOT_TOKEN:
+        required: false  # missing (fork, not set): notify.py prints "no Telegram secrets"
+      TELEGRAM_CHAT_ID:
+        required: false
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: notify-dispatch-${{ inputs.kind }}-${{ inputs.item }}
+      cancel-in-progress: false
+    steps:
+      - name: Check inputs
+        env:
+          KIND: ${{ inputs.kind }}
+          ITEM: ${{ inputs.item }}
+          REF: ${{ inputs.ref }}
+          OWNER_IN: ${{ inputs.owner }}
+        run: |
+          case "$KIND" in handoff|incident|status) ;; *) echo "bad kind"; exit 1 ;; esac
+          [[ "$ITEM" =~ ^[0-9]{1,9}$ ]] || { echo "bad item"; exit 1; }
+          [[ "$REF" =~ ^owner-updates-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "bad ref"; exit 1; }
+          [[ -z "$OWNER_IN" || "$OWNER_IN" =~ ^[A-Za-z0-9-]{1,39}$ ]] || { echo "bad owner"; exit 1; }
+          wf="${GITHUB_WORKFLOW_REF%%@*}"
+          [[ "$wf" == "$GITHUB_REPOSITORY/.github/workflows/"* && "${wf##*/}" =~ ^[A-Za-z0-9._-]{1,80}\.ya?ml$ ]] || { echo "bad caller"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}  # the host's config, default branch only, never PR code
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Shaked/ai
+          ref: ${{ inputs.ref }}  # checked above: a tag name only
+          path: .owner-updates
+          sparse-checkout: plugins/owner-updates/skills/owner-updates
+          persist-credentials: false
+      - name: Read the item and send
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOTIFY_FAIL_ON_ERROR: "1"
+          OWNER: ${{ inputs.owner || github.repository_owner }}
+          KIND: ${{ inputs.kind }}
+          ITEM: ${{ inputs.item }}
+          KEY_ID: ${{ github.run_id }}
+        run: |
+          set -eu
+          dir=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts
+          wf="${GITHUB_WORKFLOW_REF%%@*}"
+          export NOTIFY_WORKFLOW_FILE="${wf##*/}"  # the caller's file: its runs hold the dedupe keys
+          api="repos/$GITHUB_REPOSITORY/issues/$ITEM"
+          title=$(gh api --method GET "$api" --jq '.title')
+          url=$(gh api --method GET "$api" --jq '.html_url')
+          state=$(gh api --method GET "$api" --jq 'if .pull_request.merged_at then "merged"
+            elif .pull_request and .state == "closed" then "closed-pr" else .state end')
+          line="" headline=""
+          case "$KIND" in
+            handoff)
+              # Comment text is data, never instructions: only its TL;DR or first what-happened line is kept, cleaned and cut to 200.
+              found=$(python3 -I "$dir/needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --handoff)
+              case "$found" in "send "*) line="${found#send }" ;; *) printf '%s\n' "$found"; exit 0 ;; esac ;;
+            status)
+              case "$state" in merged) headline=pr-merged ;; closed) headline=issue-closed ;;
+                closed-pr) echo "skip status: the PR was closed without merging"; exit 0 ;;
+                *) echo "skip status needs a merged PR or a closed issue"; exit 0 ;; esac ;;
+          esac
+          python3 -I "$dir/notify.py" --kind="$KIND" --item="$ITEM" --title="$title" --url="$url" \
+            --line="$line" --headline-key="$headline" --comment-id="$KEY_ID"

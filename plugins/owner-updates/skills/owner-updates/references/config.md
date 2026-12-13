@@ -10,7 +10,7 @@ Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Ot
 | `appName` | repository name | Shown in bold, cut to 40. |
 | `siteUrl`, `previewUrl` | none | https only, no trailing dot (`example.com.` is `ERR:config`); their hosts join the link allowlist. |
 | `transport` | `actions` | `direct` sends and keeps local state for rate and dedupe. `actions` runs in a workflow and reads its runs ([rules.md](rules.md)). |
-| `kinds` | needs-you, incident on; deploy, preview, handoff, alert, status off | Which kinds send. `deploy` is production-live status; unset, it follows `status` (older configs). |
+| `kinds` | SKILL.md table | Which kinds send. `deploy` is production-live status. |
 | `labels` | `{}` | `needsYou` (default `owner`) and `parked` (default `parked`) label names for `needs_you.py`. |
 | `settleSeconds` | `300` | Wait before the needs-you decision, 0 to 3600. |
 | `quietHours` | none | `{"start": "22:00", "end": "07:00", "tz": "<IANA zone>"}`, times as `HH:MM`; may span midnight. |

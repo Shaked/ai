@@ -13,16 +13,11 @@ In the repository: Settings, Secrets and variables, Actions, New repository secr
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
 
-For the `direct` transport on your own machine, export the same two names in your shell profile or a secrets manager instead. Other `TELEGRAM_*` names work if `tokenEnv` and `chatEnv` say so.
+For `direct` on your own machine, export the same two names in your shell profile or a secrets manager instead. Other names: set `tokenEnv` and `chatEnv` (`direct`), or map them in the caller's `secrets:` (`actions`).
 
-## 3. Copy the workflows
+## 3. Add the workflows
 
-Copy from this plugin:
-
-- `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`
-- the whole `skills/owner-updates` folder to `.github/telegram-updates/`
-
-Keep the label name in the `if:` line of `notify-labels.yml` equal to `telegram.labels.needsYou`. Both read with the built-in token only (read scopes) and check out the default branch, never PR code. For an organization repository, put your login in place of `github.repository_owner`.
+Copy `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`, and nothing else. Each only calls a reusable workflow of Shaked/ai pinned by the tag on its `uses:` line; `ref:` names the same tag. Keep the file names and keep the label in `notify-labels.yml` equal to `telegram.labels.needsYou`. For an organization repository, put your login in `owner:`. Both read with the built-in token only (read scopes) and check out the default branch, never PR code.
 
 ## 4. Turn it on
 
