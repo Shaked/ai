@@ -9,7 +9,7 @@
     {"name": "task-janitor", "required": false, "source": "Shaked/ai", "for": "clean up finished tasks"},
     {"name": "reply-style", "required": false, "source": "merged into templated-responses", "for": "old name, removed in the next version"},
     {"name": "metrics", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "usage numbers"},
-    {"name": "pr-workflow", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "pull request flow"}
+    {"name": "pr-workflow", "required": false, "source": "Shaked/ai", "for": "pull request flow"}
   ],
   "requires": [
     {"plugin": "pstack", "source": "cursor/plugins", "install": "claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins", "for": "outside planning and review skills; install only, never copy"},

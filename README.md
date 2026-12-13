@@ -161,6 +161,24 @@ codex plugin marketplace add Shaked/ai
 codex plugin add task-janitor@shaked-plugins
 ```
 
+## PR Workflow
+
+[PR Workflow](plugins/pr-workflow/skills/pr-workflow/SKILL.md) is the order of work for an agent that changes a GitHub repository: scope, branch, commit, pull request, then read the checks. Its helper `agent-pr.sh` (`repo`, `branch`, `push`, `pr`, `checks`) calls the GitHub REST API through `gh api`, so it works in shallow clones and where GraphQL is blocked. It never merges and never runs a workflow. The repository comes from `AGENT_PR_REPO`, else `repo` in `.claude/stack.json`, else the `origin` remote. It needs `git`, `gh` and `python3`; a project keeps its own extras in a wrapper that calls the helper.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install pr-workflow@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add pr-workflow@shaked-plugins
+```
+
 ## Local evals
 
 Sign in to Codex and Claude Code, then run `pre-commit install` with [pre-commit](https://pre-commit.com/#installation) installed. The hook runs for staged plugin, marketplace, or eval changes. Run `python3 evals/run.py` anytime and see `results.json` for the results.

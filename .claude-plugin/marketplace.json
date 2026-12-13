@@ -35,9 +35,13 @@
     {
       "name": "task-janitor",
       "source": "./plugins/task-janitor"
+    },
+    {
+      "name": "pr-workflow",
+      "source": "./plugins/pr-workflow"
     }
   ],
   "metadata": {
-    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, Telegram updates, feature flags, permissions and a task janitor."
+    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, Telegram updates, feature flags, permissions, a task janitor and a pull request workflow."
   }
 }
