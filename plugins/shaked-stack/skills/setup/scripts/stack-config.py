@@ -594,6 +594,8 @@ def corpus(host, rules):
 def agents_md(args):
     """Report AGENTS.md paragraphs that repeat the stack's text; --trim prints the file without them. Never writes."""
     try:
+        if not os.path.isfile(args.path):  # a directory, FIFO or device is never read
+            raise OSError
         with open(args.path, "rb") as f:
             raw = f.read()
         text = raw.decode("utf-8-sig")

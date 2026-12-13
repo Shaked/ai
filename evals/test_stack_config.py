@@ -1035,7 +1035,9 @@ class AgentsMdTest(unittest.TestCase):
         self.assertEqual(self.agents("--trim"), (1, "ERR:agents-md redacted\n"))
 
     def test_a_missing_or_unreadable_file_is_one_line(self):
-        for target in (self.root / "nope.md", self.root, ):
+        fifo = self.root / "pipe.md"
+        os.mkfifo(fifo)
+        for target in (self.root / "nope.md", self.root, fifo, Path("/dev/null")):
             self.assertEqual(run("agents-md", "--path", str(target), "--rules", str(self.rules)), (1, "ERR:agents-md unreadable\n"))
         self.file.write_bytes(b"\xff\xfe\x00bad")
         self.assertEqual(self.agents(), (1, "ERR:agents-md unreadable\n"))
