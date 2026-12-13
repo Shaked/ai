@@ -5,7 +5,8 @@ import sys
 import tempfile
 import unittest
 
-PLUGIN = Path(__file__).resolve().parents[1] / "plugins/shaked-stack"
+ROOT = Path(__file__).resolve().parents[1]
+PLUGIN = ROOT / "plugins/shaked-stack"
 SCRIPT = PLUGIN / "skills/setup/scripts/stack-config.py"
 
 
@@ -395,6 +396,90 @@ class PluginFilesTest(unittest.TestCase):
         self.assertTrue(commands)
         for line in commands:
             self.assertNotRegex(line, r"(?<!')<[^>']+>(?!')", line)
+
+
+class SessionTest(unittest.TestCase):
+    """Offline fixture repo: after setup, a new session can load the stack skills. No live session is started."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name)
+
+    def session(self, *extra):
+        return run("session", "--root", str(self.root), *extra)
+
+    def settings(self):
+        return json.loads((self.root / ".claude/settings.json").read_text())
+
+    def test_declares_marketplace_and_required_members_only(self):
+        self.assertEqual(self.session()[0], 0)
+        data = self.settings()
+        self.assertEqual(data["extraKnownMarketplaces"]["shaked-plugins"],
+                         {"source": {"source": "github", "repo": "Shaked/ai"}})
+        self.assertEqual(sorted(data["enabledPlugins"]), [
+            "dispatcher-board@shaked-plugins", "shaked-stack@shaked-plugins",
+            "templated-responses@shaked-plugins"])
+        self.assertTrue(all(data["enabledPlugins"].values()))
+
+    def test_fixture_repo_declares_members_that_exist_in_this_marketplace(self):
+        self.session()
+        marketplace = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())["plugins"]
+        names = {entry["name"] for entry in marketplace}
+        for key in self.settings()["enabledPlugins"]:
+            name = key.split("@")[0]
+            with self.subTest(name=name):
+                self.assertIn(name, names)
+                self.assertTrue((ROOT / "plugins" / name / ".claude-plugin/plugin.json").is_file())
+
+    def test_keeps_other_keys_and_entries(self):
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude/settings.json").write_text(json.dumps({
+            "env": {"A": "1"},
+            "extraKnownMarketplaces": {"other": {"source": {"source": "github", "repo": "o/p"}}},
+            "enabledPlugins": {"pstack@cursor-plugins": True}}))
+        self.session()
+        data = self.settings()
+        self.assertEqual(data["env"], {"A": "1"})
+        self.assertIn("other", data["extraKnownMarketplaces"])
+        self.assertIn("pstack@cursor-plugins", data["enabledPlugins"])
+        self.assertFalse(any(key.startswith("permissions@") for key in data["enabledPlugins"]))
+
+    def test_quiet_and_unchanged_when_present(self):
+        self.session()
+        before = (self.root / ".claude/settings.json").read_text()
+        self.assertEqual(self.session(), (0, ""))
+        self.assertEqual((self.root / ".claude/settings.json").read_text(), before)
+
+    def test_unreadable_settings_left_alone(self):
+        (self.root / ".claude").mkdir()
+        for data in (b"{bad", b"[1]", b'{"enabledPlugins": []}'):
+            with self.subTest(data=data):
+                (self.root / ".claude/settings.json").write_bytes(data)
+                code, out = self.session()
+                self.assertNotEqual(code, 0)
+                self.assertIn("ERR:settings unreadable", out)
+                self.assertEqual((self.root / ".claude/settings.json").read_bytes(), data)
+
+    def test_codex_writes_only_gitignore(self):
+        self.assertEqual(self.session("--runtime", "codex"), (0, "added .claude/worktrees/ to .gitignore\n"))
+        self.assertFalse((self.root / ".claude").exists())
+
+    def test_gitignore_line_added_once(self):
+        (self.root / ".gitignore").write_text("__pycache__/")
+        self.session()
+        self.session()
+        self.assertEqual((self.root / ".gitignore").read_text().splitlines(), ["__pycache__/", ".claude/worktrees/"])
+
+    def test_rule_names_the_fix_per_runtime(self):
+        path = self.root / ".claude/stack.json"
+        self.assertEqual(run("init", "--path", str(path), "--repo", "o/r")[0], 0)
+        claude = run("render-rule", "--path", str(path))[1]
+        codex = run("render-rule", "--path", str(path), "--runtime", "codex")[1]
+        self.assertIn("never ask the owner for skill files", claude)
+        self.assertIn("claude plugin install shaked-stack@shaked-plugins", claude)
+        self.assertIn("codex plugin add shaked-stack@shaked-plugins", codex)
+        self.assertNotIn("claude plugin", codex)
 
 
 if __name__ == "__main__":

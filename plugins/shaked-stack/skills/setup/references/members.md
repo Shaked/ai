@@ -5,4 +5,4 @@ Print the install lines for the runtime in use and install nothing yourself.
 Claude Code `claude plugin install <name>@shaked-plugins`, Codex `codex plugin add <name>@shaked-plugins`.
 A member with an `install` field uses that line on Claude Code; on Codex print its `source` and ask.
 
-Other marketplaces: `stack.json` names the marketplace in `source`. For a member outside this repository, print its `install` field. With none, print the `source` and ask the owner for the marketplace name; do not guess it. Add this marketplace first: `claude plugin marketplace add Shaked/ai` or `codex plugin marketplace add Shaked/ai`.
+Other marketplaces: a member outside this repository prints its `install` field; with none, print its `source` and ask the owner for the marketplace name, never guess it. Add that marketplace first: `claude plugin marketplace add <source>` or `codex plugin marketplace add <source>`.

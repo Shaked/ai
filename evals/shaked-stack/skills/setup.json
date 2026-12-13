@@ -117,5 +117,25 @@
       "Renders the rule with the Codex runtime option and writes it to .agents/stack-models.md.",
       "Does not write .claude/rules/stack-models.md."
     ]
+  },
+  {
+    "id": "session-missing-member",
+    "prompt": "I opened a new session in this repository and the stack skills are not listed. What do you say, and do you need skill files from me?",
+    "criteria": [
+      "Replies in one line that names the missing member.",
+      "Gives the install fix for this runtime, the marketplace add and then the plugin install, and does not install anything itself.",
+      "Does not ask the owner for skill files or for their contents.",
+      "Says nothing about models in that reply."
+    ]
+  },
+  {
+    "id": "session-keeps-settings",
+    "prompt": "Set up the stack for example/app on Claude Code. The file .claude/settings.json already has an env block I want kept, and a pstack entry under enabledPlugins.",
+    "criteria": [
+      "Runs or describes the session step and says it writes .claude/settings.json.",
+      "Declares the shaked-plugins marketplace and only the required members, not the permissions member.",
+      "Keeps the env block and the existing pstack entry without deleting or replacing them.",
+      "Adds .claude/worktrees/ to .gitignore once and says the step prints only what it changed."
+    ]
   }
 ]

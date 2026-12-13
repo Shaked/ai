@@ -37,6 +37,8 @@ IDLIKE = re.compile(
 )
 TEXT_KEYS = ("repo", "ownerLogin", "ownerName", "footer")
 READ_ERR = "ERR:config unreadable"
+STACK_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "stack.json")
+REPO, MARKET, IGNORE = "Shaked/ai", "shaked-plugins", ".claude/worktrees/"
 
 
 def defaults(args):
@@ -187,12 +189,56 @@ def render(args):
             line += f" After the same step fails twice: {cfg['tiers'][spec['fallback']][args.runtime]}, same effort."
         print(line)
     print("\nA doubt goes to consult, never to the owner; follow its answer.")
+    cli, verb = ("codex", "add") if args.runtime == "codex" else ("claude", "install")
+    print(f"\nIf a stack member is not loaded, reply in one line with the fix; never ask the owner for skill files. The fix is to run `{cli} plugin marketplace add Shaked/ai` and then `{cli} plugin {verb} shaked-stack@shaked-plugins`.")
+    return 0
+
+
+def session(args):
+    """Stack in .claude/settings.json (Claude Code); worktrees ignored (both). Quiet when unchanged."""
+    path = os.path.join(args.root, ".claude", "settings.json")
+    if args.runtime == "claude":
+        data = {}
+        try:
+            if os.path.exists(path):
+                with open(path, encoding="utf-8-sig") as f:
+                    data = json.load(f)
+            keys = ("extraKnownMarketplaces", "enabledPlugins")
+            if not isinstance(data, dict) or not all(isinstance(data.get(k, {}), dict) for k in keys):
+                raise ValueError
+        except (OSError, ValueError, RecursionError):
+            print("ERR:settings unreadable; not changed", file=sys.stderr)
+            return 1
+        with open(STACK_JSON, encoding="utf-8") as f:
+            required = [m["name"] for m in json.load(f)["members"] if m.get("required") and m.get("source") == REPO]
+        markets = {**data.get("extraKnownMarketplaces", {}), MARKET: {"source": {"source": "github", "repo": REPO}}}
+        plugins = {**data.get("enabledPlugins", {}), **{f"{n}@{MARKET}": True for n in ["shaked-stack", *required]}}
+        new = {**data, "extraKnownMarketplaces": markets, "enabledPlugins": plugins}
+        if new != data:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(json.dumps(new, indent=2, ensure_ascii=False) + "\n")
+            print("wrote .claude/settings.json")
+    gitignore = os.path.join(args.root, ".gitignore")
+    try:
+        text = open(gitignore, encoding="utf-8").read() if os.path.exists(gitignore) else ""
+        if not {IGNORE, "/" + IGNORE, IGNORE.rstrip("/")} & {line.strip() for line in text.splitlines()}:
+            with open(gitignore, "a", encoding="utf-8") as f:
+                f.write(("" if not text or text.endswith("\n") else "\n") + IGNORE + "\n")
+            print(f"added {IGNORE} to .gitignore")
+    except (OSError, ValueError):
+        print("ERR:gitignore unreadable or not writable; not changed", file=sys.stderr)
+        return 1
     return 0
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("session")
+    s.add_argument("--root", default=".", help="host repository")
+    s.add_argument("--runtime", choices=RUNTIMES, default="claude")
+    s.set_defaults(fn=session)
     for name, fn in (("init", init), ("check", check), ("render-rule", render)):
         s = sub.add_parser(name)
         s.add_argument("--path", default=".claude/stack.json")
