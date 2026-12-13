@@ -11,10 +11,10 @@ Touch only the files needed. Never edit the board, issue {board}, or run {janito
 3. Merge origin/main before each push. Never rebase.
 4. Push with `git push -u origin {branch}`. Never force-push.
 5. Open the PR with `gh api -X POST repos/{repo}/pulls`: {pr_template} headings, a "Not checked" list, a "Rollback" line. Write "Part of #{issue}", never "Closes".
-6. Read the checks once and end the turn.
+6. Read the checks once, unsubscribe from the pull request and end the session.
 7. Answer each review thread your fix resolves; resolve only those.
 
-Never merge or wait for a later approval. Never add the label {owner_label} or change an item with it. Never use send_later, send_message, fire_trigger or create_trigger, or sleep, poll or schedule wake-ups. Never create, rotate, read, print, write or commit a secret. Never change {limits}, raise any limit, skip or weaken a test, or change a measurement to pass a gate. Never write to another repository. Never delete a branch, scheduled task, retention data, backups or image copies. Never spend money. Never copy a public skill or plugin. Never reword a choice the owner sees. Never widen settings, permissions or a flag audience. Never run destructive SQL or dismiss a code scanning alert. Never bump a dependency without the owner or act on a dated hold early. {extra_never}
+Never merge or wait for a later approval, add the label {owner_label}, commit a secret, raise any limit or change {limits}, or sleep, poll or schedule wake-ups. Also never: {never_list}
 
 Unexpanded placeholders or shell substitutions: end with `BLOCKED bad prompt`, guessing nothing. If it cannot be done as written, comment "## Blocked on you" with the reason and owner's next step.
 

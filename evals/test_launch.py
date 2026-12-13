@@ -1,0 +1,357 @@
+"""Offline checks for the dispatcher-board launch script. A stub gh answers from routes; nothing touches GitHub."""
+
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "dispatcher-board"
+SKILL = PLUGIN / "skills" / "dispatcher-board"
+LAUNCH = SKILL / "scripts" / "launch.py"
+REPO = "example/app"
+BRANCH = "claude/task-26-launch"
+SHA = "1234567890abcdef1234567890abcdef12345678"
+OTHER_SHA = "0" * 40
+CONSULT = "https://github.com/example/app/issues/26#issuecomment-900"
+
+STUB = f"""#!{sys.executable}
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["STUB_LOG"], "a") as log:
+    log.write(json.dumps(args) + "\\n")
+paths = [a for a in args if not a.startswith("-") and a != "api"]
+routes = json.load(open(os.environ["STUB_ROUTES"]))
+if not paths or paths[0] not in routes:
+    sys.stderr.write("404\\n")
+    sys.exit(1)
+print(json.dumps(routes[paths[0]]))
+"""
+
+STACK = {
+    "roles": {
+        "poll": {"tier": "small", "effort": "low"},
+        "child": {"tier": "small", "effort": "high", "fallback": "medium"},
+        "validator": {"tier": "high", "effort": "high"},
+        "planner": {"tier": "high", "effort": "high"},
+    },
+    "tiers": {
+        "small": {"claude": "haiku", "codex": "Luna"},
+        "medium": {"claude": "sonnet", "codex": "Terra"},
+        "high": {"claude": "opus", "codex": "Sol"},
+    },
+}
+CHILD_PROMPT = "Issue #{issue}: {title}. Goal: {goal}. Branch {branch}. Never bump a dependency. {never_list}"
+BOARD = "Board\n\n<!-- board-state " + json.dumps({"running": [{"issue": 26, "branch": BRANCH}]}) + " -->\n"
+
+
+def route_table():
+    pull = {"number": 9, "state": "open", "head": {"sha": SHA}}
+    return {
+        f"repos/{REPO}/issues/7": {"body": BOARD},
+        f"repos/{REPO}/issues/26": {"title": "Launch script", "body": "Part of #117.\n\n## Goal\nStart children.\n\n## Done when\nTests.", "labels": []},
+        f"repos/{REPO}/issues/27": {"title": "Owned item", "body": "", "labels": [{"name": "owner"}]},
+        f"repos/{REPO}/issues/28": {"title": "Not running", "body": "", "labels": []},
+        f"repos/{REPO}/pulls?state=open&head=example:{BRANCH}&per_page=100": [pull],
+        f"repos/{REPO}/pulls?state=open&head=example:claude/task-28-x&per_page=100": [],
+    }
+
+
+class LaunchCase(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        (self.dir / "gh").write_text(STUB)
+        (self.dir / "gh").chmod(0o755)
+        self.routes = route_table()
+        self.config = {"repo": REPO, "board": 7, "ownerLogin": "alice", "childPrompt": CHILD_PROMPT,
+                       "extraNever": [], "acceptedRed": [], "validator": {"extraChecks": ["Run the checks."]}}
+        self.stack = json.loads(json.dumps(STACK))
+
+    def write(self):
+        (self.dir / "routes.json").write_text(json.dumps(self.routes))
+        (self.dir / "config.json").write_text(json.dumps(self.config))
+        (self.dir / "stack.json").write_text(json.dumps(self.stack))
+
+    def launch(self, *args):
+        self.write()
+        env = {
+            "PATH": os.environ["PATH"],
+            "GH": str(self.dir / "gh"),
+            "STUB_ROUTES": str(self.dir / "routes.json"),
+            "STUB_LOG": str(self.dir / "calls.log"),
+            "DISPATCHER_CONFIG": str(self.dir / "config.json"),
+            "STACK_CONFIG": str(self.dir / "stack.json"),
+        }
+        proc = subprocess.run([sys.executable, "-I", str(LAUNCH), *args], cwd=self.dir, env=env,
+                              capture_output=True, text=True, timeout=60)
+        return proc.stdout + proc.stderr, proc.returncode
+
+    def calls(self):
+        log = self.dir / "calls.log"
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    def assertRefused(self, output, code):
+        self.assertEqual(output.strip().splitlines()[-1] if output.strip() else "", f"ERR:{code}")
+
+
+class RoleTable(LaunchCase):
+    def test_child_starts_on_the_small_tier(self):
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        for line in ("tier: small", "model: haiku", "effort: high", "escalation: none",
+                     "row: child small haiku effort high escalation none"):
+            self.assertIn(line, out)
+
+    def test_validator_starts_on_the_high_tier_at_the_current_head(self):
+        out, rc = self.launch("validator", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("model: opus", out)
+        self.assertIn("effort: high", out)
+        self.assertIn(f"pull request: 9 at {SHA}", out)
+        self.assertIn("Run the checks.", out)
+
+    def test_planner_starts_on_the_high_tier(self):
+        out, rc = self.launch("planner", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("model: opus", out)
+        self.assertIn("read-only planner for issue #26", out)
+
+    def test_models_config_overrides_the_tier(self):
+        self.config["models"] = {"child": "high"}
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("tier: high", out)
+        self.assertIn("model: opus", out)
+
+    def test_codex_names_come_from_the_tier_table(self):
+        out, _ = self.launch("child", "26", "--runtime", "codex")
+        self.assertIn("model: Luna", out)
+        self.assertIn("runtime: codex", out)
+        out, _ = self.launch("validator", "26", "--runtime", "codex")
+        self.assertIn("model: Sol", out)
+
+    def test_an_unknown_runtime_is_refused(self):
+        out, rc = self.launch("child", "26", "--runtime", "gemini")
+        self.assertEqual(rc, 1)
+        self.assertRefused(out, "runtime")
+
+    def test_a_tier_missing_from_the_table_is_refused(self):
+        self.config["models"] = {"child": "custom-name"}
+        out, _ = self.launch("child", "26")
+        self.assertRefused(out, "tier")
+
+
+class Escalation(LaunchCase):
+    def test_child_on_the_fallback_tier_after_a_failed_step_runs_on_medium(self):
+        out, rc = self.launch("child", "26", "--after", "2")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("tier: medium", out)
+        self.assertIn("model: sonnet", out)
+        self.assertIn("escalation: after 2", out)
+        self.assertIn("escalation after 2", out)
+
+    def test_child_on_the_fallback_tier_with_a_consult_verdict_runs_on_medium(self):
+        out, rc = self.launch("child", "26", "--consult", CONSULT)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("model: sonnet", out)
+        self.assertIn(f"escalation: consult {CONSULT}", out)
+
+    def test_child_on_the_fallback_tier_without_a_record_is_refused(self):
+        self.config["models"] = {"child": "medium"}
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 1)
+        self.assertRefused(out, "escalation")
+
+    def test_a_failed_step_counts_from_the_second_try(self):
+        for bad in ("1", "0", "two", "-2"):
+            with self.subTest(after=bad):
+                out, rc = self.launch("child", "26", "--after", bad)
+                self.assertEqual(rc, 1)
+                self.assertRefused(out, "after")
+
+    def test_a_consult_must_be_a_comment_url(self):
+        out, rc = self.launch("child", "26", "--consult", "https://example.com/x")
+        self.assertEqual(rc, 1)
+        self.assertRefused(out, "consult")
+
+    def test_after_and_consult_together_are_refused(self):
+        out, rc = self.launch("child", "26", "--after", "2", "--consult", CONSULT)
+        self.assertRefused(out, "usage")
+
+    def test_only_a_child_escalates(self):
+        out, rc = self.launch("validator", "26", "--after", "2")
+        self.assertRefused(out, "escalation")
+
+    def test_a_record_without_a_fallback_tier_is_refused(self):
+        del self.stack["roles"]["child"]["fallback"]
+        out, _ = self.launch("child", "26", "--after", "2")
+        self.assertRefused(out, "no fallback tier")
+
+
+class Validator(LaunchCase):
+    def test_a_stale_sha_is_refused_and_not_echoed(self):
+        out, rc = self.launch("validator", "26", "--sha", OTHER_SHA)
+        self.assertEqual(rc, 1)
+        self.assertRefused(out, "stale sha")
+        self.assertNotIn(OTHER_SHA, out)
+
+    def test_the_current_sha_is_accepted(self):
+        out, rc = self.launch("validator", "26", "--sha", SHA)
+        self.assertEqual(rc, 0, out)
+
+    def test_a_sha_must_be_forty_hex_digits(self):
+        out, _ = self.launch("validator", "26", "--sha", "xyz")
+        self.assertRefused(out, "sha")
+
+    def test_a_sha_is_only_for_the_validator(self):
+        out, _ = self.launch("child", "26", "--sha", SHA)
+        self.assertRefused(out, "sha")
+
+    def test_a_validator_needs_a_running_row(self):
+        out, _ = self.launch("validator", "28")
+        self.assertRefused(out, "not running")
+
+    def test_a_validator_needs_an_open_pull_request(self):
+        self.routes[f"repos/{REPO}/issues/7"]["body"] = (
+            "<!-- board-state " + json.dumps({"running": [{"issue": 28, "branch": "claude/task-28-x"}]}) + " -->")
+        out, _ = self.launch("validator", "28")
+        self.assertRefused(out, "no open pull request")
+
+    def test_a_validator_reads_the_pull_request_of_the_running_branch(self):
+        self.launch("validator", "26")
+        self.assertIn(["api", "--paginate", f"repos/{REPO}/pulls?state=open&head=example:{BRANCH}&per_page=100"],
+                      self.calls())
+
+
+class Refusals(LaunchCase):
+    def test_an_owner_labelled_item_is_never_started(self):
+        out, rc = self.launch("child", "27")
+        self.assertEqual(rc, 1)
+        self.assertRefused(out, "owner label")
+
+    def test_errors_never_echo_typed_arguments(self):
+        sentinel = "SENTINEL9q"
+        cases = [
+            [sentinel, "26"], ["child", sentinel], ["child", "26", "--runtime", sentinel],
+            ["child", "26", "--after", sentinel], ["child", "26", "--consult", sentinel],
+            ["child", "26", "--branch", sentinel + " x"], ["child", "26", "--bogus", sentinel],
+            ["child", "26", "--sha", sentinel], ["validator", "26", "--sha", sentinel],
+            ["child", "26", "--after"],
+        ]
+        for args in cases:
+            with self.subTest(args=args):
+                out, rc = self.launch(*args)
+                self.assertEqual(rc, 1)
+                self.assertNotIn(sentinel, out)
+                self.assertRegex(out.strip(), r"^ERR:[a-z -]+$")
+
+    def test_an_unknown_role_is_refused(self):
+        for role in ("poll", "consult", "design"):
+            with self.subTest(role=role):
+                out, _ = self.launch(role, "26")
+                self.assertRefused(out, "role")
+
+    def test_a_bad_issue_is_refused(self):
+        for issue in ("0", "abc", "26x"):
+            with self.subTest(issue=issue):
+                out, _ = self.launch("child", issue)
+                self.assertRefused(out, "issue")
+
+    def test_missing_config_is_refused(self):
+        out, rc = self.launch_without_config()
+        self.assertRefused(out, "config file")
+
+    def test_missing_role_table_is_refused(self):
+        out, _ = self.launch_without_stack()
+        self.assertRefused(out, "stack file")
+
+    def test_a_gh_failure_is_refused(self):
+        del self.routes[f"repos/{REPO}/issues/26"]
+        out, _ = self.launch("child", "26")
+        self.assertRefused(out, "gh issue")
+
+    def test_a_placeholder_nothing_fills_is_refused(self):
+        self.config.pop("childPrompt")
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.strip().startswith("ERR:unfilled "), out)
+
+    def launch_without_config(self):
+        self.write()
+        (self.dir / "config.json").unlink()
+        return self._run()
+
+    def launch_without_stack(self):
+        self.write()
+        (self.dir / "stack.json").unlink()
+        return self._run()
+
+    def _run(self):
+        env = {"PATH": os.environ["PATH"], "GH": str(self.dir / "gh"), "STUB_ROUTES": str(self.dir / "routes.json"),
+               "STUB_LOG": str(self.dir / "calls.log"), "DISPATCHER_CONFIG": str(self.dir / "config.json"),
+               "STACK_CONFIG": str(self.dir / "stack.json")}
+        proc = subprocess.run([sys.executable, "-I", str(LAUNCH), "child", "26"], cwd=self.dir, env=env,
+                              capture_output=True, text=True, timeout=60)
+        return proc.stdout + proc.stderr, proc.returncode
+
+
+class NeverListRendered(LaunchCase):
+    """The never-list lines moved here from the child template test: they must reach the child's prompt."""
+
+    def test_child_prompt_never_list_keeps_its_lines(self):
+        template = (SKILL / "templates/child-prompt.md").read_text()
+        # The template's host placeholders (reply rules, permissions, build and docs commands) have no config key;
+        # this test fills them so the rest of the prompt can be rendered.
+        for name in ("reply_rules", "permission_policy", "janitor", "build_command", "docs_command", "pr_template"):
+            template = template.replace("{" + name + "}", "host-" + name)
+        self.config["childPrompt"] = template
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        for phrase in ("Never run destructive SQL", "dismiss a code scanning alert", "a flag audience",
+                       "print or write a secret", "commit a secret", "Never bump a dependency",
+                       "raise any limit", "dated hold"):
+            self.assertIn(phrase, out)
+
+    def test_every_skill_bullet_becomes_a_never_sentence(self):
+        text = (SKILL / "SKILL.md").read_text()
+        section = re.search(r"^## 2\. .*?\n(.*?)^## 3\.", text, re.M | re.S).group(1)
+        bullets = re.findall(r"^- .+$", section, re.M)
+        self.config["childPrompt"] = "{never_list}"
+        out, _ = self.launch("child", "26")
+        self.assertEqual(out.split("--- prompt ---\n")[1].count("Never "), len(bullets))
+
+    def test_extra_never_lines_follow_the_skill_list(self):
+        self.config["extraNever"] = ["Push a commit to main directly."]
+        self.config["childPrompt"] = "{never_list}"
+        out, _ = self.launch("child", "26")
+        self.assertTrue(out.endswith("Push a commit to main directly.\n"), out[-80:])
+        self.config["childPrompt"] = "{extra_never}"
+        out, _ = self.launch("child", "26")
+        self.assertTrue(out.endswith("--- prompt ---\nPush a commit to main directly.\n"), out[-80:])
+
+
+class ReadOnly(LaunchCase):
+    def test_script_has_no_write_methods(self):
+        text = LAUNCH.read_text()
+        self.assertIsNone(re.search(r"\b(?:POST|PATCH|PUT|DELETE)\b", text, re.IGNORECASE))
+        self.assertIsNone(re.search(r"(?:^|\s)(?:-X|--method|-f|-F|--field|--raw-field|--input)\b", text, re.M))
+
+    def test_every_call_is_a_read(self):
+        self.launch("validator", "26")
+        self.assertTrue(self.calls())
+        for args in self.calls():
+            self.assertEqual(args[0], "api")
+            self.assertFalse(set(args[1:]) & {"-X", "--method", "-f", "-F", "--field", "--input"})
+
+    def test_standard_library_only(self):
+        imports = re.findall(r"^(?:import|from) ([a-z_]+)", LAUNCH.read_text(), re.M)
+        self.assertTrue(set(imports) <= set(sys.stdlib_module_names), imports)
+
+
+if __name__ == "__main__":
+    unittest.main()
