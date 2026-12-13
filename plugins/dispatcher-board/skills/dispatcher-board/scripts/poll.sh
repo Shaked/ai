@@ -103,7 +103,7 @@ gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" | jq -r \
 OPEN=$(gh_get --paginate "$R/issues?state=open&per_page=100" | jq -sc --argjson b "$BOARD" '
   add // [] | {all: [.[].number],
     issues: [.[] | select(.pull_request | not) | select(.number != $b)
-      | {n: .number, deps: [(.body // "") | scan("depends on #([0-9]+)"; "i") | .[0] | tonumber]}]}')
+      | {n: .number, deps: [(.body // "") | match("depends on[^\n]*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber]}]}')
 jq -r '.issues[].n' <<<"$OPEN" | while read -r n; do
   jq -e --argjson n "$n" '.known // [] | index($n)' <<<"$S" >/dev/null || echo "NEW:$n"
 done

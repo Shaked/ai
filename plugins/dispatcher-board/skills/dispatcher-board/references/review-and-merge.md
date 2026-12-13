@@ -8,7 +8,7 @@
 
 ## Merge without asking
 
-On `GREEN ...:reviewed`, with a launch that grants merge, merge at once and ask nothing. Only the owner-only classes (owner-questions.md) and the Never list in SKILL.md stop a merge. Agent config, workflows and guides merge the same way.
+On `GREEN ...:reviewed`, with a launch that grants merge, merge at once and ask nothing. Only the owner-only classes (SKILL.md §7) and the Never list in SKILL.md stop a merge. Agent config, workflows and guides merge the same way.
 
 Before the merge call, write the handoff's Tested line: `tested` or `not tested`, with what was run. Keep it in a host `reply.handoffTemplate` too.
 

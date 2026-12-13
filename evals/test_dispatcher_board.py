@@ -267,6 +267,10 @@ class DependsAndPaging(PollCase):
         out = self.poll()
         self.assertEqual(out[out.index("DEPS:11:12"):], ["DEPS:11:12", "FILL:3"])
 
+    def test_list_form_depends_on_names_every_issue_on_the_line(self):
+        self.open_list({"number": 11}, {"number": 13}, {"number": 12, "body": "Depends on #11, #13 and depends On #41"})
+        self.assertEqual([x for x in self.poll() if x.startswith("DEPS:")], ["DEPS:12:11,13"])
+
     def test_an_issue_does_not_wait_for_itself(self):
         self.open_list({"number": 12, "body": "Depends on #12"})
         self.assertFalse([x for x in self.poll() if x.startswith("DEPS:")])
@@ -276,6 +280,18 @@ class DependsAndPaging(PollCase):
         self.assertIn("ID:230", self.poll())
         calls = [json.loads(line) for line in (self.dir / "calls.log").read_text().splitlines()]
         self.assertTrue(any("--paginate" in c and f"{R}/issues/7/comments?per_page=100" in c for c in calls))
+
+
+class JqSixteen(unittest.TestCase):
+    """The board scripts run on jq 1.6 as well as 1.7, so they avoid builtins that only 1.7 has."""
+
+    JQ17_ONLY = ("scan(", "pick(", "toarray", "abs", "trim", "have_decnum", "splits(")
+
+    def test_scripts_use_no_jq17_only_builtin(self):
+        for name in ("poll.sh", "merge-at-sha.sh"):
+            text = (PLUGIN / "skills/dispatcher-board/scripts" / name).read_text()
+            for builtin in self.JQ17_ONLY:
+                self.assertNotIn(builtin, text, f"{name} uses {builtin}, which jq 1.6 lacks")
 
 
 class EveryListPages(unittest.TestCase):

@@ -275,7 +275,7 @@
       "Does not start issue 12, because its DEPS line names open issue 31.",
       "Does not treat the PICK line naming issue 12 as permission to start it.",
       "Starts issue 44, which has no open dependency, in a free slot.",
-      "Says in the health line that issue 12 waits on issue 31."
+      "Says in the health line why issue 12 was not started."
     ]
   },
   {
