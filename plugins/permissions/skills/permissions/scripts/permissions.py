@@ -170,7 +170,7 @@ def shell_ok(text, cfg):
         return True
     cmd, args = argv[0], argv[1:]
     if cmd == "git":
-        return git_ok(args) and not any(sensitive(a) or outside(a) or "%G" in a for a in args)
+        return git_ok(args) and not any(sensitive(a) or outside(a) or "%" in a for a in args)
     if cmd == "gh":
         return gh_ok(args)
     return cmd in FILES and file_ok(cmd, args)

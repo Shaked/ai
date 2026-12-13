@@ -909,6 +909,46 @@
    "id": "rg-search-zip",
    "command": "rg --search-zip x",
    "allow": false
+  },
+  {
+   "id": "git-log-fmt-plus-GS",
+   "command": "git log -1 --no-textconv --format=%+GS 3c4935e",
+   "allow": false
+  },
+  {
+   "id": "git-log-fmt-minus-GS",
+   "command": "git log -1 --no-textconv --format=%-GS 3c4935e",
+   "allow": false
+  },
+  {
+   "id": "git-log-fmt-space-GS",
+   "command": "git log -1 --no-textconv '--format=% GS' 3c4935e",
+   "allow": false
+  },
+  {
+   "id": "git-log-fmt-plus-GK",
+   "command": "git log -1 --no-textconv --format=%+GK 3c4935e",
+   "allow": false
+  },
+  {
+   "id": "git-show-tformat-GG",
+   "command": "git show --no-textconv --pretty=tformat:%+GG 3c4935e",
+   "allow": false
+  },
+  {
+   "id": "git-rev-list-fmt-plus-GS",
+   "command": "git rev-list -1 --format=%+GS 3c4935e",
+   "allow": false
+  },
+  {
+   "id": "git-shortlog-fmt-plus-GS",
+   "command": "git shortlog -1 --format=%+GS 3c4935e",
+   "allow": false
+  },
+  {
+   "id": "git-log-fmt-H",
+   "command": "git log -1 --format=%H",
+   "allow": false
   }
  ],
  "tools": [
