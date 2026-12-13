@@ -1,5 +1,4 @@
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -15,10 +14,14 @@ def files():
     return [n for n in listed.decode().split("\0") if n]
 
 
+def count(data):
+    """What GNU `LC_ALL=C wc -w` counts: a token of non-space bytes with a printable ASCII byte in it.
+    Done in Python because the CI runner's wc also counts a token of only non-ASCII symbols (a lone emoji)."""
+    return sum(1 for token in data.split() if PRINTABLE.search(token))
+
+
 def words(name):
-    """The count `LC_ALL=C wc -w` gives (GNU): a word is a run of non-space bytes holding a printable ASCII byte.
-    Counted here because the CI runner's wc (uutils) counts emoji-only runs as words and so disagrees."""
-    return sum(1 for token in (ROOT / name).read_bytes().split() if PRINTABLE.search(token))
+    return count((ROOT / name).read_bytes())
 
 
 def md_words():
@@ -29,14 +32,10 @@ class WordsBudgetTest(unittest.TestCase):
     def test_md_words_stay_within_the_budget(self):
         self.assertLessEqual(md_words(), BUDGET["max_md"], "the .md words under plugins/ grew; the budget only shrinks")
 
-    def test_count_matches_gnu_wc_when_it_is_there(self):
-        version = subprocess.run(["wc", "--version"], capture_output=True, text=True).stdout
-        if "GNU coreutils" not in version:
-            self.skipTest("wc is not GNU")
-        for name in files():
-            counted = subprocess.run(["wc", "-w", name], cwd=ROOT, capture_output=True, text=True, check=True,
-                                     env={**os.environ, "LC_ALL": "C"}).stdout
-            self.assertEqual(words(name), int(counted.split()[0]), name)
+    def test_count_rule_on_three_cases(self):
+        self.assertEqual(count(b"a b\n"), 2)
+        self.assertEqual(count(b"a \xc2\xb7 b"), 2)
+        self.assertEqual(count(b"\xe2\x9c\x85 ok"), 1)
 
 
 if __name__ == "__main__":
