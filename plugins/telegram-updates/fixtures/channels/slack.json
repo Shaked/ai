@@ -1,0 +1,4 @@
+{
+  "message": "deploy-health-ok",
+  "text": "✅ *Example App* · <https://example.com/|Production is live>\nShare a draft with a read-only link\nv2.14.0 · live 6 min after merge\n\nTry it: open a draft, tap Share, then Copy link.\nAnyone with the link can read it; only you can edit.\n\nAll checks passed\n<https://example.com/pull/128|Pull request> · <https://example.com/commit/4f2a9c1|Commit> · <https://example.com/runs/9001|Run>"
+}

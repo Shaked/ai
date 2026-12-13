@@ -528,7 +528,7 @@ class Hygiene(unittest.TestCase):
     FILES = [p for p in sorted(SCRIPTS.rglob("*.py")) if p.name not in ("notify.py", "needs_you.py")]
 
     def test_files_are_found(self):
-        self.assertEqual({p.name for p in self.FILES}, {"message.py", "__init__.py", "telegram.py"})
+        self.assertEqual({p.name for p in self.FILES}, {"message.py", "__init__.py", "telegram.py", "slack.py", "whatsapp.py"})
 
     def test_only_notify_opens_a_connection(self):
         for path in self.FILES:
