@@ -449,16 +449,18 @@ class SetTest(unittest.TestCase):
         self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
 
     def test_stored_alias_is_normalized_before_a_set(self):
-        cfg = self.cfg()
-        cfg["members"] = ["telegram-updates"]
-        Path(self.path).write_text(json.dumps(cfg))
-        self.assertEqual(self.set("members.telegram-updates", "on")[0], 0)
-        self.assertEqual(self.cfg()["members"], ["owner-updates"])
-        cfg = self.cfg()
-        cfg["members"] = ["telegram-updates"]
-        Path(self.path).write_text(json.dumps(cfg))
-        self.assertEqual(self.set("members.telegram-updates", "off")[0], 0)
-        self.assertEqual(self.cfg()["members"], [])
+        def stored(members):
+            cfg = self.cfg()
+            cfg["members"] = members
+            Path(self.path).write_text(json.dumps(cfg))
+
+        for key, value, want in (("telegram-updates", "on", ["owner-updates"]), ("owner-updates", "on", ["owner-updates"]),
+                                 ("telegram-updates", "off", []), ("owner-updates", "off", [])):
+            stored(["telegram-updates"])
+            self.assertEqual(self.set(f"members.{key}", value)[0], 0, (key, value))
+            self.assertEqual(self.cfg()["members"], want, (key, value))
+        stored(["telegram-updates", "owner-updates"])
+        self.assertEqual(run("check", "--path", self.path), (1, "ERR:config members\n"))
 
     def test_roles_change_and_refusals_leave_the_file_alone(self):
         for key, value in (("tier", "medium"), ("effort", "xhigh"), ("fallback", "high")):
