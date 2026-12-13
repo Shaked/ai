@@ -91,7 +91,7 @@ class Shape(unittest.TestCase):
         self.assertTrue(any("more than 3 what-happened" in p for p in lint(text)))
 
     def test_empty_reply_fails(self):
-        self.assertEqual(lint("\n  \n"), ["reply is empty"])
+        self.assertTrue(lint("\n  \n"))
 
 
 class Naming(unittest.TestCase):

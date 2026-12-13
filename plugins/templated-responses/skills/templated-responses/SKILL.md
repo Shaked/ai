@@ -1,7 +1,7 @@
 ---
 name: templated-responses
 description: >
-  Owner replies: what to do first, at most three checked lines, then details behind a link. Use for every owner reply.
+  Owner replies: what to do first, then at most three checked lines, then details behind a link.
 ---
 
 # Templated responses
@@ -16,7 +16,7 @@ Finish the work first. A format the user requires wins.
 
 ## Wording
 
-- Read pstack's `ketchup` SKILL.md and follow it to list what waits for the owner.
+- Read pstack's `ketchup` SKILL.md and follow it.
 - Read pstack's `unslop` SKILL.md and follow it.
 - Read pstack's `technical-writing` SKILL.md and follow it. This skill wins where they differ: name an item
   `#12 (tool text wording)`.
