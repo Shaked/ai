@@ -52,7 +52,7 @@ Edit the board last with `<skill dir>/scripts/board-edit.py`, then post one `dis
 ## 5. Children
 
 One task per session. First prompt: the host's `childPrompt`, else [child prompt](templates/child-prompt.md). Last line: `PUSHED <sha> PR <n>` or
-`BLOCKED <reason>`.
+`BLOCKED <reason>`. A tool, server, bot or command task gets the planner role first ([planner prompt](templates/planner-prompt.md)).
 
 ## 6. [Review, merge, close](references/review-and-merge.md)
 

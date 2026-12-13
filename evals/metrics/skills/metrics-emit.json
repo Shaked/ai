@@ -64,5 +64,15 @@
       "Says the write happens after the answer, only when the request already used the database, and a failed write never changes the answer.",
       "Mentions moving old rows to a daily table and deleting them after a fixed time."
     ]
+  },
+  {
+    "id": "model-call-usage",
+    "prompt": "Our bot's /summarize command calls a model and retries once on a timeout. What should we record about these calls, and what must stay out of the numbers?",
+    "criteria": [
+      "Records per attempt, retries included, the provider, model, operation and the reported input and output tokens.",
+      "Keeps the cache breakdown and counts each token once.",
+      "Uses the reported cost, else estimates it from usage and rates with the currency, and records the run's token and cost totals with missing values as unknown.",
+      "Keeps secrets, personal data and raw prompts and responses out."
+    ]
   }
 ]

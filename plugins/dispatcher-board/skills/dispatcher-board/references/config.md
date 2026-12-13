@@ -1,6 +1,6 @@
 # Host config
 
-File: `$DISPATCHER_CONFIG`, else `./.claude/dispatcher-board.json` at the host repository root. `poll.sh`, `merge-at-sha.sh` and `board-edit.py` refuse unknown keys and any key that starts with `allow`.
+`poll.sh`, `merge-at-sha.sh` and `board-edit.py` refuse unknown keys and any key that starts with `allow`.
 
 ## Keys
 

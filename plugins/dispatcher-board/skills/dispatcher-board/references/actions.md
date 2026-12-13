@@ -4,8 +4,7 @@ Handle lines in the order printed. Write every board change with `python3 -I <sk
 
 | Line | Meaning: action |
 |---|---|
-| `ERR:config <key>` | Config missing (`file`), or a key missing, unknown, `allow...` or unparsable. Do nothing else; tell the owner. |
-| `ERR:no-state` | No valid state block. Do nothing else; tell the owner. |
+| `ERR:config <key>`, `ERR:no-state` | Config missing (`file`), a key missing, unknown, `allow...` or unparsable, or no valid state block. Do nothing else; tell the owner. |
 | `ERR:gh <path>` | A read failed. Act on no `DONE`, `GREEN` or `FILL`. Tell the owner if it repeats. |
 | `ID:<id>` | Owner comment newer than `last_id`: apply it; set `last_id` to the highest id. |
 | `NEW:<issue>` | Open issue not in `known`: add it. Unless in `trackers`, `ideas` or `neverPick`, list it as waiting in Priority. Never start it unasked. |

@@ -385,5 +385,25 @@ class StandingAuthority(unittest.TestCase):
                       (self.SKILL / "templates/handoff-comment.md").read_text())
 
 
+class BuildChecklist(unittest.TestCase):
+    """The planner and validator templates carry one checklist; its flag line only points at #58."""
+
+    SKILL = PLUGIN / "skills/dispatcher-board"
+
+    def test_planner_and_validator_templates_carry_the_checklist(self):
+        for name in ("planner-prompt.md", "validator-prompt.md"):
+            self.assertIn("{build_checklist}", (self.SKILL / "templates" / name).read_text(), name)
+        self.assertIn("](build-checklist.md)", (self.SKILL / "references/review-and-merge.md").read_text())
+        self.assertIn("](templates/planner-prompt.md)", (self.SKILL / "SKILL.md").read_text())
+
+    def test_checklist_keeps_its_lines(self):
+        text = (self.SKILL / "references/build-checklist.md").read_text()
+        for phrase in ("count, latency and error reason", "tokens and cost per model call", "the owner reads them",
+                       "reachable from a button", "asks for it", "one pattern", "UI, API and MCP", "say why"):
+            self.assertIn(phrase, text)
+        flags = [line for line in text.splitlines() if "flag" in line.lower()]
+        self.assertEqual(flags, ["- Flags: Shaked/ai#58 (feature-flags skill)."])
+
+
 if __name__ == "__main__":
     unittest.main()
