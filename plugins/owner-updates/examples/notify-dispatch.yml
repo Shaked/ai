@@ -1,4 +1,4 @@
-# Copy to .github/workflows/notify-dispatch.yml, and the whole skills/telegram-updates folder to .github/telegram-updates/.
+# Copy to .github/workflows/notify-dispatch.yml, and the whole skills/owner-updates folder to .github/telegram-updates/.
 # An agent runs it with only a kind and an item number; this workflow reads the item and builds the text.
 # Every value from the inputs or GitHub is data: it reaches the scripts only through env and "$VAR".
 name: notify-dispatch

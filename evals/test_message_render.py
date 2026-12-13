@@ -14,8 +14,8 @@ import sys
 import tempfile
 import unittest
 
-PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "telegram-updates"
-SKILL = PLUGIN / "skills" / "telegram-updates"
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "owner-updates"
+SKILL = PLUGIN / "skills" / "owner-updates"
 SCRIPTS = SKILL / "scripts"
 FIXTURES = PLUGIN / "fixtures" / "messages"
 spec = importlib.util.spec_from_file_location("notify", SCRIPTS / "notify.py")

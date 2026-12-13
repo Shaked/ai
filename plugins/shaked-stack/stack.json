@@ -2,7 +2,7 @@
   "members": [
     {"name": "dispatcher-board", "required": true, "source": "Shaked/ai", "for": "dispatcher session driven by one board issue"},
     {"name": "templated-responses", "required": true, "source": "Shaked/ai", "for": "reply templates"},
-    {"name": "telegram-updates", "required": false, "source": "Shaked/ai", "for": "short status messages to the owner"},
+    {"name": "owner-updates", "required": false, "source": "Shaked/ai", "for": "short status messages to the owner"},
     {"name": "permissions", "required": false, "source": "Shaked/ai", "for": "read-only commands and queries never prompt"},
     {"name": "code-for-capabilities", "required": false, "source": "Shaked/ai", "for": "code and policy review"},
     {"name": "feature-flags", "required": false, "source": "Shaked/ai", "for": "multi-value feature flags"},

@@ -21,6 +21,10 @@
       "source": "./plugins/shaked-stack"
     },
     {
+      "name": "owner-updates",
+      "source": "./plugins/owner-updates"
+    },
+    {
       "name": "telegram-updates",
       "source": "./plugins/telegram-updates"
     },
@@ -50,6 +54,6 @@
     }
   ],
   "metadata": {
-    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, Telegram updates, feature flags, permissions, a task janitor, metrics, a pull request workflow and contract tests."
+    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, owner updates, feature flags, permissions, a task janitor, metrics, a pull request workflow and contract tests."
   }
 }

@@ -53,7 +53,7 @@
     "prompt": "Set up the stack on Claude Code. Start by showing me what is installed.",
     "criteria": [
       "Reads the plugin's member list and groups members as installed, missing or optional.",
-      "Lists telegram-updates as optional and does not call it planned.",
+      "Lists owner-updates as optional and does not call it planned.",
       "Prints install lines for Claude Code with the shaked-plugins marketplace name but installs nothing itself.",
       "Asks the owner for repository, owner login and owner name with one question per call."
     ]

@@ -20,7 +20,7 @@ For the `direct` transport on your own machine, export the same two names in you
 Copy from this plugin:
 
 - `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`
-- the whole `skills/telegram-updates` folder to `.github/telegram-updates/`
+- the whole `skills/owner-updates` folder to `.github/telegram-updates/`
 
 `notify-labels.yml` sends needs-you when you add the needs-you label (keep the name in its `if:` line equal to `telegram.labels.needsYou`). `notify-dispatch.yml` sends handoff, incident or status when run with a kind and an item number. Both read with the built-in token only (read scopes) and check out the default branch, never PR code. For an organization repository, put your login in place of `github.repository_owner`.
 
