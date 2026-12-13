@@ -5,8 +5,8 @@ from pathlib import Path
 import sys
 import unittest
 
-PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "telegram-updates"
-SKILL = PLUGIN / "skills" / "telegram-updates"
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "owner-updates"
+SKILL = PLUGIN / "skills" / "owner-updates"
 FIXTURES = PLUGIN / "fixtures"
 sys.path.insert(0, str(SKILL / "scripts"))
 import channels  # noqa: E402

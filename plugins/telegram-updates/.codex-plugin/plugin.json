@@ -1,7 +1,7 @@
 {
   "name": "telegram-updates",
-  "version": "0.1.0",
-  "description": "Send one short Telegram message about a repository: deploy, preview, needs-you, handoff, incident, alert or status. Config in .claude/stack.json, dry run, quiet hours, rate limits and dedupe, with the token read only by the script.",
+  "version": "0.2.0",
+  "description": "Renamed to owner-updates; this name is removed in 0.3.0.",
   "skills": "./skills/",
   "author": {
     "name": "Shaked"

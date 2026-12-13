@@ -11,6 +11,7 @@ import tempfile
 
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
 OPTIONAL = ("reply", "members")
+ALIASES = {"telegram-updates": "owner-updates"}  # removed with the shim in 0.3.0
 RUNTIMES = ("claude", "codex")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 ROLES = {
@@ -156,6 +157,10 @@ def optional_members():
     return [m["name"] for m in stack_members() if not m.get("required")]
 
 
+def member_name(name):
+    return ALIASES.get(name, name) if isinstance(name, str) else name
+
+
 def problems(cfg):
     if not isinstance(cfg, dict):
         return ["config"]
@@ -166,6 +171,8 @@ def problems(cfg):
     if not isinstance(reply, dict) or not all(reply_ok(k, v) for k, v in reply.items()):
         out.append("reply")
     chosen, optional = cfg.get("members", []), optional_members()
+    if isinstance(chosen, list):
+        chosen = [member_name(n) for n in chosen]
     if not (isinstance(chosen, list) and all(isinstance(n, str) and n in optional for n in chosen) and len(set(chosen)) == len(chosen)):
         out.append("members")
     tele = cfg.get("telegram")
@@ -214,7 +221,7 @@ def drift(cfg, path):
         if m.get("source") != REPO:
             continue
         name = m["name"]
-        want = bool(m.get("required")) or name in cfg["members"]
+        want = bool(m.get("required")) or name in [member_name(n) for n in cfg["members"]]
         on = enabled.get(f"{name}@{MARKET}") is True
         if want and not on:
             out.append(f"ERR:members {name} chosen, not enabled")
@@ -251,6 +258,7 @@ def apply_set(cfg, key, value):
         else:
             return "ERR:config telegram", False
     elif len(parts) == 2 and parts[0] == "members":
+        parts[1] = member_name(parts[1])
         required = {m["name"] for m in stack_members() if m.get("required")}
         if parts[1] in required:
             return "ERR:set required member", False
@@ -474,7 +482,7 @@ def session(args):
         markets = {**data.get("extraKnownMarketplaces", {}), MARKET: {"source": {"source": "github", "repo": REPO}}}
         cfg = load(os.path.join(args.root, ".claude", "stack.json"), quiet=True)
         chosen = cfg.get("members") if cfg else None
-        picked = [n for n in chosen if n in optional_members() and n != "permissions"] if isinstance(chosen, list) else []
+        picked = [n for n in map(member_name, chosen) if n in optional_members() and n != "permissions"] if isinstance(chosen, list) else []
         plugins = {**{f"{n}@{MARKET}": True for n in ["shaked-stack", *required, *picked]}, **data.get("enabledPlugins", {})}
         new = {**data, "extraKnownMarketplaces": markets, "enabledPlugins": plugins,
                "hooks": {**data.get("hooks", {}), "SessionStart": starts}}

@@ -9,8 +9,8 @@ import sys
 import tempfile
 import unittest
 
-PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "telegram-updates"
-SKILL = PLUGIN / "skills" / "telegram-updates"
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "owner-updates"
+SKILL = PLUGIN / "skills" / "owner-updates"
 sys.path.insert(0, str(SKILL / "scripts"))
 import message as msg  # noqa: E402
 from channels import telegram  # noqa: E402

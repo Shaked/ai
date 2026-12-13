@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import unittest
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "plugins" / "telegram-updates" / "skills" / "telegram-updates" / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "plugins" / "owner-updates" / "skills" / "owner-updates" / "scripts"
 spec = importlib.util.spec_from_file_location("notify", SCRIPTS / "notify.py")
 notify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(notify)

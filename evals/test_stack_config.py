@@ -360,7 +360,7 @@ class StackConfigTest(unittest.TestCase):
             self.assertNotIn(word, src)
 
 
-NOTIFY = ROOT / "plugins/telegram-updates/skills/telegram-updates/scripts/notify.py"
+NOTIFY = ROOT / "plugins/owner-updates/skills/owner-updates/scripts/notify.py"
 TOKEN = "123456789:" + "a" * 30
 
 
@@ -440,6 +440,13 @@ class SetTest(unittest.TestCase):
         self.refused("members.templated-responses", "on", "ERR:set required member")
         self.refused("members.nope", "on", "ERR:set unknown key")
         self.refused("members.metrics", "yes", "ERR:set value")
+
+    def test_alias_member_is_written_under_its_new_name(self):
+        self.assertEqual(self.set("members.telegram-updates", "on")[0], 0)
+        self.assertEqual(self.cfg()["members"], ["owner-updates"])
+        self.assertEqual(self.set("members.telegram-updates", "off")[0], 0)
+        self.assertEqual(self.cfg()["members"], [])
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
 
     def test_roles_change_and_refusals_leave_the_file_alone(self):
         for key, value in (("tier", "medium"), ("effort", "xhigh"), ("fallback", "high")):
@@ -639,6 +646,26 @@ class MembersTest(unittest.TestCase):
         self.put(members=[TOKEN])
         self.assertNotIn("aaaa", run("check", "--path", self.path)[1])
 
+    def test_alias_member_passes_check_and_clashes_with_its_new_name(self):
+        self.put(members=["telegram-updates"])
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+        self.put(members=["telegram-updates", "owner-updates"])
+        self.assertEqual(run("check", "--path", self.path), (1, "ERR:config members\n"))
+
+    def test_alias_member_session_enables_the_new_name_only(self):
+        self.put(members=["telegram-updates"])
+        self.assertEqual(run("session", "--root", str(self.root))[0], 0)
+        plugins = json.loads((self.root / ".claude/settings.json").read_text())["enabledPlugins"]
+        self.assertTrue(plugins["owner-updates@shaked-plugins"])
+        self.assertNotIn("telegram-updates@shaked-plugins", plugins)
+
+    def test_drift_reads_an_alias_as_its_new_name(self):
+        self.put(members=["telegram-updates"])
+        self.settings(**self.required(), **{"owner-updates@shaked-plugins": True})
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+        self.settings(**self.required(), **{"telegram-updates@shaked-plugins": True})
+        self.assertEqual(run("check", "--path", self.path), (1, "ERR:members owner-updates chosen, not enabled\n"))
+
     def test_drift_both_directions(self):
         self.put(members=["metrics"])
         self.settings(**self.required(), **{"metrics@shaked-plugins": False, "task-janitor@shaked-plugins": True})
@@ -674,7 +701,7 @@ class MembersTest(unittest.TestCase):
         self.put(members=["metrics", "permissions", "telegram-updates"])
         self.assertEqual(run("session", "--root", str(self.root))[0], 0)
         plugins = json.loads((self.root / ".claude/settings.json").read_text())["enabledPlugins"]
-        self.assertTrue(plugins["metrics@shaked-plugins"] and plugins["telegram-updates@shaked-plugins"])
+        self.assertTrue(plugins["metrics@shaked-plugins"] and plugins["owner-updates@shaked-plugins"])
         self.assertNotIn("permissions@shaked-plugins", plugins)
         self.assertEqual(run("check", "--path", self.path), (1, "ERR:members permissions chosen, not enabled\n"))
 
@@ -1087,8 +1114,8 @@ class PluginFilesTest(unittest.TestCase):
 
     def test_telegram_member_is_optional_and_not_planned(self):
         members = {m["name"]: m for m in json.loads((PLUGIN / "stack.json").read_text())["members"]}
-        self.assertFalse(members["telegram-updates"]["required"])
-        self.assertNotIn("status", members["telegram-updates"])
+        self.assertFalse(members["owner-updates"]["required"])
+        self.assertNotIn("status", members["owner-updates"])
 
     def test_dry_run_uses_direct_transport_config(self):
         text = (PLUGIN / "skills/setup/references/telegram.md").read_text()

@@ -13,8 +13,8 @@ import threading
 import time
 import unittest
 
-PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "telegram-updates"
-SCRIPT = PLUGIN / "skills" / "telegram-updates" / "scripts" / "notify.py"
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "owner-updates"
+SCRIPT = PLUGIN / "skills" / "owner-updates" / "scripts" / "notify.py"
 FIXTURES = PLUGIN / "fixtures"
 spec = importlib.util.spec_from_file_location("notify", SCRIPT)
 notify = importlib.util.module_from_spec(spec)

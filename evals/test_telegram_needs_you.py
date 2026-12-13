@@ -14,8 +14,8 @@ import shutil
 import tempfile
 import unittest
 
-PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "telegram-updates"
-SCRIPTS = PLUGIN / "skills" / "telegram-updates" / "scripts"
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "owner-updates"
+SCRIPTS = PLUGIN / "skills" / "owner-updates" / "scripts"
 EXAMPLES = PLUGIN / "examples"
 FIXTURES = PLUGIN / "fixtures"
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,7 +31,7 @@ def load(name):
 ny, notify = load("needs_you"), load("notify")
 TABLE = json.loads((FIXTURES / "needs_you.json").read_text())
 # Class and skip-reason evals live under evals/ (AGENTS.md); they are checked by the same table.
-TABLE["cases"] += json.loads((ROOT / "evals" / "telegram-updates" / "needs_you_classes.json").read_text())
+TABLE["cases"] += json.loads((ROOT / "evals" / "owner-updates" / "needs_you_classes.json").read_text())
 APPS = json.loads((FIXTURES / "apps.json").read_text())
 START = datetime.fromisoformat(TABLE["start"].replace("Z", "+00:00"))
 LABELS = {"needsYou": "owner", "parked": "parked"}
@@ -548,7 +548,7 @@ class Workflows(unittest.TestCase):
 
 class Docs(unittest.TestCase):
     def test_rules_state_the_limits(self):
-        rules = (PLUGIN / "skills" / "telegram-updates" / "references" / "rules.md").read_text()
+        rules = (PLUGIN / "skills" / "owner-updates" / "references" / "rules.md").read_text()
         self.assertIn("counted per workflow file, so the two example workflows together can send up to twice `perHour`", rules)
         self.assertIn("With `actions`, `needs-you` is exempt", rules)
         self.assertIn("Any `[bot]` login is trusted as an author: do not add a workflow that posts comments quoting user text.", rules)
@@ -557,7 +557,7 @@ class Docs(unittest.TestCase):
                       "a new ask sends again.", rules)
         self.assertIn("Bad flags print `skip bad input`; a bad config or a failed or too-long read prints "
                       "`skip could not read the item` (nothing sent).", rules)
-        skill = (PLUGIN / "skills" / "telegram-updates" / "SKILL.md").read_text()
+        skill = (PLUGIN / "skills" / "owner-updates" / "SKILL.md").read_text()
         self.assertIn("With `transport: actions`, send only through the example workflows.", skill)
 
 

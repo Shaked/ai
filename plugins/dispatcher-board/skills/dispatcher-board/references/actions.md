@@ -40,5 +40,5 @@ The board row and every handoff name the role, tier and model that ran.
 ## Telegram record
 
 - `label`: Telegram records the ask, never replaces it: ask with the question tool first, then add `labels.owner`; the host workflow sends. Add it at no other time.
-- `workflow`: for handoff, incident and status, dispatch `notify-dispatch.yml` per telegram-updates SKILL.md, "In GitHub Actions": only the kind and the item number, never message text.
+- `workflow`: for handoff, incident and status, dispatch `notify-dispatch.yml` per owner-updates SKILL.md, "In GitHub Actions": only the kind and the item number, never message text.
 - Refused or failed: write "Telegram: not sent" in the health line and go on. Never retry in a loop, ask for a wider token, or touch a secret. A child session never sends.

@@ -94,23 +94,25 @@ What the stack causes, and what setup avoids:
 - **Setup** writes no assignee, review request or @mention for the owner. It does not subscribe anyone; GitHub's author rule above still applies.
 - Task issues that sessions open under the owner's account also subscribe the owner as author. Setup cannot change that.
 
-## Telegram Updates
+## Owner Updates
 
-[Telegram Updates](plugins/telegram-updates/skills/telegram-updates/SKILL.md) sends the owner one short Telegram message of seven kinds: deploy, preview, needs-you, handoff, incident, alert and status. `message.py` builds it once and `channels/telegram.py` sends it; `notify.py` checks quiet hours, rate and dedupe, and reads the token only from the variable named in `.claude/stack.json`. Set `NOTIFY_DRY_RUN=1` to see the text without sending. `needs_you.py` decides when an issue or PR needs the owner, and two example GitHub workflows (label and dispatch) send from Actions with read-only permissions.
+[Owner updates](plugins/owner-updates/skills/owner-updates/SKILL.md) sends the owner one short Telegram message of seven kinds: deploy, preview, needs-you, handoff, incident, alert and status. `message.py` builds it once and `channels/telegram.py` sends it; `notify.py` checks quiet hours, rate and dedupe, and reads the token only from the variable named in `.claude/stack.json`. Set `NOTIFY_DRY_RUN=1` to see the text without sending. `needs_you.py` decides when an issue or PR needs the owner, and two example GitHub workflows (label and dispatch) send from Actions with read-only permissions.
 
 **Claude Code**
 
 ```sh
 claude plugin marketplace add Shaked/ai
-claude plugin install telegram-updates@shaked-plugins
+claude plugin install owner-updates@shaked-plugins
 ```
 
 **Codex**
 
 ```sh
 codex plugin marketplace add Shaked/ai
-codex plugin add telegram-updates@shaked-plugins
+codex plugin add owner-updates@shaked-plugins
 ```
+
+`telegram-updates` still installs for one version and points here.
 
 ## Feature Flags
 
