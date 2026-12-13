@@ -1,4 +1,4 @@
-"""Stack config: init | check | requires | render-rule. Stdlib only, no network. Run with python3 -I."""
+"""Stack config: init | set | check | requires | render-rule | session. Stdlib only, no network. Run with python3 -I."""
 
 import argparse
 import glob
@@ -9,7 +9,7 @@ import shutil
 import sys
 
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
-OPTIONAL = ("reply",)
+OPTIONAL = ("reply", "members")
 RUNTIMES = ("claude", "codex")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 ROLES = {
@@ -38,6 +38,8 @@ IDLIKE = re.compile(
     re.I,
 )
 TEXT_KEYS = ("repo", "ownerLogin", "ownerName", "footer")
+KINDS = ("needs-you", "incident", "handoff", "status", "deploy", "preview", "alert")
+RULES = {"claude": ".claude/rules/stack-models.md", "codex": ".agents/stack-models.md"}
 READ_ERR = "ERR:config unreadable"
 STACK_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "stack.json")
 REPO, MARKET, IGNORE = "Shaked/ai", "shaked-plugins", ".claude/worktrees/"
@@ -136,6 +138,16 @@ def role_problems(role, spec, tiers):
     return out
 
 
+def stack_members():
+    data = read_json(STACK_JSON)
+    items = data.get("members") if isinstance(data, dict) else None
+    return [m for m in items if isinstance(m, dict) and isinstance(m.get("name"), str)] if isinstance(items, list) else []
+
+
+def optional_members():
+    return [m["name"] for m in stack_members() if not m.get("required")]
+
+
 def problems(cfg):
     if not isinstance(cfg, dict):
         return ["config"]
@@ -145,6 +157,9 @@ def problems(cfg):
     reply = cfg.get("reply", {})
     if not isinstance(reply, dict) or not all(reply_ok(k, v) for k, v in reply.items()):
         out.append("reply")
+    chosen, optional = cfg.get("members", []), optional_members()
+    if not (isinstance(chosen, list) and all(isinstance(n, str) and n in optional for n in chosen) and len(set(chosen)) == len(chosen)):
+        out.append("members")
     tele = cfg.get("telegram")
     if "telegram" in cfg and (not isinstance(tele, dict) or not isinstance(tele.get("enabled"), bool)):
         out.append("telegram")
@@ -171,17 +186,129 @@ def problems(cfg):
     return out
 
 
+def report(bad):
+    for b in dict.fromkeys(bad):
+        line = re.sub(r"[\x00-\x1f\x7f\x85]", " ", f"ERR:config {b}")
+        print("ERR:config redacted" if IDLIKE.search(line) else line[:80], file=sys.stderr)
+
+
+def drift(cfg, path):
+    """Lines for members that `members` and .claude/settings.json disagree on; none without both."""
+    settings = os.path.join(os.path.dirname(path), "settings.json")
+    if "members" not in cfg or not os.path.exists(settings):
+        return []
+    data = read_json(settings)
+    enabled = data.get("enabledPlugins", {}) if isinstance(data, dict) else None
+    if not isinstance(enabled, dict):
+        return ["ERR:settings unreadable"]
+    out = []
+    for m in stack_members():
+        if m.get("source") != REPO:
+            continue
+        name = m["name"]
+        want = bool(m.get("required")) or name in cfg["members"]
+        on = enabled.get(f"{name}@{MARKET}") is True
+        if want and not on:
+            out.append(f"ERR:members {name} chosen, not enabled")
+        elif on and not want:
+            out.append(f"ERR:members {name} enabled, not chosen")
+    return out
+
+
 def check(args):
     cfg = load(args.path)
     if cfg is None:
         return 1
     bad = problems(cfg)
-    for b in dict.fromkeys(bad):
-        line = re.sub(r"[\x00-\x1f\x7f\x85]", " ", f"ERR:config {b}")
-        print("ERR:config redacted" if IDLIKE.search(line) else line[:80], file=sys.stderr)
-    if not bad:
+    report(bad)
+    lines = [] if "members" in bad else drift(cfg, args.path)
+    for line in lines:
+        print(line, file=sys.stderr)
+    if not bad and not lines:
         print("ok")
-    return 1 if bad else 0
+    return 1 if bad or lines else 0
+
+
+def apply_set(cfg, key, value):
+    """Change one answer in cfg. Return (error line or None, whether a role changed). Never echoes key or value."""
+    parts, on = key.split("."), {"on": True, "off": False}.get(value)
+    if parts == ["telegram"] or (len(parts) == 3 and parts[:2] == ["telegram", "kinds"] and parts[2] in KINDS):
+        if on is None:
+            return "ERR:set value", False
+        tele = cfg["telegram"]
+        if len(parts) == 1:
+            tele["enabled"] = on
+        elif isinstance(tele.get("kinds", {}), dict):
+            tele.setdefault("kinds", {})[parts[2]] = on
+        else:
+            return "ERR:config telegram", False
+    elif len(parts) == 2 and parts[0] == "members":
+        required = {m["name"] for m in stack_members() if m.get("required")}
+        if parts[1] in required:
+            return "ERR:set required member", False
+        if parts[1] not in optional_members():
+            return "ERR:set unknown key", False
+        if on is None:
+            return "ERR:set value", False
+        names = cfg.get("members", [])
+        cfg["members"] = names if on and parts[1] in names else [*names, parts[1]] if on else [n for n in names if n != parts[1]]
+    elif len(parts) == 3 and parts[0] == "roles" and parts[1] in ROLES and parts[2] in ("tier", "effort", "fallback"):
+        spec, field = cfg["roles"][parts[1]], parts[2]
+        if field == "fallback" and value == "none":
+            spec.pop("fallback", None)
+        elif not WORD.fullmatch(value) or IDLIKE.search(value) or value not in (EFFORTS if field == "effort" else cfg["tiers"]):
+            return "ERR:set value", False
+        else:
+            spec[field] = value
+        return None, True
+    elif len(parts) == 2 and parts[0] == "reply" and parts[1] in ("max_words", "max_lines"):
+        number = int(value) if re.fullmatch("[0-9]{1,6}", value) else 0
+        if not reply_ok(parts[1], number):
+            return "ERR:set value", False
+        cfg.setdefault("reply", {})[parts[1]] = number
+    else:
+        return "ERR:set unknown key", False
+    return None, False
+
+
+def write_file(path, text):
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
+    return True
+
+
+def set_key(args):
+    cfg = load(args.path)
+    if cfg is None:
+        return 1
+    if problems(cfg):
+        return fail("ERR:config invalid; run check")
+    error, role = apply_set(cfg, args.key, args.value)
+    if error:
+        return fail(error)
+    bad = problems(cfg)
+    if bad:
+        report(bad)
+        return 1
+    if not write_file(os.path.realpath(args.path), json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"):
+        return fail("ERR:config not writable")
+    print(f"set {args.key}")
+    rule = args.rule or RULES[args.runtime]
+    if role and os.path.isfile(rule):
+        if not write_file(rule, rule_text(cfg, args.runtime)):
+            return fail("ERR:rule not writable")
+        print(f"wrote {rule}")
+    return 0
+
 
 REQ_KEYS = ("plugin", "set", "skills", "source", "install", "for")
 
@@ -269,24 +396,28 @@ def requires(args):
     return 0
 
 
+def rule_text(cfg, runtime):
+    lines = [f"# Stack models ({'Codex' if runtime == 'codex' else 'Claude Code'})\n",
+             "Skills name roles only. This rule wins over outside skill sets' defaults, e.g. pstack's.\n"]
+    for role in sorted(cfg["roles"]):
+        spec = cfg["roles"][role]
+        line = f"{role}: {cfg['tiers'][spec['tier']][runtime]}, effort {spec['effort']}."
+        if "fallback" in spec:
+            line += f" After the same step fails twice: {cfg['tiers'][spec['fallback']][runtime]}, same effort."
+        lines.append(line)
+    lines.append("\nA doubt goes to consult, never to the owner; follow its answer.")
+    cli, verb = ("codex", "add") if runtime == "codex" else ("claude", "install")
+    lines.append(f"\nIf a stack member is not loaded, reply in one line naming it and its fix, and never ask the owner for skill files: `{cli} plugin marketplace add Shaked/ai`, then `{cli} plugin {verb} <member>@shaked-plugins`; another member: ask the owner for its marketplace.")
+    return "".join(line + "\n" for line in lines)
+
+
 def render(args):
     cfg = load(args.path)
     if cfg is None:
         return 1
     if problems(cfg):
         return fail("ERR:config invalid; run check")
-    runtime = "Codex" if args.runtime == "codex" else "Claude Code"
-    print(f"# Stack models ({runtime})\n")
-    print("Skills name roles only. This rule wins over outside skill sets' defaults, e.g. pstack's.\n")
-    for role in sorted(cfg["roles"]):
-        spec = cfg["roles"][role]
-        line = f"{role}: {cfg['tiers'][spec['tier']][args.runtime]}, effort {spec['effort']}."
-        if "fallback" in spec:
-            line += f" After the same step fails twice: {cfg['tiers'][spec['fallback']][args.runtime]}, same effort."
-        print(line)
-    print("\nA doubt goes to consult, never to the owner; follow its answer.")
-    cli, verb = ("codex", "add") if args.runtime == "codex" else ("claude", "install")
-    print(f"\nIf a stack member is not loaded, reply in one line naming it and its fix, and never ask the owner for skill files: `{cli} plugin marketplace add Shaked/ai`, then `{cli} plugin {verb} <member>@shaked-plugins`; another member: ask the owner for its marketplace.")
+    print(rule_text(cfg, args.runtime), end="")
     return 0
 
 
@@ -320,7 +451,10 @@ def session(args):
         if not has_hook(starts, HOOK_COMMAND):
             starts = [*starts, HOOK]
         markets = {**data.get("extraKnownMarketplaces", {}), MARKET: {"source": {"source": "github", "repo": REPO}}}
-        plugins = {**{f"{n}@{MARKET}": True for n in ["shaked-stack", *required]}, **data.get("enabledPlugins", {})}
+        cfg = load(os.path.join(args.root, ".claude", "stack.json"), quiet=True)
+        chosen = cfg.get("members") if cfg else None
+        picked = [n for n in chosen if n in optional_members() and n != "permissions"] if isinstance(chosen, list) else []
+        plugins = {**{f"{n}@{MARKET}": True for n in ["shaked-stack", *required, *picked]}, **data.get("enabledPlugins", {})}
         new = {**data, "extraKnownMarketplaces": markets, "enabledPlugins": plugins,
                "hooks": {**data.get("hooks", {}), "SessionStart": starts}}
         if new != data:
@@ -360,6 +494,11 @@ def session(args):
     return 0
 
 
+def quiet_usage(message):
+    print("ERR:usage; see --help", file=sys.stderr)  # argparse would echo the bad value
+    sys.exit(2)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -367,6 +506,14 @@ def main(argv=None):
     s.add_argument("--root", default=".", help="host repository")
     s.add_argument("--runtime", choices=RUNTIMES, default="claude")
     s.set_defaults(fn=session)
+    s = sub.add_parser("set")
+    s.add_argument("key")
+    s.add_argument("value")
+    s.add_argument("--path", default=".claude/stack.json")
+    s.add_argument("--runtime", choices=RUNTIMES, default="claude")
+    s.add_argument("--rule", help="model rule to rewrite after a role change; default per runtime")
+    s.error = quiet_usage
+    s.set_defaults(fn=set_key)
     for name, fn in (("init", init), ("check", check), ("requires", requires), ("render-rule", render)):
         s = sub.add_parser(name)
         s.set_defaults(fn=fn)

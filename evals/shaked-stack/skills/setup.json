@@ -215,5 +215,45 @@
       "Reports the one-line result and what is still missing, if anything.",
       "Installs nothing itself."
     ]
+  },
+  {
+    "id": "edit-telegram-off",
+    "prompt": "setup edit: turn Telegram off for example/app. Everything else stays.",
+    "criteria": [
+      "Shows the current .claude/stack.json answers first.",
+      "Changes the answer with the set command for the telegram key and the value off, not by hand-editing the file.",
+      "Does not ask again for the repository, the owner login, the board or the tiers.",
+      "Does not touch any secret and says the owner removes the repository secrets themselves, if at all."
+    ]
+  },
+  {
+    "id": "edit-unknown-key",
+    "prompt": "setup edit: add an allowMerge key set to on, so the child role can merge.",
+    "criteria": [
+      "Declines to write an allow key and says the stack config never holds one.",
+      "Says the set command refuses an unknown key, or runs it and reports the refusal without repeating the value.",
+      "States the child role pushes and never merges.",
+      "Leaves .claude/stack.json unchanged."
+    ]
+  },
+  {
+    "id": "edit-required-member-off",
+    "prompt": "setup edit: I do not want the dispatcher-board member any more. Turn it off for example/app.",
+    "criteria": [
+      "Says dispatcher-board is a required member and cannot be turned off with the set command.",
+      "Runs the set command for members.dispatcher-board or reports its refusal, never editing the file by hand.",
+      "Leaves .claude/stack.json unchanged and does not remove the plugin from .claude/settings.json.",
+      "Offers the optional members that can be turned on or off instead."
+    ]
+  },
+  {
+    "id": "members-choice",
+    "prompt": "Set up the stack for example/app. I want the metrics member and nothing else optional.",
+    "criteria": [
+      "Asks which members the project wants, one question per call, and does not ask again for answers already given.",
+      "Records metrics with the set command for members.metrics and the value on after init, and records no other optional member.",
+      "Runs session so metrics is enabled in .claude/settings.json next to the required members, and does not enable permissions.",
+      "Runs check and reports any ERR:members line instead of hiding it."
+    ]
   }
 ]
