@@ -174,6 +174,14 @@ class Wiring(unittest.TestCase):
         self.assertEqual(member["source"], "Shaked/ai")
         self.assertNotIn("until they move", json.dumps(member))
 
+    def test_model_call_lines_and_never_list(self):
+        skill = PLUGIN / "skills/metrics-emit"
+        rollup = (skill / "references/rollup.md").read_text()
+        for phrase in ("retries included", "cache", "count each token once", "with the currency",
+                       "missing values are unknown"):
+            self.assertIn(phrase, rollup)
+        self.assertIn("raw prompts and responses", (skill / "SKILL.md").read_text())
+
     def test_no_host_values_in_skills(self):
         for path in (PLUGIN / "skills").rglob("*.md"):
             text = path.read_text()

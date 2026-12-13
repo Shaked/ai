@@ -1,6 +1,6 @@
 # Restart the dispatcher from the board
 
-Use this when the dispatcher session is new or lost its context. Everything needed is on the board.
+Everything needed is on the board.
 
 1. Read the config, then the board body. Parse the state block: `running`, `known`, `started_today`, `last_id`.
 2. For each `running` entry, read its PR and branch through the API. Classify it: still working, PR open, merged, closed, silent.
