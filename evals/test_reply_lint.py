@@ -247,9 +247,11 @@ class InternalIds(unittest.TestCase):
                 self.assertTrue(any(p.startswith("internal-id") for p in problems), problems)
                 self.assertFalse(any(token in p for p in problems))
 
-    def test_session_link_fails_and_the_footer_passes(self):
-        text = "Nothing needed from you.\n\n- Shipped: checked\n\n[Session](https://claude.ai/code/abc123)\n"
-        self.assertTrue(any(p.startswith("internal-id") for p in lint(text)))
+    def test_an_id_inside_a_link_target_passes_and_a_bare_id_fails(self):
+        text = "Nothing needed from you.\n\n- The [review session for the hook fix](https://claude.ai/code/session_01AbCd123456) approved it: checked\n"
+        self.assertEqual(lint(text), [])
+        bare = "Nothing needed from you.\n\n- The review session_01AbCd123456 approved it: checked\n"
+        self.assertTrue(any(p.startswith("internal-id") for p in lint(bare)))
         self.assertEqual(lint("Nothing needed from you.\n\n- Shipped: checked\n\n[Claude Code](https://claude.ai/code)\n"), [])
 
     def test_task_names_with_words_pass(self):
@@ -262,6 +264,11 @@ class NoNews(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 text = f"Nothing needed from you.\n\n- Deploy: {phrase}, checked\n"
                 self.assertTrue(any(p.startswith("no-news") for p in lint(text)))
+
+    def test_news_in_link_text_quotes_or_code_is_not_news(self):
+        for fragment in ("[the still running tests issue](https://x.example/1)", 'the "Still running" badge', "`still running`"):
+            with self.subTest(fragment=fragment):
+                self.assertEqual(lint(f"Nothing needed from you.\n\n- Tests, {fragment}: checked\n"), [])
 
     def test_news_in_code_or_details_is_not_checked(self):
         text = "Nothing needed from you.\n\n- Shipped: checked\n\n<details>\n<pre>still running</pre>\n</details>\n"
@@ -293,6 +300,16 @@ class RepeatedLines(unittest.TestCase):
         self.assertEqual(lint("What you need to do\n1. Approve [a](https://x.example/1).\n\n- New: checked\n",
                               previous="What you need to do\n1. Approve [b](https://x.example/2).\n\n- Old: checked\n"), [])
 
+    def test_a_link_only_line_repeats_by_design(self):
+        line = "[Details](https://example.com/reports/release-2.4.0)"
+        self.assertEqual(lint(f"Nothing needed from you.\n\n- New: checked\n{line}\n", previous=f"Nothing needed from you.\n\n- Old: checked\n{line}\n"), [])
+
+    def test_the_message_names_the_line_number_and_never_echoes_it(self):
+        previous = "Nothing needed from you.\n\n- Build: checked\n"
+        problems = lint("Nothing needed from you.\n\n- Other: checked\n- Build: checked\n", previous=previous)
+        self.assertEqual(problems, ["repeat-line: line 4 above Details equals a line of the previous reply "
+                                    "(openers, blank and link-only lines aside); keep only what is new"])
+
     def test_no_previous_reply_means_no_repeat_check(self):
         self.assertEqual(lint("Nothing needed from you.\n\n- Build: checked\n"), [])
 
@@ -321,6 +338,10 @@ class StatusAnswers(unittest.TestCase):
                 text = f"{opening}\n\nNothing needed from you.\n"
                 self.assertTrue(any(p.startswith("status-60: the answer") for p in lint(text, status=True)))
 
+    def test_the_shape_heading_may_open_a_status_answer(self):
+        text = "## What you need to do\n1. Approve [the request](https://x.example/1).\n\n- Done: checked\n"
+        self.assertEqual(lint(text, status=True), [])
+
 
 class Flags(unittest.TestCase):
     def cli(self, *args, text):
@@ -339,6 +360,18 @@ class Flags(unittest.TestCase):
             proc = self.cli("--status", text=LONG)
             self.assertEqual(proc.returncode, 1)
             self.assertIn("status-60", proc.stdout)
+
+    def test_previous_must_be_a_small_regular_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            big = Path(tmp) / "big.md"
+            big.write_text("x" * (64 * 1024 + 1))
+            proc = self.cli("--previous", str(big), text=GOOD_NOTHING_NEEDED)
+            self.assertEqual(proc.returncode, 1)
+            self.assertNotIn("big.md", proc.stderr)
+        if Path("/dev/zero").exists():
+            proc = subprocess.run([sys.executable, str(SCRIPT), "--previous", "/dev/zero"], input=GOOD_NOTHING_NEEDED,
+                                  text=True, capture_output=True, check=False, timeout=20)
+            self.assertEqual(proc.returncode, 1)
 
     def test_errors_never_echo_what_was_typed(self):
         proc = self.cli("--surface", "emailzz", text=GOOD_NOTHING_NEEDED)

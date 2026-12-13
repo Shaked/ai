@@ -364,6 +364,17 @@ class Transcript(Project):
         short = "Nothing needed from you.\n\n- Release 2.4.0 served: checked\n"
         self.assertIsNone(self.stop_with(row("user", "Are we done?"), reply=short))
 
+    def test_a_subagent_question_is_not_the_owners(self):
+        subagent = {**row("user", "Are we done?"), "isSidechain": True}
+        self.assertIsNone(self.stop_with(subagent, reply=LONG_STATUS))
+
+    def test_meta_messages_are_not_the_owners(self):
+        meta = {**row("user", "Are we done?"), "isMeta": True}
+        self.assertIsNone(self.stop_with(meta, reply=LONG_STATUS))
+
+    def test_without_an_owner_turn_there_is_no_previous_reply(self):
+        self.assertIsNone(self.stop_with(row("assistant", PREVIOUS), row("assistant", CURRENT)))
+
     def test_unreadable_transcripts_never_block_or_raise(self):
         (self.root / "bin.jsonl").write_bytes(b"\xff\xfe\x00 not text")
         for path in ("bin.jsonl", "missing.jsonl"):

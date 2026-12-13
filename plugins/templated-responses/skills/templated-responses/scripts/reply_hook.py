@@ -63,9 +63,11 @@ def turns(event):
             kind, content = entry.get("type"), entry["message"]["content"]
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
+        if entry.get("isSidechain"):  # a subagent's messages are not the owner's turn
+            continue
         if kind == "assistant" and isinstance(content, (str, list)):
             rows.append(("reply", text_of(content)))
-        elif kind == "user" and isinstance(content, (str, list)):
+        elif kind == "user" and isinstance(content, (str, list)) and not entry.get("isMeta"):
             tool_result = isinstance(content, list) and any(
                 isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
             if not tool_result:
@@ -85,6 +87,8 @@ def last_message(event, rows):
 def previous_reply(rows):
     """The assistant text of the turn before the owner's last message, or None."""
     last_owner = max((i for i, (kind, _) in enumerate(rows) if kind == "owner"), default=-1)
+    if last_owner < 0:
+        return None
     return next((text for kind, text in reversed(rows[:last_owner]) if kind == "reply" and text.strip()), None)
 
 
