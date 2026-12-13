@@ -206,8 +206,14 @@ def main(argv):
 
     rules_doc = cfg.get("rulesDoc") if isinstance(cfg.get("rulesDoc"), str) and cfg.get("rulesDoc") else "AGENTS.md"
     checks = (cfg.get("validator") or {}).get("extraChecks", []) if isinstance(cfg.get("validator"), dict) else []
-    reds = [r if isinstance(r, str) else r.get("name", "") for r in cfg.get("acceptedRed") or []
-            if isinstance(r, (str, dict))]
+    reds = []
+    for red in cfg.get("acceptedRed") or []:
+        if isinstance(red, str):
+            reds.append(red)
+        elif isinstance(red, dict) and isinstance(red.get("name"), str):
+            # A conclusion-qualified entry keeps its conclusion: the exception covers that conclusion only.
+            conclusion = red.get("conclusion")
+            reds.append(f"{red['name']} ({conclusion})" if isinstance(conclusion, str) and conclusion else red["name"])
     limits = cfg.get("limits") if isinstance(cfg.get("limits"), dict) else {}
     values = {
         "issue": str(issue), "title": title, "goal": goal, "branch": branch, "repo": repo, "board": str(board),

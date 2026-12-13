@@ -222,6 +222,12 @@ class Validator(LaunchCase):
         out, _ = self.launch("validator", "28")
         self.assertRefused(out, "no open pull request")
 
+    def test_an_accepted_red_keeps_its_conclusion(self):
+        self.config["acceptedRed"] = ["lint", {"name": "code-scanning", "conclusion": "cancelled"}]
+        out, rc = self.launch("validator", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Accepted reds are only those in lint, code-scanning (cancelled).", out)
+
     def test_a_validator_reads_the_pull_request_of_the_running_branch(self):
         self.launch("validator", "26")
         self.assertIn(["api", "--paginate", f"repos/{REPO}/pulls?state=open&head=example:{BRANCH}&per_page=100"],
@@ -276,10 +282,10 @@ class Refusals(LaunchCase):
         self.assertRefused(out, "gh issue")
 
     def test_a_placeholder_nothing_fills_is_refused(self):
-        self.config.pop("childPrompt")
+        self.config["childPrompt"] = "Issue {issue}, then {no_such_value}."
         out, rc = self.launch("child", "26")
         self.assertEqual(rc, 1)
-        self.assertTrue(out.strip().startswith("ERR:unfilled "), out)
+        self.assertEqual(out.strip(), "ERR:unfilled no_such_value")
 
     def launch_without_config(self):
         self.write()
@@ -304,12 +310,8 @@ class NeverListRendered(LaunchCase):
     """The never-list lines moved here from the child template test: they must reach the child's prompt."""
 
     def test_child_prompt_never_list_keeps_its_lines(self):
-        template = (SKILL / "templates/child-prompt.md").read_text()
-        # The template's host placeholders (reply rules, permissions, build and docs commands) have no config key;
-        # this test fills them so the rest of the prompt can be rendered.
-        for name in ("reply_rules", "permission_policy", "janitor", "build_command", "docs_command", "pr_template"):
-            template = template.replace("{" + name + "}", "host-" + name)
-        self.config["childPrompt"] = template
+        # No childPrompt: the bundled template is rendered, so this checks what a child without a host prompt receives.
+        self.config.pop("childPrompt")
         out, rc = self.launch("child", "26")
         self.assertEqual(rc, 0, out)
         for phrase in ("Never run destructive SQL", "dismiss a code scanning alert", "a flag audience",
