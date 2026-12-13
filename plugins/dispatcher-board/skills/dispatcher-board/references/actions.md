@@ -1,6 +1,6 @@
 # Actions for each poll line
 
-Handle lines in the order printed. Write every board change with `python3 -I <skill dir>/scripts/board-edit.py <spec> <cur> <new>`. When a Settings line changes, set the matching state key (`max`, `stop`) in the same edit.
+Handle lines in the order printed. Write every board change with `python3 -I <skill dir>/scripts/board-edit.py <spec> <cur> <new>`. When a Settings line changes, set the matching state key (`max`, `stop`, `stuck_minutes` for STUCK_MINUTES, `digest_minutes` for DIGEST_MINUTES) in the same edit.
 
 | Line | Meaning: action |
 |---|---|
@@ -9,14 +9,15 @@ Handle lines in the order printed. Write every board change with `python3 -I <sk
 | `ID:<id>` | Owner comment newer than `last_id`: apply it; set `last_id` to the highest id. |
 | `NEW:<issue>` | Open issue not in `known`: add it. Unless in `trackers`, `ideas` or `neverPick`, list it as waiting in Priority. Never start it unasked. |
 | `BLOCKED:<issue>` | A running item has `labels.owner`: set its State cell `parked`, tell the owner once, do not restart until the owner answers. |
-| `DONE:<issue>:pr<n>` | PR merged. Production check, handoff, close the issue, archive the session, then remove the row. |
+| `DONE:<issue>:pr<n>` | PR merged. Production check, handoff, close the issue, archive the session, then remove the row with `finished`. |
 | `CLOSED:<issue>:pr<n>` | PR closed unmerged. Remove the row and stop the session. Do not close the issue. |
 | `GREEN:<issue>:pr<n>:<sha>:needs-review` | Checks green; `reviewed_sha` is not `<sha>`. Start the validator on exactly `<sha>`: `launch.py validator <issue> --sha <sha>`. |
 | `GREEN:<issue>:pr<n>:<sha>:reviewed` | Checks green; PASS recorded for `<sha>`. Merge at `<sha>`. |
 | `RED:<issue>:pr<n>:<sha>` | A check outside `acceptedRed` failed. Send the failing names as a fix round. |
-| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for 180 minutes. Verify any reported push. Not `nudged`: nudge and set `nudged`. Already `nudged`: replace the session on the same branch with the child prompt. |
+| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes` (default 30). Verify any reported push. Act in this turn: nudge, restart on the same branch, or ask consult to re-scope; report it once, with what was done; skip it while the session reports working. |
 | `UNHOLD:<issue>` | Held date passed and `deps` closed: `held_remove`, add to Priority. |
 | `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say what was done. |
+| `DIGEST:<issues>` | Unreported finished items, at most once per `digest_minutes` (default 60): one digest, then `reported_add` them. |
 | `DEPS:<issue>:<n,...>` | Waits on `n`: never started or picked. |
 | `FILL:<n>` | Up to `n` free slots: `PICK` lines first, else Priority items not held, parked, in `neverPick` or before `notBefore`. Never two sessions on one item, branch or file set. Add `started_add`. Nothing startable: say so in the health line. |
 

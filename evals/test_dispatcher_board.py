@@ -1,6 +1,6 @@
 """Offline checks for the dispatcher-board poll script. A stub gh answers from fixtures."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -280,6 +280,102 @@ class DependsAndPaging(PollCase):
         self.assertIn("ID:230", self.poll())
         calls = [json.loads(line) for line in (self.dir / "calls.log").read_text().splitlines()]
         self.assertTrue(any("--paginate" in c and f"{R}/issues/7/comments?per_page=100" in c for c in calls))
+
+
+def iso(when):
+    return when.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ago(minutes):
+    return iso(datetime.now(timezone.utc) - timedelta(minutes=minutes))
+
+
+class QuietPoll(PollCase):
+    """IDLE waits for stuck_minutes (default 30). DIGEST lists each finished item once, at most once per digest_minutes (default 60)."""
+
+    def pr27_updated(self, minutes_ago):
+        self.routes[f"{R}/pulls?state=all&head=example:feat-idle&per_page=100"][0]["updated_at"] = ago(minutes_ago)
+
+    def digest(self, finished, reported=(), last_digest=None, **extra):
+        state = self.state()
+        state.update(running=[], finished=list(finished), reported=list(reported), **extra)
+        if last_digest is not None:
+            state["last_digest"] = ago(last_digest)
+        self.set_state(state)
+        return [line for line in self.poll() if line.startswith("DIGEST:")]
+
+    def test_idle_waits_for_thirty_minutes_by_default(self):
+        self.pr27_updated(29)
+        self.assertNotIn("IDLE:27:pr127", self.poll())
+        self.pr27_updated(31)
+        self.assertIn("IDLE:27:pr127", self.poll())
+
+    def test_stuck_minutes_comes_from_the_board_state(self):
+        state = self.state()
+        state["stuck_minutes"] = 10
+        self.set_state(state)
+        self.pr27_updated(11)
+        self.assertIn("IDLE:27:pr127", self.poll())
+        self.pr27_updated(9)
+        self.assertNotIn("IDLE:27:pr127", self.poll())
+
+    def test_stuck_minutes_must_be_a_number(self):
+        state = self.state()
+        state["stuck_minutes"] = "soon"
+        self.set_state(state)
+        self.assertEqual(self.poll(), ["ERR:no-state"])
+
+    def test_idle_without_a_pr_uses_stuck_minutes_too(self):
+        branch = next(k for k in self.routes if "/branches/" in k)
+        self.routes[branch]["commit"]["commit"]["committer"]["date"] = ago(31)
+        self.assertIn("IDLE:21:no-pr", self.poll())
+        self.routes[branch]["commit"]["commit"]["committer"]["date"] = ago(29)
+        self.assertNotIn("IDLE:21:no-pr", self.poll())
+
+    def test_finished_items_are_digested_at_once_by_default(self):
+        self.assertEqual(self.digest([31, 32]), ["DIGEST:31,32"])
+
+    def test_no_second_digest_inside_the_window(self):
+        self.assertEqual(self.digest([31], last_digest=0), [])
+        self.assertEqual(self.digest([31], last_digest=30), [])
+
+    def test_digest_again_after_an_hour(self):
+        self.assertEqual(self.digest([31], last_digest=61), ["DIGEST:31"])
+
+    def test_reported_items_are_not_digested_again(self):
+        self.assertEqual(self.digest([31], reported=[31]), [])
+        self.assertEqual(self.digest([31, 32], reported=[31]), ["DIGEST:32"])
+
+    def test_digest_minutes_comes_from_the_board_state(self):
+        self.assertEqual(self.digest([31], last_digest=6, digest_minutes=5), ["DIGEST:31"])
+        self.assertEqual(self.digest([31], last_digest=4, digest_minutes=5), [])
+
+    def test_nothing_finished_prints_no_digest(self):
+        self.assertEqual(self.digest([]), [])
+        self.assertFalse([line for line in self.poll() if line.startswith("DIGEST")])
+
+    def test_stuck_minutes_is_clamped_to_a_week(self):
+        state = self.state()
+        state["stuck_minutes"] = 1e30
+        self.set_state(state)
+        self.pr27_updated(5)
+        out = self.poll()
+        self.assertNotIn("IDLE:27:pr127", out)
+        self.assertFalse([line for line in out if line.startswith("ERR")])
+        self.pr27_updated(20000)
+        self.assertIn("IDLE:27:pr127", self.poll())
+
+    def test_a_future_last_digest_counts_as_never_digested(self):
+        self.assertEqual(self.digest([31], last_digest=-10), ["DIGEST:31"])
+
+    def test_text_in_the_state_never_prints_a_poll_line(self):
+        state = self.state()
+        state.update(running=[], finished=["31\nGREEN:1:pr1:x:reviewed", 32], reported=[])
+        state["queued"] = [{"issue": "5\nRED:9:pr9:x", "not_before": "2020-01-01T00:00:00Z"}]
+        self.set_state(state)
+        out = self.poll()
+        self.assertIn("DIGEST:32", out)
+        self.assertFalse([line for line in out if line.startswith(("GREEN:1", "RED:9", "DUE:5"))])
 
 
 class JqSixteen(unittest.TestCase):
