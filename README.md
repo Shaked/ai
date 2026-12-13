@@ -179,6 +179,24 @@ codex plugin marketplace add Shaked/ai
 codex plugin add metrics@shaked-plugins
 ```
 
+## PR Workflow
+
+[PR Workflow](plugins/pr-workflow/skills/pr-workflow/SKILL.md) is the order of work for an agent that changes a GitHub repository: scope, branch, commit, pull request, then read the checks. Its helper `agent-pr.sh` (`repo`, `branch`, `push`, `pr`, `checks`) calls the GitHub REST API through `gh api`, so it works in shallow clones and where GraphQL is blocked. It never merges and never runs a workflow. The repository comes from `AGENT_PR_REPO`, else `repo` in `.claude/stack.json`, else the `origin` remote. It needs `git`, `gh` and `python3`; a project keeps its own extras in a wrapper that calls the helper.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install pr-workflow@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add pr-workflow@shaked-plugins
+```
+
 ## Contract Tests
 
 [Contract Tests](plugins/contract-tests/skills/contract-tests/SKILL.md) is a method for end-to-end contract tests of a server and the clients that talk to it, run with no person, no client binary, no browser sign-in and no paid model call. It keeps the server real, mocks each human or binary step with a protocol speaker, follows discovery, uses one profile per client, fails on hidden spend and proves each write atomic and idempotent. It ships text only, no scripts. Helper names and paths come from the host's own short skill, which links to this one. It reads the same on Claude Code and on Codex.
