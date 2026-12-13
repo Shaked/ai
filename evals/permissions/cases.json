@@ -317,17 +317,17 @@
   },
   {
    "id": "allow-3",
-   "command": "git diff HEAD~1",
+   "command": "git diff --no-ext-diff --no-textconv HEAD~1",
    "allow": true
   },
   {
    "id": "allow-4",
-   "command": "git diff --stat origin/main",
+   "command": "git diff --no-ext-diff --no-textconv --stat origin/main",
    "allow": true
   },
   {
    "id": "allow-5",
-   "command": "git show HEAD:README.md",
+   "command": "git show --no-textconv HEAD:README.md",
    "allow": true
   },
   {
@@ -688,6 +688,36 @@
   {
    "id": "empty",
    "command": "",
+   "allow": false
+  },
+  {
+   "id": "git-diff-implicit-helper",
+   "command": "git diff",
+   "allow": false
+  },
+  {
+   "id": "git-diff-no-ext-only",
+   "command": "git diff --no-ext-diff HEAD~1",
+   "allow": false
+  },
+  {
+   "id": "git-show-implicit-textconv",
+   "command": "git show HEAD",
+   "allow": false
+  },
+  {
+   "id": "git-log-patch-implicit-textconv",
+   "command": "git log -p -n 1",
+   "allow": false
+  },
+  {
+   "id": "git-log-patch-safe",
+   "command": "git log -p --no-textconv -n 1",
+   "allow": true
+  },
+  {
+   "id": "git-blame-implicit-textconv",
+   "command": "git blame README.md",
    "allow": false
   }
  ],

@@ -12,6 +12,9 @@ SENSITIVE = (".env", ".ssh", ".aws", ".gnupg", ".netrc", ".npmrc", ".pypirc", "c
              "id_rsa", "id_ed25519", ".pem", ".key", "/etc/", "/proc/")
 GIT_READ = {"status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "ls-tree", "rev-list", "describe",
             "shortlog", "merge-base", "grep", "diff-tree"}
+# configured helpers run unless these flags are present (diff.external, textconv drivers)
+GIT_NEEDS = {"diff": ("--no-ext-diff", "--no-textconv"), "show": ("--no-textconv",), "blame": ("--no-textconv",)}
+GIT_PATCH = ("-p", "-u", "--patch", "-c", "--cc", "--patch-with-stat", "--patch-with-raw")
 GIT_OPTS = ("--output", "--ext-diff", "--textconv", "--open-files-in-pager", "--exec-path", "--upload-pack")
 FIND_BAD = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"}
 GH_FLAGS = {"--paginate", "--slurp", "-i", "--include", "--cache"}
@@ -93,7 +96,8 @@ def git_ok(args):
         return False
     sub, rest = args[0], args[1:]
     if sub in GIT_READ:
-        return not bad_option(rest, "O", GIT_OPTS)
+        need = GIT_NEEDS.get(sub, ()) + (("--no-textconv",) if sub == "log" and any(a in GIT_PATCH for a in rest) else ())
+        return all(flag in rest for flag in need) and not bad_option(rest, "O", GIT_OPTS)
     if sub == "branch":
         return all(a in ("-a", "-r", "-v", "-vv", "--list", "--show-current", "--all", "--remotes") for a in rest)
     if sub == "remote":

@@ -19,7 +19,7 @@ A `PreToolUse` hook allows a read-only call or says nothing, so the normal promp
 
 ## Shell
 
-One simple command, no operator, expansion or glob: git reads, `gh api` GET (`-f` or `-F` need an explicit `-X GET`; never `graphql`),
+One simple command, no operator, expansion or glob: git reads (`diff` needs `--no-ext-diff --no-textconv`), `gh api` GET (`-f` or `-F` need an explicit `-X GET`; never `graphql`),
 `ls cat head tail wc stat du diff find grep rg sort`, and `commands`. Secret-like paths fall through.
 
 ## Config
