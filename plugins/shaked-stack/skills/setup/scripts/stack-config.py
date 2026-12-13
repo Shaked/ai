@@ -267,6 +267,8 @@ def apply_set(cfg, key, value):
         if on is None:
             return "ERR:set value", False
         names = cfg.get("members", [])
+        if isinstance(names, list):
+            names = [member_name(n) for n in names]
         cfg["members"] = names if on and parts[1] in names else [*names, parts[1]] if on else [n for n in names if n != parts[1]]
     elif len(parts) == 3 and parts[0] == "roles" and parts[1] in ROLES and parts[2] in ("tier", "effort", "fallback"):
         spec, field = cfg["roles"][parts[1]], parts[2]

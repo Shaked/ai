@@ -448,6 +448,18 @@ class SetTest(unittest.TestCase):
         self.assertEqual(self.cfg()["members"], [])
         self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
 
+    def test_stored_alias_is_normalized_before_a_set(self):
+        cfg = self.cfg()
+        cfg["members"] = ["telegram-updates"]
+        Path(self.path).write_text(json.dumps(cfg))
+        self.assertEqual(self.set("members.telegram-updates", "on")[0], 0)
+        self.assertEqual(self.cfg()["members"], ["owner-updates"])
+        cfg = self.cfg()
+        cfg["members"] = ["telegram-updates"]
+        Path(self.path).write_text(json.dumps(cfg))
+        self.assertEqual(self.set("members.telegram-updates", "off")[0], 0)
+        self.assertEqual(self.cfg()["members"], [])
+
     def test_roles_change_and_refusals_leave_the_file_alone(self):
         for key, value in (("tier", "medium"), ("effort", "xhigh"), ("fallback", "high")):
             self.assertEqual(self.set(f"roles.poll.{key}", value)[0], 0)
