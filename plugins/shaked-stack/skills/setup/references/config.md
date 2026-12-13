@@ -16,7 +16,7 @@ Written by `stack-config.py init`. These keys and no others:
 Defaults: [model-roles.md](model-roles.md). `init` never writes a secret or an env name. UTF-8.
 
 `check` prints each problem to stderr as `ERR:config <what>` (or `ok`) and exits non-zero. It refuses unknown keys, any
-key at any depth starting with `allow`, a role or tier missing a required key or with an unknown `effort`, a model
+key at any depth starting with `allow`, a role or tier with an unknown or missing key, or an unknown `effort`, a model
 name shaped like a model id or a secret, a secret-shaped value in `telegram`, a non-string `repo`, `ownerLogin`,
 `ownerName` or `footer`, and an unreadable, binary or non-JSON file (`ERR:config unreadable`).
 

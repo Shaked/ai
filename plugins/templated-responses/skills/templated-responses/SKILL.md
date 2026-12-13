@@ -23,16 +23,17 @@ Finish the work first. A format the user requires wins.
 ## Questions
 
 A reply holds no question (lint rule `question-in-body`). Read pstack's `principle-never-block-on-the-human`
-SKILL.md and follow it. Ask the owner only about money, secrets, deleting data, or an intent no agent can know; the
+SKILL.md and follow it for reversible work. Ask the owner only about money, secrets, deleting data, or an intent no agent can know; the
 consult role answers the rest, and the reply says what it decided.
 
-- Use the question tool and the host's `question-hook.mjs`: one question per call, each standing alone: what is
-  decided, what each option does (recommended first), what happens if nobody answers.
+- Use the question tool (where the host has `question-hook.mjs`, it lints each call; fix what it reports): one question
+  per call, each standing alone: what is decided, what each option does (recommended first, never letters only), what
+  happens if nobody answers.
 - Visible or numeric choice (layout, wording, threshold, chart): Claude Code attaches a preview to each option (mock-up,
   before and after, exact text); a link to a small private interactive page goes in the first line when the owner must
   play with it. Codex and ChatGPT: the client's interactive view, else previews as text. A known yes or no needs none.
 - No question tool (assistant agent, GitHub, Telegram): one question per message, first line, options below as a
-  list, nothing else.
+  list, where to answer, nothing else.
 
 Only GitHub comments end with the Claude Code footer.
 

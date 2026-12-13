@@ -48,7 +48,7 @@ def fenced_free(raw):
 
 def asking(line):
     """Link targets, URLs and inline code do not count."""
-    line = re.sub(r"`[^`]*`|https?://\S+", "", LINK.sub(lambda k: k.group(1), line))
+    line = re.sub(r"`[^`]*`|https?://\S+", "", LINK.sub("[link]", line))
     return len(re.findall(r"\?(?=[\"')\]*_]*(?:\s|$))", line))
 
 
@@ -62,10 +62,21 @@ def lone_question(raw, limit):
     return problems + [f"over {limit} words"] * (len(" ".join(rows).split()) > limit)
 
 
+def plain_names(raw):
+    problems = []
+    for line in fenced_free(raw):
+        text = LINK.sub(lambda k: f"[{k.group(1)}]", line)
+        for m in LABEL.finditer(text):
+            box = next((k for k in re.finditer(r"\[([^\]]*)\]", text) if k.start() <= m.start() < k.end()), None)
+            if not (re.match(r"\s*\(", text[m.end():]) or (box and len(box.group(1).split()) > 2)):
+                problems.append(f"name it in words: {m.group(0)}")
+    return problems
+
+
 def lint(text, limit=120, lines=3, surface="chat"):
     raw = prepare(text, surface).splitlines()
     if surface != "chat" and (alone := lone_question(raw, limit)) is not None:
-        return alone
+        return alone + plain_names(raw)
     cut = next((i for i, x in enumerate(raw) if x.strip().lower().startswith("<details")), len(raw))
     above = [x.strip() for x in raw[:cut] if x.strip()] or [""]
     rest, problems = above[1:], []
@@ -85,15 +96,9 @@ def lint(text, limit=120, lines=3, surface="chat"):
                  if not (re.search(r"\b(not )?checked\W*$", x, re.I) or LINK.search(x))]
     if len(" ".join(above).split()) > limit:
         problems.append(f"over {limit} words above Details")
-    for line in fenced_free(raw):
-        text = LINK.sub(lambda k: f"[{k.group(1)}]", line)
-        for m in LABEL.finditer(text):
-            box = next((k for k in re.finditer(r"\[([^\]]*)\]", text) if k.start() <= m.start() < k.end()), None)
-            if not (re.match(r"\s*\(", text[m.end():]) or (box and len(box.group(1).split()) > 2)):
-                problems.append(f"name it in words: {m.group(0)}")
-        if asking(line):
-            problems.append(f"question-in-body: ask with the question tool, not in the reply: {line.strip()}")
-    return problems
+    problems += plain_names(raw)
+    return problems + [f"question-in-body: ask with the question tool, not in the reply: {x.strip()}"
+                       for x in fenced_free(raw) if asking(x)]
 
 
 if __name__ == "__main__":

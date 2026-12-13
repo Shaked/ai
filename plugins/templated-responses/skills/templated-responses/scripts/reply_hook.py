@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reply check, run as `python3 -I reply_hook.py`. Stop: lint the last message once. PreToolUse: lint Telegram
-text and GitHub comments meant for the owner. Any doubt or error allows the action."""
+text and GitHub comments meant for the owner. Any doubt or error allows the action.
+Stdlib only, no network, no secrets."""
 
 import importlib.util
 import json

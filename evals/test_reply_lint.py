@@ -191,6 +191,16 @@ class QuestionInBody(unittest.TestCase):
                 self.assertTrue(lint(ASK + extra, surface="github"))
         self.assertTrue(any("over 5 words" in p for p in lint(ASK, limit=5, surface="ask")))
 
+    def test_a_lone_question_still_names_things_in_words(self):
+        for text, label in (("Merge #12?\n- Yes: merged.\n- No: closed.\n", "#12"),
+                            ("Approve ticket 26?\n- Yes: it ships.\n- No: it waits.\n", "ticket 26")):
+            for surface in ("github", "telegram", "ask"):
+                self.assertIn(f"name it in words: {label}", lint(text, surface=surface))
+
+    def test_a_question_in_link_text_is_not_asked(self):
+        text = "What you need to do\n1. Approve [Should we drop the v1 API?](https://x.example/1) by merging it.\n\n- Done: checked\n"
+        self.assertEqual(lint(text), [])
+
     def test_two_questions_on_the_opening_line_fail(self):
         text = "Delete the backups? Upgrade the plan?\n- Yes: do both.\n- No: do neither.\n"
         for surface in ("github", "telegram", "ask"):
