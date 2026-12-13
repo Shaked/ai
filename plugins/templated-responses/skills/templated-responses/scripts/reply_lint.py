@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Lint an owner reply on stdin."""
 import json
 import re
 import sys
@@ -34,15 +33,15 @@ def lint(text, limit=120, lines=3):
     if sum(not LINK.fullmatch(x) for x in rest) > lines:
         problems.append(f"more than {lines} what-happened lines")
     problems += [f"no checked label or link: {x}" for x in rest
-                 if not (re.search(r"\bchecked\b", x, re.I) or LINK.search(x))]
+                 if not (re.search(r"\b(not )?checked\W*$", x, re.I) or LINK.search(x))]
     if len(" ".join(above).split()) > limit:
         problems.append(f"over {limit} words above Details")
     fenced = False
     for line in raw:
-        if line.strip().startswith("```"):
+        if line.strip().startswith(("```", "~~~")):
             fenced = not fenced
         elif not fenced:
-            text = LINK.sub(lambda k: f"[{k.group(1)}]", line)  # visible text only
+            text = LINK.sub(lambda k: f"[{k.group(1)}]", line)
             for m in LABEL.finditer(text):
                 box = next((k for k in re.finditer(r"\[([^\]]*)\]", text) if k.start() <= m.start() < k.end()), None)
                 if not (re.match(r"\s*\(", text[m.end():]) or (box and len(box.group(1).split()) > 2)):

@@ -16,12 +16,13 @@ Finish the work first. A format the user requires wins.
 
 ## Wording
 
-- Read pstack's `ketchup` SKILL.md and follow it.
-- Read pstack's `unslop` SKILL.md and follow it.
-- Read pstack's `technical-writing` SKILL.md and follow it. This skill wins where they differ: name an item
-  `#12 (tool text wording)`.
+- Read pstack's `ketchup`, `unslop` and `technical-writing` SKILL.md files and follow them. This skill wins where
+  they differ: name an item `#12 (tool text wording)`.
+- A question to the owner says what is decided, each option by what it does, your recommendation, what happens if
+  nobody answers, and where to answer. Never name options by letters only.
+- Never write `unchanged` or `still open` alone: say the item, its state, and what happens next.
 - Read pstack's `principle-never-block-on-the-human` SKILL.md and follow it for reversible work. Ask the owner
   only about money, secrets, deleting data, or a decision no agent can make.
 
-Before sending, run `python3 scripts/reply_lint.py < reply.md` from the host repository, where `scripts/`
-is in the folder that holds this SKILL.md, and fix each line it prints.
+Before sending, run `python3 scripts/reply_lint.py < reply.md` from the host repository root, with `scripts/` taken
+from this SKILL.md's folder. Fix each line it prints.

@@ -26,7 +26,7 @@ GOOD_APPROVAL = (
     "1. Approve ticket 26 (release signing) in the [Signing dashboard](https://signing.example.com/requests/26).\n"
     "\n"
     "- Build and checksum: checked\n"
-    "- Publish to the registry: not checked, paused for approval\n"
+    "- Publish to the registry: paused for approval, not checked\n"
     "\n"
     "[Details](https://example.com/reports/release-2.4.0)\n"
 )
@@ -112,6 +112,13 @@ class Naming(unittest.TestCase):
         self.assertEqual(lint(text), [])
         text = "Nothing needed from you.\n\n- Shipped: checked\n\n[release notes](https://example.com/#12)\n"
         self.assertEqual(lint(text), [])
+
+    def test_tilde_fence_is_skipped(self):
+        text = GOOD_DETAILS.replace("docker compose", "#12\ndocker compose").replace("```bash", "~~~bash").replace("```\n", "~~~\n")
+        self.assertEqual(lint(text), [])
+
+    def test_checked_label_must_end_the_line(self):
+        self.assertTrue(any("no checked label" in p for p in lint("Nothing needed from you.\n\n- Built and checked the lint\n")))
 
     def test_fenced_code_is_not_named_checked(self):
         text = GOOD_DETAILS.replace("docker compose", "#12\ndocker compose")

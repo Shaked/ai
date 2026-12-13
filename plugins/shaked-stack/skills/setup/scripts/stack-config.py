@@ -130,7 +130,7 @@ def problems(cfg):
     out += [k for k in KEYS if k not in cfg]
     out += [f"{k} type" for k in TEXT_KEYS if k in cfg and not isinstance(cfg[k], str)]
     reply = cfg.get("reply", {})
-    if not isinstance(reply, dict) or any(k not in ("max_words", "max_lines") or type(v) is not int or v < 1 for k, v in reply.items()):
+    if not isinstance(reply, dict) or any(k not in ("max_words", "max_lines") or type(v) is not int or v < 1 or (k == "max_words" and v > 400) for k, v in reply.items()):
         out.append("reply")
     tele = cfg.get("telegram")
     if "telegram" in cfg and (not isinstance(tele, dict) or not isinstance(tele.get("enabled"), bool)):

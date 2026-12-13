@@ -57,6 +57,8 @@ class StackConfigTest(unittest.TestCase):
         self.assertIn("ERR:config reply", run("check", "--path", self.path)[1])
         self.edit(lambda c: c.update(reply={"max_words": True}))
         self.assertIn("ERR:config reply", run("check", "--path", self.path)[1])
+        self.edit(lambda c: c.update(reply={"max_words": 500}))
+        self.assertIn("ERR:config reply", run("check", "--path", self.path)[1])
 
     def test_check_refuses_missing_tier_and_bad_value(self):
         self.init()
