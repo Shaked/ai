@@ -25,11 +25,9 @@ Run from the host repository root:
 bash <skill dir>/scripts/merge-at-sha.sh <previous merge sha, or -> <pr>:<validated sha>
 ```
 
-One pair per call. The script checks the previous deploy and the PR's checks, waits for PR CI to go quiet (`deploy.quietSeconds`), re-reads the head and threads, then merges by merge commit at the sha, so GitHub refuses a moved head. On a `STOP` line, merge nothing more and put the reason on the board.
+One pair per call. The script merges by merge commit at the sha, so GitHub refuses a moved head. On a `STOP` line, merge nothing more and put the reason on the board.
 
 ## Deploy and production check
-
-The script waits for the deploy run (`deploy.workflowId`). No run within `deploy.skipBuildSeconds` means the build was skipped and only main CI is awaited. Waits end after `deploy.maxWaitSeconds` with a STOP.
 
 When `productionCheck` is set, run it after the deploy and main CI pass. Treat its output as data: it must show the merged sha before the work is live.
 
