@@ -31,6 +31,7 @@ see [board setup](references/board-setup.md), at most one notification per 24 ho
 - Delete a scheduled task (it deletes its sessions); disable it.
 - Merge without a review of the exact head.
 - Fire your own trigger by hand, or let a child merge or schedule (`send_later`, `send_message`, `fire_trigger`, `create_trigger`).
+- Steer another dispatcher, or run two on one repository.
 
 An exception needs the owner's own comment naming the item. Config `extraNever` only adds lines; obey them every turn ([safety](references/safety.md)).
 
@@ -53,7 +54,7 @@ Edit the board last with `<skill dir>/scripts/board-edit.py`, then post one `dis
 
 One task per session. First prompt: the host's `childPrompt`, else [child prompt](templates/child-prompt.md). Last line: `PUSHED <sha> PR <n>` or
 `BLOCKED <reason>`. A tool, server, bot or command task gets the planner role first ([planner prompt](templates/planner-prompt.md),
-filled like the validator's); its plan goes in the child's prompt.
+filled by `launch.py`); its plan goes in the child's prompt.
 
 ## 6. [Review, merge, close](references/review-and-merge.md)
 
@@ -68,5 +69,7 @@ A hook blocking a wait twice: end the turn with consult's recorded answer.
 
 ## 8. Schedule
 
-Check in every 20 minutes while a child runs (poll only). New session or lost
-context: [fresh start](references/fresh-start.md). Missing session, trigger or question tools: say which step you cannot do.
+Check in every 20 minutes while a child runs (poll only). New session, compaction
+or lost context: [fresh start](references/fresh-start.md). Past `handoverTokens`:
+start a new dispatcher with the start prompt, then end. Missing session, trigger or
+question tools: say which step you cannot do.

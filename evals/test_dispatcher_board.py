@@ -333,6 +333,10 @@ class ConfigAndSafety(PollCase):
             self.config["notify"] = value
             self.assertFalse([l for l in self.poll() if l.startswith("ERR:config")], value)
 
+    def test_handover_tokens_is_a_known_key(self):
+        self.config["handoverTokens"] = 400000
+        self.assertFalse([l for l in self.poll() if l.startswith("ERR:config")])
+
     def test_bad_notify_value_is_a_config_error(self):
         for value in ("telegram", "", None, True, ["label"]):
             self.config["notify"] = value
@@ -410,7 +414,8 @@ class ConfigAndSafety(PollCase):
 
 
 class NeverList(unittest.TestCase):
-    """A later trim must not drop these never lines."""
+    """A later trim must not drop these never lines. The child prompt's lines are checked in test_launch.py,
+    on the prompt launch.py renders."""
 
     SKILL = PLUGIN / "skills/dispatcher-board"
 
@@ -418,13 +423,6 @@ class NeverList(unittest.TestCase):
         text = (self.SKILL / "SKILL.md").read_text()
         for phrase in ("Run destructive SQL", "dismiss a code scanning alert", "a flag audience",
                        "a high or critical audit fix", "print or write a secret", "Bump a dependency"):
-            self.assertIn(phrase, text)
-
-    def test_child_prompt_never_list_keeps_its_lines(self):
-        text = (self.SKILL / "templates/child-prompt.md").read_text()
-        for phrase in ("Never run destructive SQL", "dismiss a code scanning alert", "a flag audience",
-                       "print, write or commit a secret", "Never bump a dependency",
-                       "raise any limit", "dated hold"):
             self.assertIn(phrase, text)
 
 

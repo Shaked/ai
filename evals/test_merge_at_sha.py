@@ -141,6 +141,12 @@ class MergeAtShaTest(unittest.TestCase):
         result, _ = self.run_script(["-", f"9:{SHA}"], cfg_extra={"notify": "telegram"})
         self.assertIn("STOP config notify refused", result.stdout)
 
+    def test_handover_tokens_is_a_known_key(self):
+        # The first unknown key is the one reported, so a known key before an unknown one is passed over.
+        result, log = self.run_script(["-", f"9:{SHA}"], cfg_extra={"handoverTokens": 400000, "surprise": 1})
+        self.assertIn("STOP config surprise refused", result.stdout)
+        self.assertEqual(log, "")
+
     def test_unknown_config_key_is_refused(self):
         for cfg, key in (({"surprise": 1}, "surprise"), ({"limits": {"allowForce": True}}, "allowForce")):
             result, log = self.run_script(["-", f"9:{SHA}"], cfg_extra=cfg)

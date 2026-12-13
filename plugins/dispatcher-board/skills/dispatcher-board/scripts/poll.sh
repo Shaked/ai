@@ -17,7 +17,7 @@ gh_get() {
   gh_try "$@" || { echo "ERR:gh $path" >&3; return 1; }
 }
 
-KEYS='["repo","board","ownerLogin","ownerName","dispatcherPrefix","footer","botPrefix","botAllowed","labels","neverPick","notBefore","trackers","ideas","extraNever","models","childPrompt","validator","limits","acceptedRed","deploy","productionCheck","reply","picker","rulesDoc","notify"]'
+KEYS='["repo","board","ownerLogin","ownerName","dispatcherPrefix","footer","botPrefix","botAllowed","labels","neverPick","notBefore","trackers","ideas","extraNever","models","childPrompt","validator","limits","acceptedRed","deploy","productionCheck","reply","picker","rulesDoc","notify","handoverTokens"]'
 
 if ! CONF=$(jq -c . "$CFG" 2>/dev/null) || [ "$(jq -r type <<<"$CONF")" != object ]; then
   echo "ERR:config file"; exit 0

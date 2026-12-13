@@ -40,7 +40,7 @@ STATE = re.compile(r"^<!-- board-state (\{.*\}) -->$", re.M)
 CONFIG_KEYS = {
     "repo", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
     "labels", "neverPick", "notBefore", "trackers", "ideas", "extraNever", "models", "childPrompt",
-    "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc", "notify",
+    "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc", "notify", "handoverTokens",
 }
 
 

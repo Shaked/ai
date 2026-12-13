@@ -15,7 +15,7 @@ def load_cfg():
         return json.load(f)
 KEYS = {"repo", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
         "labels", "neverPick", "notBefore", "trackers", "ideas", "extraNever", "models", "childPrompt",
-        "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc", "notify"}
+        "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc", "notify", "handoverTokens"}
 SUB = {"labels": {"owner", "held", "parked", "task", "epic"}, "picker": {"command"},
        "deploy": {"workflowId", "skipBuildSeconds", "quietSeconds", "maxWaitSeconds", "threadsPath"}}
 def bad_key(v):

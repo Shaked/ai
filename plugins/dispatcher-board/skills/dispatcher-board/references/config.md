@@ -19,7 +19,8 @@
 | `notBefore` | object | `{}` | Issue number to ISO date; no start before it. |
 | `trackers`, `ideas` | integer[] | `[]` | Issues that are not tasks. |
 | `extraNever` | string[] | `[]` | Extra never-list lines. |
-| `models` | object | `{}` | Tier per role, overriding `.claude/stack.json` (also sets effort). Other values are used as written. The owner's dated model rule in the host's AGENTS.md wins; config must match it. |
+| `models` | object | `{}` | Tier per role, overriding `.claude/stack.json` (actions.md). The owner's dated model rule in the host's AGENTS.md wins. |
+| `handoverTokens` | integer | `0` | Context tokens for a handover (SKILL §8); 0 is off. |
 | `childPrompt` | string | `""` | First prompt for children. Empty: templates/child-prompt.md, filled from the config and the item. Failing speed gate: add templates/child-prompt-speed-gate.md. |
 | `validator.extraChecks` | string[] | `[]` | Extra checks the validator runs. |
 | `limits` | object | `{}` | Host limits, reported and never raised. |
@@ -32,7 +33,7 @@
 | `productionCheck` | string | `""` | Command that must show production serving the merged sha. |
 | `reply.handoffTemplate`, `reply.lint` | string, string[] | `""`, `[]` | Handoff template path and commands that must pass on its text. |
 | `picker.command` | string | `""` | Run on `FILL` (poll.md). |
-| `notify` | `label`, `workflow`, `none` | `none` | Telegram record (actions.md). `label` works only when the dispatcher acts as `ownerLogin`; the item is parked until answered. |
+| `notify` | `label`, `workflow`, `none` | `none` | Telegram record (actions.md). `label` works only when the dispatcher acts as `ownerLogin`. |
 | `rulesDoc` | string | `""` | Host rules given to children. |
 
 ## Example
