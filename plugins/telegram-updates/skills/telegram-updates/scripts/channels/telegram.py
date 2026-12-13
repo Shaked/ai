@@ -71,13 +71,13 @@ def visible(text):
     return html.unescape(re.sub(r"<[^>]+>", "", text))
 
 
-def cut_caption(text):
-    """A caption within the limit: whole lines dropped from the end, then a last line `…`."""
-    limit = LIMITS["caption"]
-    if len(visible(text)) <= limit:
+def cut_caption(text, plain=False):
+    """A caption within the limit: whole lines dropped from the end, then a last line `…`. Plain text is measured as it is."""
+    limit, size = LIMITS["caption"], (len if plain else lambda t: len(visible(t)))
+    if size(text) <= limit:
         return text
     lines = text.split("\n")
-    while lines and len(visible("\n".join([*lines, "…"]))) > limit:
+    while lines and size("\n".join([*lines, "…"])) > limit:
         lines.pop()
         while lines and not lines[-1]:
             lines.pop()
@@ -97,7 +97,7 @@ def send(rendered, post, secrets, silent):
                       "link_preview_options": '{"is_disabled": true}'}
         status, answer = post(token, method, fields, *photo)
         if status == 400 and "parse" in str((answer or {}).get("description", "")).lower():
-            fields["caption" if method == "sendPhoto" else "text"] = cut_caption(plain) if photo else plain
+            fields["caption" if method == "sendPhoto" else "text"] = cut_caption(plain, True) if photo else plain
             del fields["parse_mode"]
             status, answer = post(token, method, fields, *photo)
         return status
