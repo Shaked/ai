@@ -272,14 +272,14 @@ def apply_set(cfg, key, value):
     return None, False
 
 
-def write_file(path, text):
-    """Replace path (a symlink is followed) with text through a private temp file beside it, keeping its mode."""
+def write_file(path, data):
+    """Replace path (a symlink is followed) with data (bytes) through a private temp file beside it, keeping its mode."""
     path, tmp = os.path.realpath(path), None
     try:
         mode = os.stat(path).st_mode & 0o7777
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".stack-")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
         os.chmod(tmp, mode)
         os.replace(tmp, path)
     except OSError:
@@ -305,13 +305,20 @@ def set_key(args):
     if bad:
         report(bad)
         return 1
-    if not write_file(args.path, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"):
-        return fail("ERR:config not writable")
-    print(f"set {args.key}")
     rule = args.rule or RULES[args.runtime]
-    if role and os.path.isfile(rule):
-        if not write_file(rule, rule_text(cfg, args.runtime)):
-            return fail("ERR:rule not writable")
+    rule = rule if role and os.path.isfile(rule) else None
+    try:
+        with open(args.path, "rb") as f:
+            before = f.read()
+    except OSError:
+        return fail("ERR:config not writable")
+    if not write_file(args.path, (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode("utf-8")):
+        return fail("ERR:config not writable")
+    if rule and not write_file(rule, rule_text(cfg, args.runtime).encode("utf-8")):
+        write_file(args.path, before)  # a failed set leaves both files as they were
+        return fail("ERR:rule not writable")
+    print(f"set {args.key}")
+    if rule:
         print(f"wrote {rule}")
     return 0
 
@@ -500,6 +507,11 @@ def session(args):
     return 0
 
 
+def quiet_usage(message):
+    print("ERR:usage; see --help", file=sys.stderr)  # argparse would echo the bad word
+    sys.exit(2)
+
+
 def parse_set(words):
     """`set` by hand, so a value that starts with a dash is a value on every Python. None: usage error."""
     opts, rest, it = {"--path": ".claude/stack.json", "--runtime": "claude", "--rule": None}, [], iter(words)
@@ -539,6 +551,7 @@ def main(argv=None):
     s.add_argument("--path", default=".claude/stack.json")
     s.add_argument("--runtime", choices=RUNTIMES, default="claude")
     s.add_argument("--rule", help="model rule to rewrite after a role change; default per runtime")
+    s.error = quiet_usage
     s.set_defaults(fn=set_key)
     for name, fn in (("init", init), ("check", check), ("requires", requires), ("render-rule", render)):
         s = sub.add_parser(name)

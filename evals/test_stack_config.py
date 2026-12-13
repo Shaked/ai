@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -487,6 +489,27 @@ class SetTest(unittest.TestCase):
                       ("telegram", "on", "--path"), ("telegram", "on", "--runtime", "x" + TOKEN)):
             code, out = run("set", "--path", self.path, *words)
             self.assertEqual((code, out), (2, "ERR:usage; see --help\n"), words)
+
+    def test_a_failed_rule_write_restores_the_config(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stack_config_under_test", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        real = mod.write_file
+        mod.write_file = lambda path, data: False if path == self.rule else real(path, data)
+        Path(self.rule).write_text("old rule\n")
+        before = Path(self.path).read_bytes()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = mod.main(["set", "--path", self.path, "--rule", self.rule, "roles.poll.tier", "high"])
+        self.assertEqual((code, err.getvalue(), out.getvalue()), (1, "ERR:rule not writable\n", ""))
+        self.assertEqual(Path(self.path).read_bytes(), before)
+        self.assertEqual(Path(self.rule).read_text(), "old rule\n")
+        self.assertEqual([p.name for p in Path(self.path).parent.iterdir()], ["stack.json"])
+
+    def test_the_set_usage_error_never_echoes_a_word(self):
+        code, out = run("set", "--runtime", "sk-" + "a" * 30, "telegram", "on", "-h")
+        self.assertEqual((code, out), (2, "ERR:usage; see --help\n"))
 
     def test_symlinked_rule_file_keeps_its_link(self):
         target = self.root / "real-rule.md"
