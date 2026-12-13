@@ -8,7 +8,7 @@ Written into the host repository by `stack-config.py init`. These keys and no ot
 | ownerLogin | owner's login (string) |
 | ownerName | owner's display name (string) |
 | footer | optional line for posts, may be empty (string) |
-| roles | role to tier: poll, child, validator, planner |
+| roles | role to `{tier, effort, fallback}`: poll, child, validator, planner, consult, design |
 | tiers | tier to `{claude, codex}`; both keys are required |
 | telegram | `{"enabled": false}`; `init --telegram` writes `{"enabled": true}` |
 | reply | optional: `max_words` (positive int, default 120) and `max_lines` (positive int, default 3), read by `reply_lint.py` |
@@ -19,7 +19,7 @@ Role defaults, tiers and model names: [model-roles.md](model-roles.md). `init` n
 
 - unknown keys, and any key at any depth starting with `allow`
 - a `reply` key that is not a dict of positive ints `max_words` and `max_lines`
-- a role pointing to a missing tier
+- a role with an unknown key, a missing `tier`/`effort`, or an unknown `effort`
 - a tier missing `claude` or `codex`
 - a model name shaped like a model id or a secret, and a secret-shaped value in `telegram`
 - a non-string `repo`, `ownerLogin`, `ownerName` or `footer`

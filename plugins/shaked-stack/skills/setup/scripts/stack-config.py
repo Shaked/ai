@@ -9,15 +9,23 @@ import sys
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
 OPTIONAL = ("reply",)
 RUNTIMES = ("claude", "codex")
-ROLES = {"poll": "small", "child": "medium", "validator": "high", "planner": "planner"}
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+ROLES = {
+    "poll": {"tier": "small", "effort": "low"},
+    "child": {"tier": "small", "effort": "high", "fallback": "medium"},
+    "validator": {"tier": "high", "effort": "high"},
+    "planner": {"tier": "high", "effort": "high"},
+    "consult": {"tier": "high", "effort": "high"},
+    "design": {"tier": "design", "effort": "high"},
+}
 TIERS = {
     "small": {"claude": "haiku", "codex": "Luna"},
     "medium": {"claude": "sonnet", "codex": "Terra"},
     "high": {"claude": "opus", "codex": "Sol"},
-    "planner": {"claude": "fable", "codex": "inherit-parent"},
+    "design": {"claude": "fable", "codex": "Sol"},
 }
 WORD = re.compile(r"^[A-Za-z0-9-]+$")
-# Shapes of model ids and secrets, built from parts; as in evals/test_skill_budget.py, but the bot token needs no word boundary.
+# Model-id and secret shapes, built from parts.
 IDLIKE = re.compile(
     "|".join(
         [
@@ -34,7 +42,7 @@ READ_ERR = "ERR:config unreadable"
 def defaults(args):
     return {
         "repo": args.repo, "ownerLogin": args.owner_login, "ownerName": args.owner_name,
-        "footer": args.footer, "roles": dict(ROLES),
+        "footer": args.footer, "roles": {r: dict(v) for r, v in ROLES.items()},
         "tiers": {k: dict(v) for k, v in TIERS.items()}, "telegram": {"enabled": bool(args.telegram)},
     }
 
@@ -99,6 +107,22 @@ def strings(node):
             yield from strings(v)
 
 
+def role_problems(role, spec, tiers):
+    if not isinstance(spec, dict):
+        return [f"roles.{role}"]
+    out = [f"roles.{role}.{k}" for k in spec if k not in ("tier", "effort", "fallback")]
+    out += [f"roles.{role}.{k} missing" for k in ("tier", "effort") if k not in spec]
+    for key in ("tier", "fallback"):
+        name = spec.get(key)
+        if key in spec and not (isinstance(name, str) and WORD.match(name)):
+            out.append(f"roles.{role}.{key}")
+        elif isinstance(name, str) and name not in tiers:
+            out.append(f"roles.{role}->{name}")
+    if spec.get("effort") not in EFFORTS:
+        out.append(f"roles.{role}.effort")
+    return out
+
+
 def problems(cfg):
     if not isinstance(cfg, dict):
         return ["config"]
@@ -118,11 +142,8 @@ def problems(cfg):
         return out + ["roles/tiers"]
     out += [f"roles.{r}" for r in roles if r not in ROLES]
     out += [f"roles.{r} missing" for r in ROLES if r not in roles]
-    for r, t in roles.items():
-        if not isinstance(t, str) or not WORD.match(t):
-            out.append(f"roles.{r}")
-        elif t not in tiers:
-            out.append(f"roles.{r}->{t}")
+    for r, spec in roles.items():
+        out += role_problems(r, spec, tiers)
     for t, spec in tiers.items():
         if not WORD.match(str(t)):
             out.append("tiers.?")
@@ -143,7 +164,7 @@ def check(args):
         return 1
     bad = problems(cfg)
     for b in dict.fromkeys(bad):
-        line = f"ERR:config {b}".replace("\n", " ")
+        line = re.sub(r"[\x00-\x1f\x7f\x85]", " ", f"ERR:config {b}")
         print("ERR:config redacted" if IDLIKE.search(line) else line[:80], file=sys.stderr)
     if not bad:
         print("ok")
@@ -158,10 +179,14 @@ def render(args):
         return fail("ERR:config invalid; run check")
     runtime = "Codex" if args.runtime == "codex" else "Claude Code"
     print(f"# Stack models ({runtime})\n")
-    print("Skills name roles only. This file maps roles to models; the host's own model rule wins.\n")
+    print("Skills name roles only. This rule wins over outside skill sets' defaults, e.g. pstack's.\n")
     for role in sorted(cfg["roles"]):
-        spec = cfg["tiers"][cfg["roles"][role]]
-        print(f"{role}: {spec.get(args.runtime, 'inherit-parent')}")
+        spec = cfg["roles"][role]
+        line = f"{role}: {cfg['tiers'][spec['tier']][args.runtime]}, effort {spec['effort']}."
+        if "fallback" in spec:
+            line += f" After the same step fails twice: {cfg['tiers'][spec['fallback']][args.runtime]}, same effort."
+        print(line)
+    print("\nA doubt goes to consult, never to the owner; follow its answer.")
     return 0
 
 
