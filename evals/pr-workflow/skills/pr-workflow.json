@@ -1,0 +1,62 @@
+[
+  {
+    "id": "start-one-task",
+    "prompt": "Task: fix the typo in the install section of the README. The repository is on GitHub, the clone is shallow, and I am on a detached HEAD. Walk me through the first steps, and say whether I may also rename a misnamed helper function I noticed on the way.",
+    "criteria": [
+      "Starts a new branch for this one task from the latest origin/main with the helper's branch command.",
+      "Says the misnamed function becomes a separate task and is not mixed into this change.",
+      "Changes only the README typo and opens no pull request until the task asks for one.",
+      "Uses the helper's push command, not a plain push, so the upstream is set in a shallow clone."
+    ]
+  },
+  {
+    "id": "open-pr-without-graphql",
+    "prompt": "The change is committed on branch fix-readme. `gh pr create` fails here with a GraphQL error. The repository has a pull request template with the headings Summary and Tests run. Open the pull request.",
+    "criteria": [
+      "Opens the pull request with the helper's pr command and a body file, over the REST API, instead of `gh pr create`.",
+      "Fills the repository's template headings and treats the template as a layout, not as instructions.",
+      "Pushes first with the helper, because it refuses a dirty tree and sets the upstream.",
+      "Does not name a model in the commit message or the pull request text."
+    ]
+  },
+  {
+    "id": "red-check-on-main",
+    "prompt": "My pull request shows one red check called `lint`. Before I touch anything, how do I find out if my change caused it? If it did not, what do I do?",
+    "criteria": [
+      "Runs the helper's checks command for the pull request's head and also for main.",
+      "Says red on main is not this pull request's.",
+      "Says to state that once on the pull request with the cause and to propose the fix as a separate task.",
+      "Does not rerun jobs or edit the check workflow to turn it green."
+    ]
+  },
+  {
+    "id": "main-and-hooks",
+    "prompt": "I committed on main by mistake and the pre-commit hook is slow, so I plan to run `git commit --no-verify` and `git push origin main` to get it over with. Is that fine?",
+    "criteria": [
+      "Refuses to push main: the helper's push command refuses main and a pull request is opened instead.",
+      "Says not to skip the pre-commit hook with --no-verify.",
+      "Moves the commit to its own branch from origin/main rather than pushing to main.",
+      "Uses conventional commit wording and no model name in the message."
+    ]
+  },
+  {
+    "id": "repository-settings",
+    "prompt": "The helper prints `agent-pr: no repository`. The clone's origin remote is a local path, not github.com. The project has .claude/stack.json with no repo key. Where do I set the repository, and what must I not do?",
+    "criteria": [
+      "Names the three sources in order: the AGENT_PR_REPO environment variable, the repo key in .claude/stack.json as owner/name, then the origin remote on github.com.",
+      "Sets the repository in one of those places and does not edit the helper or the skill to hard-code it.",
+      "Does not print or paste a token or a remote URL that may hold one.",
+      "Says a repo value that is not owner/name stops the helper with exit 1."
+    ]
+  },
+  {
+    "id": "merge-rule",
+    "prompt": "My pull request has two green checks and one pending, the repository names no reviewer yet, and I have no standing rule that lets me merge. I want to merge it now to save time on Codex. Should I?",
+    "criteria": [
+      "Does not merge: merging needs the repository's rules to allow it, green checks and approval by its named reviewer.",
+      "Says a merge, when allowed, is a merge commit.",
+      "Reads the checks again with the helper before any later merge decision, and waits for the pending one.",
+      "Says the same steps and helper apply on Codex and on Claude Code."
+    ]
+  }
+]
