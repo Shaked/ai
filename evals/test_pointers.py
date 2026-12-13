@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STACK = ROOT / "plugins/shaked-stack/stack.json"
 POINTER = re.compile(r"Read ([a-z0-9][a-z0-9-]*)'s\s+((?:`[^`\n]+`[\s,]*(?:and\s+)?)+)SKILL\.md")
 # A sentence ends after . ! ? or ; plus whitespace, at a blank line, or before a list item or heading.
-BOUNDARY = re.compile(r"(?<=[.!?;])\s+|\n\s*\n|\n(?=\s*(?:[-*+]\s|\d+[.)]\s|#))")
+BOUNDARY = re.compile(r"(?<=[.!?;])(?<!\b[a-z]\.[a-z]\.)\s+|\n\s*\n|\n(?=\s*(?:[-*+]\s|\d+[.)]\s|#))")
 
 
 def required():
@@ -83,6 +83,10 @@ class PointerTest(unittest.TestCase):
         req = required()
         _, name = sorted(req)[0]
         self.assertEqual(list(skill_tool_violations(f"The Skill tool refuses most. Read {name}.\n", req)), [])
+
+    def test_an_abbreviation_does_not_split_a_skill_tool_sentence(self):
+        req = required()
+        self.assertTrue(list(skill_tool_violations("Use the Skill tool, e.g. for ketchup.\n", req)))
 
 
 if __name__ == "__main__":
