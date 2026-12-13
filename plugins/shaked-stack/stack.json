@@ -9,7 +9,7 @@
     {"name": "task-janitor", "required": false, "source": "Shaked/ai", "for": "clean up finished tasks"},
     {"name": "contract-tests", "required": false, "source": "Shaked/ai", "for": "end-to-end contract tests without clients or model calls"},
     {"name": "reply-style", "required": false, "source": "merged into templated-responses", "for": "old name, removed in the next version"},
-    {"name": "metrics", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "usage numbers"},
+    {"name": "metrics", "required": false, "source": "Shaked/ai", "for": "usage numbers"},
     {"name": "pr-workflow", "required": false, "source": "agent-kit marketplace (x-thread-draft-tool repository, until they move)", "for": "pull request flow"}
   ],
   "requires": [

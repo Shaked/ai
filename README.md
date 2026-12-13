@@ -161,6 +161,24 @@ codex plugin marketplace add Shaked/ai
 codex plugin add task-janitor@shaked-plugins
 ```
 
+## Metrics
+
+[Metrics emit](plugins/metrics/skills/metrics-emit/SKILL.md) joins a repository with a central metrics service (one line on its source list) and holds the event shape, its caps and the dry run. [Metrics read and act](plugins/metrics/skills/metrics-read-act/SKILL.md) reads the service's summary, decides what is a problem, names one cause, opens an issue from a template with the numbers and never changes a limit. The app name, repository and service addresses come from `.claude/metrics.json`, read by `scripts/metrics-config.py`; `scripts/finding-check.py` checks the issue body.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install metrics@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add metrics@shaked-plugins
+```
+
 ## Contract Tests
 
 [Contract Tests](plugins/contract-tests/skills/contract-tests/SKILL.md) is a method for end-to-end contract tests of a server and the clients that talk to it, run with no person, no client binary, no browser sign-in and no paid model call. It keeps the server real, mocks each human or binary step with a protocol speaker, follows discovery, uses one profile per client, fails on hidden spend and proves each write atomic and idempotent. It ships text only, no scripts. Project helper names and paths come from the host's own skill or `.claude/stack.json`. It reads the same on Claude Code and on Codex.

@@ -37,11 +37,15 @@
       "source": "./plugins/task-janitor"
     },
     {
+      "name": "metrics",
+      "source": "./plugins/metrics"
+    },
+    {
       "name": "contract-tests",
       "source": "./plugins/contract-tests"
     }
   ],
   "metadata": {
-    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, Telegram updates, feature flags, permissions, a task janitor and contract tests."
+    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, Telegram updates, feature flags, permissions, a task janitor, metrics and contract tests."
   }
 }
