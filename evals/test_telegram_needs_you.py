@@ -148,6 +148,7 @@ class Decision(unittest.TestCase):
         steps = "What you need to do\n1. Turn on [the flag](u).\nSearch ships behind a flag: checked." + footer
         for body, want in ((old, "Search ships behind a flag."), (new, "Search ships behind a flag: checked."),
                            (steps, "Search ships behind a flag: checked."),
+                           ("[dispatcher]\n" + new, "Search ships behind a flag: checked."),
                            ("Nothing needed from you.\n<details>\nx\n</details>" + footer, "Nothing needed from you.")):
             with self.subTest(body=body[:30]):
                 rows = timeline([["commented", 0, TABLE["owner"], body]])
