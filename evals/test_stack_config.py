@@ -1048,6 +1048,18 @@ class AgentsMdTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("repeats line 3 (", out)
 
+    def test_the_cache_layout_finds_the_members_too(self):
+        text = (ROOT / "plugins/templated-responses/skills/templated-responses/SKILL.md").read_text()
+        paragraph = max(text.split("\n\n")[1:], key=lambda p: len(p.split()))
+        market = self.root / "cache/shaked-plugins"
+        for name in ("shaked-stack", "templated-responses"):
+            shutil.copytree(ROOT / "plugins" / name, market / name / "1.0.0")
+        self.write(f"{self.HOST}\n\n{paragraph.strip()}\n")
+        script = market / "shaked-stack/1.0.0/skills/setup/scripts/stack-config.py"
+        done = subprocess.run([sys.executable, "-I", str(script), "agents-md", "--path", str(self.file)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("repeats line 3 (", done.stdout)
+
     def test_usage_errors_never_echo_a_word(self):
         secret = "sk-" + "a" * 30
         for argv in (("agents-md", "--bogus", secret), (secret, "agents-md"), ("agents-md", "--trim=" + secret), ("agents-md", "--tri", secret)):

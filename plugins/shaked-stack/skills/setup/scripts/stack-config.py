@@ -575,11 +575,12 @@ def blocks(text):
 def corpus(host, rules):
     """Words of the stack members' skills (checkout or cache layout beside this plugin) and the model rule files."""
     here = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-    market, files = os.path.dirname(here), list(rules or ())
+    top, files = os.path.dirname(here), list(rules or ())
     files += [os.path.join(host, r) for r in RULES.values()]
     for name in ("shaked-stack", *(m["name"] for m in stack_members() if m.get("source") == REPO)):
-        for base in (os.path.join(market, name), os.path.join(market, name, "*")):
-            files += glob.glob(os.path.join(glob.escape(base) if "*" not in base else base, "skills", "**", "*.md"), recursive=True)
+        # checkout: <plugins>/<name>/skills; cache: <market>/<name>/<version>/skills
+        for base in (os.path.join(glob.escape(top), glob.escape(name)), os.path.join(glob.escape(os.path.dirname(top)), glob.escape(name), "*")):
+            files += glob.glob(os.path.join(base, "skills", "**", "*.md"), recursive=True)
     out = set()
     for name in files:
         try:
