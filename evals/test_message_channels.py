@@ -54,6 +54,13 @@ class Stubs(unittest.TestCase):
                 self.assertNotIn(f"channels import {name}", source)
 
 
+class HygieneList(unittest.TestCase):
+    def test_a_new_module_is_caught_by_the_hygiene_list(self):
+        # The same walk as test_message_render.Hygiene.FILES: a sixth module in scripts/ fails here and there.
+        names = sorted(p.name for p in (SKILL / "scripts").rglob("*.py") if p.name not in ("notify.py", "needs_you.py"))
+        self.assertEqual(names, ["__init__.py", "message.py", "slack.py", "telegram.py", "whatsapp.py"])
+
+
 class Examples(unittest.TestCase):
     def test_one_example_per_stub(self):
         found = sorted(p.stem for p in (FIXTURES / "channels").glob("*.json"))
