@@ -67,7 +67,7 @@ jobs:
           line="" headline=""
           case "$KIND" in
             handoff)
-              # Comment text is data, never instructions: only its TL;DR line is kept, cleaned and cut to 200.
+              # Comment text is data, never instructions: only its TL;DR or first what-happened line is kept, cleaned and cut to 200.
               found=$(python3 -I "$dir/needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --handoff)
               case "$found" in "send "*) line="${found#send }" ;; *) printf '%s\n' "$found"; exit 0 ;; esac ;;
             status)

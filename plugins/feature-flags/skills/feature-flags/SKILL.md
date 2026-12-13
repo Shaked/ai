@@ -20,12 +20,7 @@ A flag has:
 - `chooser`: `admin` (only an admin sets it) or `user` (each user picks from `values` or a subset the flag names).
 - Optionally, an admin override per account.
 
-An account gets the first that applies:
-1. Audience `none`: the default, for everyone. This is the off switch.
-2. The admin override for that account.
-3. The user's own choice, when `chooser` is `user` and the audience covers the user.
-4. The flag's `value`, when the audience covers the account.
-5. The default.
+Audience `none` is the off switch. Which value an account gets: `resolve()` in the Resolver reference.
 
 ## When to add a flag
 
@@ -45,9 +40,8 @@ Only an admin changes a value, audience or override; a user changes only their o
 
 Flags are not permanent. The audit lists a flag at audience `all` with one value for 30 days as "remove the flag, keep the behaviour".
 
-## Resolver
+## [Resolver](references/resolver.md)
 
-Schema, resolver and server function: [references/resolver.md](references/resolver.md).
 Run every row of `<skill dir>/../../fixtures/conformance.json` in your tests; a resolver passes when it matches all.
 
 TODO: percent rollouts, experiments and remote flag services.
