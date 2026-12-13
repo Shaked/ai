@@ -17,7 +17,7 @@ or when a check would need someone to sign in, click consent or type into an app
 - Writes must be atomic and idempotent, and the tests must prove both.
 
 ## Host values
-Helper names, paths and owner rules come from the host's own skill or `.claude/stack.json`.
+Helper names, paths and owner rules come from the host's own short skill, which links to this one.
 Same on Claude Code and Codex; no step differs.
 
 ## Steps

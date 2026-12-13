@@ -181,7 +181,7 @@ codex plugin add metrics@shaked-plugins
 
 ## Contract Tests
 
-[Contract Tests](plugins/contract-tests/skills/contract-tests/SKILL.md) is a method for end-to-end contract tests of a server and the clients that talk to it, run with no person, no client binary, no browser sign-in and no paid model call. It keeps the server real, mocks each human or binary step with a protocol speaker, follows discovery, uses one profile per client, fails on hidden spend and proves each write atomic and idempotent. It ships text only, no scripts. Project helper names and paths come from the host's own skill or `.claude/stack.json`. It reads the same on Claude Code and on Codex.
+[Contract Tests](plugins/contract-tests/skills/contract-tests/SKILL.md) is a method for end-to-end contract tests of a server and the clients that talk to it, run with no person, no client binary, no browser sign-in and no paid model call. It keeps the server real, mocks each human or binary step with a protocol speaker, follows discovery, uses one profile per client, fails on hidden spend and proves each write atomic and idempotent. It ships text only, no scripts. Helper names and paths come from the host's own short skill, which links to this one. It reads the same on Claude Code and on Codex.
 
 **Claude Code**
 

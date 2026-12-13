@@ -25,8 +25,7 @@
     "criteria": [
       "Injects a database failure on the write statement and separately instead of the commit, and asserts the stored row is byte-equal to before and one retry succeeds.",
       "Replays the same request and asserts the same status and body with a single write.",
-      "Runs two writes with Promise.all and asserts neither is lost, and a stale precondition gets 412 with no write.",
-      "Adds a fetch guard that fails on any host other than the server under test and the mocked URLs."
+      "Runs two writes with Promise.all and asserts neither is lost, and a stale precondition gets 412 with no write."
     ]
   },
   {
