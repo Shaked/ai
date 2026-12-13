@@ -17,7 +17,7 @@ Role defaults, tiers and model names: [model-roles.md](model-roles.md). `init` n
 `check` prints each problem to stderr as `ERR:config <what>`, prints `ok` on success and exits non-zero on any problem. It refuses:
 
 - unknown keys, and any key at any depth starting with `allow`
-- a role with an unknown key, a missing `tier` or `effort`, or an unknown `effort`
+- a role with an unknown key, a missing `tier`/`effort`, or an unknown `effort`
 - a tier missing `claude` or `codex`
 - a model name shaped like a model id or a secret, and a secret-shaped value in `telegram`
 - a non-string `repo`, `ownerLogin`, `ownerName` or `footer`

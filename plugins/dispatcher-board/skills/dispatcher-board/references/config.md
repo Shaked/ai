@@ -19,7 +19,7 @@ File: `$DISPATCHER_CONFIG`, else `./.claude/dispatcher-board.json` at the host r
 | `notBefore` | object | `{}` | Issue number to ISO date; no start before it. |
 | `trackers`, `ideas` | integer[] | `[]` | Issues that are not tasks. |
 | `extraNever` | string[] | `[]` | Extra never-list lines. |
-| `models` | object | `{}` | Tier per role, overriding `.claude/stack.json` (which also sets the effort). Any other value is used as written. The owner's dated model rule in the host's AGENTS.md wins; config must match it. |
+| `models` | object | `{}` | Tier per role, overriding `.claude/stack.json` (also sets effort). Other values are used as written. The owner's dated model rule in the host's AGENTS.md wins; config must match it. |
 | `childPrompt` | string | `""` | First prompt for children. Empty: templates/child-prompt.md, filled from `repo`, `board`, `rulesDoc`, `limits`, `labels.owner`, `extraNever`, and {issue}, {title}, {goal}, {branch}. A host needing other placeholders sets its own `childPrompt`. Failing speed gate: add templates/child-prompt-speed-gate.md. |
 | `validator.extraChecks` | string[] | `[]` | Extra checks the validator runs. |
 | `limits` | object | `{}` | Host limits, reported and never raised. |
@@ -32,7 +32,7 @@ File: `$DISPATCHER_CONFIG`, else `./.claude/dispatcher-board.json` at the host r
 | `productionCheck` | string | `""` | Command that must show production serving the merged sha. |
 | `reply.handoffTemplate`, `reply.lint` | string, string[] | `""`, `[]` | Handoff template path and commands that must pass on its text. |
 | `picker.command` | string | `""` | Run on `FILL`; prints `PICK slot <n>: #<issue>` or `EMPTY slot <n>: <reason>`. |
-| `notify` | `label`, `workflow`, `none` | `none` | Telegram record of owner asks and handoffs (actions.md). `label` works only when the dispatcher acts as `ownerLogin`; the item is parked until the owner answers. Other values: `ERR:config notify`. |
+| `notify` | `label`, `workflow`, `none` | `none` | Telegram record of owner asks and handoffs (actions.md). `label` works only when the dispatcher acts as `ownerLogin`; the item is parked until answered. Other values: `ERR:config notify`. |
 | `rulesDoc` | string | `""` | Host rules given to children. |
 
 ## Example

@@ -1,6 +1,6 @@
 # Model roles
 
-Skills name ROLES only. `.claude/stack.json` maps roles to tiers and efforts, and tiers to models.
+Skills name ROLES only. `.claude/stack.json` maps roles to tiers and efforts, tiers to models.
 
 | Role | Tier | Effort |
 | - | - | - |

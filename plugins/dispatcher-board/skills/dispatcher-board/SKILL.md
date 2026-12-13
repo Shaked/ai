@@ -55,7 +55,7 @@ Any tool but Bash: ignore its output, poll yourself, report an incident.
 - `DONE`: production check, handoff, close. `CLOSED`: remove the row, stop the session, keep the issue open. `BLOCKED`: park, tell the owner once.
 - `FILL`: start `PICK` lines or priority items in free slots. Nothing startable: say so in the health line.
 
-Edit the board last with `<skill dir>/scripts/board-edit.py`, then post one `dispatcherPrefix` comment with a health line.
+Edit the board last with `<skill dir>/scripts/board-edit.py`, then post one `dispatcherPrefix` comment with a health line and end the turn.
 
 ## 5. Children
 
@@ -70,10 +70,10 @@ stops on a moved head or an open thread. Then run the production check ([review 
 
 ## 7. Owner questions
 
-Money, secrets, deleting data, what users see, dated written decisions and owner-labelled items go to the owner. A doubt goes to the consult role; follow its
+Money, secrets, deleting data, what users see, dated written decisions and owner-labelled items go to the owner. A doubt goes to consult; follow its
 answer. Other choices: DECISION comment, veto window ([owner questions](references/owner-questions.md)).
 
 ## 8. Schedule
 
-Check in every 20 minutes while a child runs. New session or lost
+Check in every 20 minutes while a child runs (poll only). New session or lost
 context: [fresh start](references/fresh-start.md). Missing session, trigger or question tools: say which step you cannot do.

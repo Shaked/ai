@@ -73,6 +73,14 @@ class StackConfigTest(unittest.TestCase):
         self.check_err("ERR:config roles.child.fallbak")
         self.assertNotEqual(run("render-rule", "--path", self.path)[0], 0)
 
+    def test_control_characters_in_errors_are_replaced(self):
+        self.init()
+        self.edit(lambda c: c["roles"].update({"x\r\x1b[2Jy": "small"}))
+        code, out = run("check", "--path", self.path)
+        self.assertNotEqual(code, 0)
+        self.assertNotIn("\r", out)
+        self.assertNotIn("\x1b", out)
+
     def test_fallback_must_name_an_existing_tier(self):
         self.init()
         self.edit(lambda c: c["roles"]["child"].update(fallback="nope"))

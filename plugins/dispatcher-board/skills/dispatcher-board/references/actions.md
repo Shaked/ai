@@ -30,16 +30,16 @@ For a choice the owner may want to stop (start, park, reorder, risky merge): pos
 
 ## Model and effort for a launch
 
-The tier is config `models`, else the role's tier in `.claude/stack.json`; the tier gives the model, the role the effort.
+Tier: config `models`, else the role's `.claude/stack.json` tier; the tier gives the model, the role the effort.
 
 - Claude Code: pass `model` and `effort` to the call that starts the role. If refused, use the next lower tier and say so in the board row.
-- Child fallback: after the same step fails twice (BLOCKED or an IDLE replacement), start the next child on the fallback tier, same effort; count attempts in the board row State.
-- Codex: read `.agents/stack-models.md`; pass a model or effort only if the agent tool lists that exact name, else run on the parent model and say so. Never mix Claude and Codex names.
+- Child fallback: after the same step fails twice (a child ending `BLOCKED <reason>`, or an IDLE replacement), start the next child on the fallback tier, same effort; write `try <n>` in the State cell.
+- Codex: read `.agents/stack-models.md`; pass a model or effort only if the agent tool lists that exact name, else use the parent model and say so. Never mix Claude and Codex names.
 
 The board row and every handoff name the role, tier and model that ran.
 
 ## Telegram record
 
-- `label`: Telegram records the ask, never replaces it: ask with the question tool first, then add `labels.owner`; the host label workflow sends. Add it at no other time.
+- `label`: Telegram records the ask, never replaces it: ask with the question tool first, then add `labels.owner`; the host workflow sends. Add it at no other time.
 - `workflow`: for handoff, incident and status run `gh api -X POST repos/<repo>/actions/workflows/notify-dispatch.yml/dispatches -f ref=<default branch> -f 'inputs[kind]=<kind>' -f 'inputs[item]=<number>'`; kind is one of those, item a whole number; never message text.
 - Refused or failed: write "Telegram: not sent" in the health line and go on. Never retry in a loop, ask for a wider token, or touch a secret. A child session never sends.

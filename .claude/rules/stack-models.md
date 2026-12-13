@@ -9,4 +9,4 @@ planner: opus, effort high.
 poll: haiku, effort low.
 validator: opus, effort high.
 
-A doubt goes to consult, never to the owner; the session follows its answer.
+A doubt goes to consult, never to the owner; follow its answer.

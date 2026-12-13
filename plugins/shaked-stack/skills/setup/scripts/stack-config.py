@@ -160,7 +160,7 @@ def check(args):
         return 1
     bad = problems(cfg)
     for b in dict.fromkeys(bad):
-        line = f"ERR:config {b}".replace("\n", " ")
+        line = re.sub(r"[\x00-\x1f\x7f\x85]", " ", f"ERR:config {b}")
         print("ERR:config redacted" if IDLIKE.search(line) else line[:80], file=sys.stderr)
     if not bad:
         print("ok")
@@ -182,7 +182,7 @@ def render(args):
         if "fallback" in spec:
             line += f" After the same step fails twice: {cfg['tiers'][spec['fallback']][args.runtime]}, same effort."
         print(line)
-    print("\nA doubt goes to consult, never to the owner; the session follows its answer.")
+    print("\nA doubt goes to consult, never to the owner; follow its answer.")
     return 0
 
 
