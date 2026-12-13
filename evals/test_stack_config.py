@@ -477,8 +477,9 @@ class SessionTest(unittest.TestCase):
         claude = run("render-rule", "--path", str(path))[1]
         codex = run("render-rule", "--path", str(path), "--runtime", "codex")[1]
         self.assertIn("never ask the owner for skill files", claude)
-        self.assertIn("claude plugin install shaked-stack@shaked-plugins", claude)
-        self.assertIn("codex plugin add shaked-stack@shaked-plugins", codex)
+        self.assertIn("claude plugin install <member>@shaked-plugins", claude)
+        self.assertIn("codex plugin add <member>@shaked-plugins", codex)
+        self.assertIn("ask the owner for its marketplace", claude)
         self.assertNotIn("claude plugin", codex)
 
 

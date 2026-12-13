@@ -190,7 +190,7 @@ def render(args):
         print(line)
     print("\nA doubt goes to consult, never to the owner; follow its answer.")
     cli, verb = ("codex", "add") if args.runtime == "codex" else ("claude", "install")
-    print(f"\nIf a stack member is not loaded, reply in one line with the fix; never ask the owner for skill files. The fix is to run `{cli} plugin marketplace add Shaked/ai` and then `{cli} plugin {verb} shaked-stack@shaked-plugins`.")
+    print(f"\nIf a stack member is not loaded, reply in one line naming it with its fix, and never ask the owner for skill files. A shaked-plugins member is fixed by `{cli} plugin marketplace add Shaked/ai` and then `{cli} plugin {verb} <member>@shaked-plugins`. For any other member, ask the owner for its marketplace.")
     return 0
 
 
