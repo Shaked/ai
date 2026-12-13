@@ -246,7 +246,10 @@ function checkShipped(c, i) {
   if (done && f.last.release) {
     const merged = Boolean(f.last.pr) && c.pulls.has(f.last.pr)
     const pr = f.last.pr ? `; PR {#${f.last.pr}} is ${merged ? 'merged' : 'not in the merged list'}` : ''
-    if (merged) c.add('shipped', [i.number], `${ref(i.number)}: the last HANDOFF says done and has RELEASE${pr}.`, 'Read the HANDOFF, check its Done section, then close as completed.', 'allowed')
+    // A CLAIM after the done HANDOFF with no RELEASE means the work was picked up again: never an allowed close.
+    const reopened = Boolean(f.claim && !f.claim.released && String(f.claim.at) > String(f.last.at))
+    if (merged && reopened) c.add('shipped', [i.number], `${ref(i.number)}: the last HANDOFF says done and has RELEASE${pr}; a newer CLAIM has no RELEASE.`, 'Read the issue; the work was picked up again, so close nothing.', 'dispatcher')
+    else if (merged) c.add('shipped', [i.number], `${ref(i.number)}: the last HANDOFF says done and has RELEASE${pr}.`, 'Read the HANDOFF, check its Done section, then close as completed.', 'allowed')
     else c.add('shipped', [i.number], `${ref(i.number)}: the last HANDOFF says done and has RELEASE${pr}.`, 'Read the HANDOFF; close only when its PR is merged.')
   } else if (!c.loaded(i) && c.marked('release', i)) {
     c.add('shipped', [i.number], `${ref(i.number)}: a comment has RELEASE, comments not loaded.`, 'Read its comments; a HANDOFF that is not "done" keeps the issue open.')

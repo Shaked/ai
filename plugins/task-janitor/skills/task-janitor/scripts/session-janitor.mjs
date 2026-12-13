@@ -18,7 +18,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { analyze as passOne, commentFacts, configureLint, describeAll, expand, loadReplyLint, migrationTables, normalize, REPO, shortName, TRUSTED } from './janitor.mjs'
+import { analyze as passOne, commentFacts, configureLint, describeAll, expand, loadReplyLint, migrationTables, normalize, plainWords, REPO, shortName, TRUSTED } from './janitor.mjs'
 import { CONFIG_ERROR, DISPATCHER_ISSUE, OWNER } from './config.mjs'
 
 export const REVIEW_HOURS = 2
@@ -391,9 +391,9 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** 3 to 6 words for a pull request: its title, padded with "pull request" when it has fewer than 3 words. */
 function prName(title) {
-  const words = title.replace(/[`"()[\]:|]/g, ' ').split(/\s+/).filter(Boolean)
+  const words = plainWords(title)
   if (words.length >= 3) return shortName({ title })
-  return [...words, 'pull', 'request'].map((w) => (/^[A-Z]\d+(\.\d+)?$/.test(w) ? `\`${w}\`` : w)).join(' ')
+  return [...words, 'pull', 'request'].map((w) => (/^[A-Z]\d+$/.test(w) ? `\`${w}\`` : w)).join(' ')
 }
 
 /** 3 to 6 words for every issue and pull request in the snapshot (open PRs too), keyed by number. */

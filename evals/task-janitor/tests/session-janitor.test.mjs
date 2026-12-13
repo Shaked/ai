@@ -298,6 +298,13 @@ describe('the templated summary', () => {
     expect(parts.at(-1)).toContain(`part ${parts.length} of ${parts.length}`)
   })
 
+  it('keeps a mention out of a short PR title', () => {
+    const snap = { ...snapshot, pulls: [...snapshot.pulls, { number: 990, title: '@example/team Fix' }] }
+    const name = describeSnapshot(snap).get(990)
+    expect(name).toBe('example team Fix')
+    expect(name).not.toContain('@')
+  })
+
   it('pads a short PR title with "pull request"', () => {
     expect(describeSnapshot(snapshot).get(201)).toBe('Export button pull request')
     const snap = { ...snapshot, pulls: [{ number: 301, title: 'Fix login issue now', body: '' }] }

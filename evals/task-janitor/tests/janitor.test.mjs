@@ -45,6 +45,15 @@ describe('analyze on the fixture issues', () => {
     expect(shipped.act).toBe('allowed')
   })
 
+  it('does not allow the close when a newer CLAIM has no RELEASE', () => {
+    const base = snapshot.comments[15]
+    const claim = { user: 'example', author_association: 'OWNER', created_at: '2026-11-25T11:00:00Z', body: 'CLAIM session s9 | branch claude/a9 | model Haiku | started 2026-11-25T11:00Z | heartbeat 2026-11-25T11:00Z' }
+    const snap = { ...snapshot, comments: { ...snapshot.comments, 15: [...base, claim] } }
+    const [shipped] = analyze(snap, { today: TODAY, knownTables: ['widget_rows'] }).filter((f) => f.kind === 'shipped' && f.issues.includes(15))
+    expect(shipped.what).toContain('a newer CLAIM has no RELEASE')
+    expect(shipped.act).toBe('dispatcher')
+  })
+
   it('reports a merged PR that names an open issue, without allowing a close', () => {
     const [hint] = find('shipped', 20, 51)
     expect(hint.act).toBe('dispatcher')
