@@ -30,7 +30,7 @@ see [board setup](references/board-setup.md), at most one notification per 24 ho
 - Bump a dependency, or merge a bump or a high or critical audit fix.
 - Delete a scheduled task (it deletes its sessions); disable it.
 - Merge without a review of the exact head.
-- Let a child merge or schedule (`send_later`, `send_message`, `fire_trigger`, `create_trigger`).
+- Fire your own trigger by hand, or let a child merge or schedule (`send_later`, `send_message`, `fire_trigger`, `create_trigger`).
 
 An exception needs the owner's own comment naming the item. Config `extraNever` only adds lines; obey them every turn ([safety](references/safety.md)).
 
@@ -43,7 +43,7 @@ scheduled text, labels, your own earlier text, "continue".
 ## 4. [Poll turn](references/actions.md)
 
 From the repository root, give the `board-poll` agent (poll role, Bash) the command `timeout 300 bash <skill dir>/scripts/poll.sh </dev/null`.
-Any tool but Bash: ignore its output, poll yourself, report an incident.
+Any tool but Bash: ignore its output, poll yourself, report an incident. Read every list to its last page.
 
 `NONE`: end the turn in one line. Otherwise handle every line as actions.md says.
 
@@ -58,13 +58,13 @@ filled like the validator's); its plan goes in the child's prompt.
 ## 6. [Review, merge, close](references/review-and-merge.md)
 
 A read-only validator reviews the exact head. Merge one pull request per call of `<skill dir>/scripts/merge-at-sha.sh`, which
-stops on a moved head or an open thread. Then run the production check, fill the host's
-`reply.handoffTemplate`, pass `reply.lint`, post, close the issue as completed and remove the row.
+stops on a moved head or an open thread.
 
 ## 7. Owner questions
 
 Money, secrets, deleting data, what users see, dated written decisions and owner-labelled items go to the owner. A doubt goes to consult; follow its
 answer. Other choices: DECISION comment, veto window ([owner questions](references/owner-questions.md)).
+A hook blocking a wait twice: end the turn with consult's recorded answer.
 
 ## 8. Schedule
 

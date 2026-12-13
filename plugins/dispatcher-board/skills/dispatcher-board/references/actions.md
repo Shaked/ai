@@ -1,6 +1,6 @@
 # Actions for each poll line
 
-Handle lines in the order printed. Write every board change with `python3 -I <skill dir>/scripts/board-edit.py <spec> <cur> <new>`. When a Settings line changes, set the matching state key (`max`, `stop`, `daily_cap`) in the same edit.
+Handle lines in the order printed. Write every board change with `python3 -I <skill dir>/scripts/board-edit.py <spec> <cur> <new>`. When a Settings line changes, set the matching state key (`max`, `stop`) in the same edit.
 
 | Line | Meaning: action |
 |---|---|
@@ -17,7 +17,8 @@ Handle lines in the order printed. Write every board change with `python3 -I <sk
 | `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for 180 minutes. Verify any reported push. Not `nudged`: nudge and set `nudged`. Already `nudged`: replace the session on the same branch with the child prompt. |
 | `UNHOLD:<issue>` | Held date passed and `deps` closed: `held_remove`, add to Priority. |
 | `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say what was done. |
-| `FILL:<n>` | Up to `n` free slots under `max` and `daily_cap`: `PICK` lines first, else Priority items not held, parked, in `neverPick` or before `notBefore`. Never two sessions on one item, branch or file set. Add `started_add`. Nothing startable: say so in the health line. |
+| `DEPS:<issue>:<n,...>` | Waits on `n`: never started or picked. |
+| `FILL:<n>` | Up to `n` free slots: `PICK` lines first, else Priority items not held, parked, in `neverPick` or before `notBefore`. Never two sessions on one item, branch or file set. Add `started_add`. Nothing startable: say so in the health line. |
 
 ## Fix rounds
 

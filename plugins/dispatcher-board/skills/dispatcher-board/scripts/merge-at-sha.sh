@@ -106,6 +106,7 @@ SKIP=$(py cfg deploy.skipBuildSeconds 240)
 QUIET=$(py cfg deploy.quietSeconds 300)
 MAXWAIT=$(py cfg deploy.maxWaitSeconds 3600)
 THREADS=$(py cfg deploy.threadsPath 'pulls/{pr}/ccr/review_threads')
+case $THREADS in *\?*) THREADS_Q='&per_page=100';; *) THREADS_Q='?per_page=100';; esac
 for kv in "skipBuildSeconds:$SKIP" "quietSeconds:$QUIET" "maxWaitSeconds:$MAXWAIT"; do
   [[ ${kv#*:} =~ ^[0-9]+$ ]] || { echo "STOP deploy.${kv%%:*} must be a whole number of seconds, not ${kv#*:}"; exit 2; }
 done
@@ -132,7 +133,7 @@ quiet(){ local t=0 q=0 st c since
   while [ "$t" -lt "$QUIET" ]; do q=0
     since=$(date -u -d '-60 min' +%FT%TZ 2>/dev/null || date -u -v-60M +%FT%TZ)
     for st in in_progress queued; do
-      c=$("$GH" api "$R/actions/runs?event=pull_request&status=$st&created=>=$since&per_page=1" 2>/dev/null | py field total_count 2>/dev/null) || c=0
+      c=$("$GH" api --paginate "$R/actions/runs?event=pull_request&status=$st&created=>=$since&per_page=100" 2>/dev/null | py field total_count 2>/dev/null) || c=0
       q=$((q+c)); done
     [ "$q" = 0 ] && return 0; sleep 30; t=$((t+30)); done
   [ "$q" = 0 ] || echo "quiet: still $q pull request runs after $QUIET s, merging anyway"; }
@@ -140,7 +141,7 @@ quiet(){ local t=0 q=0 st c since
 # A merge the host skips building has no deploy run: after SKIP seconds without one, wait for main CI only.
 waitdeploy(){ local S=$1 start=$SECONDS r
   while :; do
-    r=$("$GH" api "$R/actions/workflows/$WF/runs?head_sha=$S&per_page=1" 2>/dev/null | py deploy 2>/dev/null) || r=pending
+    r=$("$GH" api --paginate "$R/actions/workflows/$WF/runs?head_sha=$S&per_page=100" 2>/dev/null | py deploy 2>/dev/null) || r=pending
     case $r in
       none) if [ $((SECONDS-start)) -ge "$SKIP" ]; then echo "deploy $S: none (skipped build)"; waitci "$S"; return; fi;;
       success|failure|cancelled|timed_out|skipped|neutral|action_required|startup_failure|stale) break;;
@@ -168,7 +169,7 @@ for pair in "$@"; do
   quiet
   # Read the head and the threads right before the merge call.
   head=$("$GH" api "$R/pulls/$n" | py field head.sha) || { echo "STOP $n cannot read the pull request"; exit 1; }
-  th=$("$GH" api --paginate "$R/${THREADS//\{pr\}/$n}" | py open_threads) && [[ $th =~ ^[0-9]+$ ]] || { echo "STOP $n cannot read review threads"; exit 1; }
+  th=$("$GH" api --paginate "$R/${THREADS//\{pr\}/$n}$THREADS_Q" | py open_threads) && [[ $th =~ ^[0-9]+$ ]] || { echo "STOP $n cannot read review threads"; exit 1; }
   [ "$head" != "$sha" ] && { echo "STOP $n head moved to $head"; exit 1; }
   [ "$th" != 0 ] && { echo "STOP $n has $th open threads"; exit 1; }
   out=$("$GH" api -X PUT "$R/pulls/$n/merge" -f merge_method=merge -f sha="$sha") || { echo "STOP $n merge refused"; exit 1; }
