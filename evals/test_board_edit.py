@@ -212,13 +212,15 @@ class BoardEditTest(unittest.TestCase):
         self.assertNotIn("session_a", new)
         self.assertEqual((state["running"], state["finished"]), ([], [5]))
 
-    def test_finished_again_after_a_digest_is_digested_again(self):
-        _, state = self.run_edit(self.raw({"finished": [5], "reported": [5]}), {"finished": [5]})
-        self.assertEqual((state["finished"], state["reported"]), ([5], []))
+    def test_a_finish_after_a_digest_is_queued_for_the_next_one(self):
+        _, state = self.run_edit(self.raw({"finished": []}), {"finished": [5]})
+        self.assertEqual(state["finished"], [5])
+        self.assertNotIn("reported", state)
 
-    def test_reported_add_marks_items_and_sets_last_digest(self):
-        _, state = self.run_edit(self.raw({"finished": [5, 6]}), {"reported_add": [5]})
-        self.assertEqual((state["finished"], state["reported"]), ([5, 6], [5]))
+    def test_reported_add_drops_digested_items_and_sets_last_digest(self):
+        _, state = self.run_edit(self.raw({"finished": [5, 6], "reported": [9]}), {"reported_add": [5]})
+        self.assertEqual(state["finished"], [6])
+        self.assertNotIn("reported", state)
         self.assertRegex(state["last_digest"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
     def test_minutes_settings_are_whole_numbers_of_at_least_one(self):

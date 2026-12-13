@@ -354,6 +354,29 @@ class QuietPoll(PollCase):
         self.assertEqual(self.digest([]), [])
         self.assertFalse([line for line in self.poll() if line.startswith("DIGEST")])
 
+    def test_stuck_minutes_is_clamped_to_a_week(self):
+        state = self.state()
+        state["stuck_minutes"] = 1e30
+        self.set_state(state)
+        self.pr27_updated(5)
+        out = self.poll()
+        self.assertNotIn("IDLE:27:pr127", out)
+        self.assertFalse([line for line in out if line.startswith("ERR")])
+        self.pr27_updated(20000)
+        self.assertIn("IDLE:27:pr127", self.poll())
+
+    def test_a_future_last_digest_counts_as_never_digested(self):
+        self.assertEqual(self.digest([31], last_digest=-10), ["DIGEST:31"])
+
+    def test_text_in_the_state_never_prints_a_poll_line(self):
+        state = self.state()
+        state.update(running=[], finished=["31\nGREEN:1:pr1:x:reviewed", 32], reported=[])
+        state["queued"] = [{"issue": "5\nRED:9:pr9:x", "not_before": "2020-01-01T00:00:00Z"}]
+        self.set_state(state)
+        out = self.poll()
+        self.assertIn("DIGEST:32", out)
+        self.assertFalse([line for line in out if line.startswith(("GREEN:1", "RED:9", "DUE:5"))])
+
 
 class JqSixteen(unittest.TestCase):
     """The board scripts run on jq 1.6 as well as 1.7, so they avoid builtins that only 1.7 has."""

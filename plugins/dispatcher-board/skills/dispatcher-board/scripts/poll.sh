@@ -78,7 +78,7 @@ else
 fi
 { [ -n "$S" ] && jq -e 'type == "object"' <<<"$S" >/dev/null 2>&1; } || { echo "ERR:no-state"; exit 0; }
 S=$(jq -c '.max = ((.max // 5) | if type == "number" then floor | if . < 1 then 1 elif . > 10 then 10 else . end else error("max") end)
-  | .stuck_minutes = ((.stuck_minutes // 30) | if type == "number" then floor | if . < 1 then 1 else . end else error("stuck") end)
+  | .stuck_minutes = ((.stuck_minutes // 30) | if type == "number" then floor | if . < 1 then 1 elif . > 10080 then 10080 else . end else error("stuck") end)
   | .digest_minutes = ((.digest_minutes // 60) | if type == "number" then floor | if . < 1 then 1 else . end else error("digest") end)' <<<"$S" 2>/dev/null) || { echo "ERR:no-state"; exit 0; }
 stuck=$(jq -r .stuck_minutes <<<"$S")
 
@@ -154,12 +154,12 @@ jq -c '.held[]?' <<<"$S" | while read -r h; do
   [ $ok = 1 ] && echo "UNHOLD:$i"
 done
 
-jq -r --argjson now "$now" '.queued[]? | select((try (.not_before | fromdateiso8601) catch ($now + 1)) <= $now) | "DUE:\(.issue)"' <<<"$S"
+jq -r --argjson now "$now" '.queued[]? | select((try (.not_before | fromdateiso8601) catch ($now + 1)) <= $now) | select((.issue | type) == "number") | "DUE:\(.issue)"' <<<"$S"
 
-# DIGEST: finished items not yet reported, at most once per digest_minutes (last_digest is the last digest).
-jq -r --argjson now "$now" '((.finished // []) - (.reported // [])) as $todo
+# DIGEST: finished items not yet digested (numbers only), at most once per digest_minutes. A future last_digest counts as never.
+jq -r --argjson now "$now" '(((.finished // []) - (.reported // [])) | map(select(type == "number"))) as $todo
   | select(($todo | length) > 0)
-  | select(((try (.last_digest | fromdateiso8601) catch 0) + (.digest_minutes * 60)) <= $now)
+  | select((((try (.last_digest | fromdateiso8601) catch 0) | if . > $now then 0 else . end) + (.digest_minutes * 60)) <= $now)
   | "DIGEST:" + ($todo | map(tostring) | join(","))' <<<"$S"
 
 # DEPS: an open issue whose open dependencies (a Depends on #n line) are still open. Never started.

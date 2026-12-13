@@ -10,8 +10,8 @@ starting with "allow", is refused, as in poll.sh.
 
 Spec keys, all optional:
   remove       [issue numbers]       drop those rows and their running entries
-  finished     [issue numbers]       as remove, and record them in finished (not yet digested)
-  reported_add [issue numbers]       mark them digested (reported) and set last_digest to now (UTC)
+  finished     [issue numbers]       as remove, and add them to finished (done, not yet digested)
+  reported_add [issue numbers]       drop them from finished (digested) and set last_digest to now (UTC)
   state        {"<issue>": "text"}   replace the State cell of a row
   health       "Health (...) line"   replace the line that starts with "Health ("
   add          [{session, issue, title, why, model, state, branch, started}]
@@ -209,9 +209,9 @@ def edit(body, spec, repo):
     if "finished" in spec:
         done = spec["finished"]
         st["finished"] = [n for n in st.get("finished", []) if n not in done] + done
-        st["reported"] = [n for n in st.get("reported", []) if n not in done]
     if "reported_add" in spec:
-        st["reported"] = st.get("reported", []) + [n for n in spec["reported_add"] if n not in st.get("reported", [])]
+        st["finished"] = [n for n in st.get("finished", []) if n not in spec["reported_add"]]
+        st.pop("reported", None)
         st["last_digest"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     new = "\n".join(out).replace(m.group(0), "<!-- board-state " + json.dumps(st, separators=(",", ":")) + " -->")
     return new, st
