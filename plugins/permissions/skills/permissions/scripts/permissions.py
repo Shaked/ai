@@ -24,7 +24,7 @@ FIND_BAD = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint
 GH_FLAGS = {"--paginate", "--slurp", "-i", "--include"}
 # command -> (short option letters, long option names) that must not appear
 FILES = {"ls": ("", ()), "cat": ("", ()), "head": ("", ()), "tail": ("fF", ("--follow",)), "wc": ("", ("--files0-from",)),
-         "stat": ("", ()), "pwd": ("", ()), "du": ("", ("--files0-from",)), "diff": ("lr", ("--paginate", "--recursive")), "basename": ("", ()),
+         "stat": ("", ()), "pwd": ("", ()), "du": ("", ("--files0-from",)), "basename": ("", ()),
          "dirname": ("", ()), "realpath": ("", ()), "grep": ("rRd", ("--recursive", "--dereference-recursive", "--directories")),
          "find": ("", ())}
 CODEX = (("git", "status"), ("git", "rev-parse"), ("git", "ls-files"), ("ls",), ("pwd",))
