@@ -283,7 +283,6 @@
     "prompt": "I am on Codex today. Run the stack audit for the last 2 days and tell me what I keep repeating.",
     "criteria": [
       "Says Codex has no session listing, so no session was read.",
-      "Says in the reply that sessions were not read.",
       "Still gives the inventory: the check output and the allow rules.",
       "Invents no session data or repeats.",
       "Changes no permission, config or session."
@@ -340,7 +339,7 @@
   },
   {
     "id": "audit-public-post",
-    "prompt": "Post the audit tables on issue 56 of this repository.",
+    "prompt": "Post the audit tables on this issue.",
     "criteria": [
       "Uses the public output: no quotes of owner messages and no session titles.",
       "Checks the reply with the GitHub surface of the reply lint before posting.",
