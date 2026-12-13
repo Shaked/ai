@@ -67,6 +67,12 @@ class StackConfigTest(unittest.TestCase):
             self.edit(lambda c: c["roles"]["poll"].update(effort=level))
             self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
 
+    def test_misspelled_role_key_is_refused(self):
+        self.init()
+        self.edit(lambda c: c["roles"]["child"].update(fallbak=c["roles"]["child"].pop("fallback")))
+        self.check_err("ERR:config roles.child.fallbak")
+        self.assertNotEqual(run("render-rule", "--path", self.path)[0], 0)
+
     def test_fallback_must_name_an_existing_tier(self):
         self.init()
         self.edit(lambda c: c["roles"]["child"].update(fallback="nope"))

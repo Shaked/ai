@@ -20,7 +20,7 @@ File: `$DISPATCHER_CONFIG`, else `./.claude/dispatcher-board.json` at the host r
 | `trackers`, `ideas` | integer[] | `[]` | Issues that are not tasks. |
 | `extraNever` | string[] | `[]` | Extra never-list lines. |
 | `models` | object | `{}` | Tier per role, overriding `.claude/stack.json` (which also sets the effort). Any other value is used as written. The owner's dated model rule in the host's AGENTS.md wins; config must match it. |
-| `childPrompt` | string | `""` | First prompt for children. Empty: templates/child-prompt.md, filled from `repo`, `board`, `rulesDoc`, `limits`, `labels.owner` and `extraNever`, and by the dispatcher for {issue}, {title}, {goal} and {branch}. A host needing other placeholders sets its own `childPrompt`. Failing speed gate: add templates/child-prompt-speed-gate.md. |
+| `childPrompt` | string | `""` | First prompt for children. Empty: templates/child-prompt.md, filled from `repo`, `board`, `rulesDoc`, `limits`, `labels.owner`, `extraNever`, and {issue}, {title}, {goal}, {branch}. A host needing other placeholders sets its own `childPrompt`. Failing speed gate: add templates/child-prompt-speed-gate.md. |
 | `validator.extraChecks` | string[] | `[]` | Extra checks the validator runs. |
 | `limits` | object | `{}` | Host limits, reported and never raised. |
 | `acceptedRed` | array of check names or `{name, conclusion}` | `[]` | Red checks counted as ok (poll.md). |

@@ -23,4 +23,4 @@ Example first line: `Answer needed: the retention change waits until you reply; 
 
 If the runtime has no question tool, post the question as a board comment with the same shape and say so.
 
-Doubts and verdicts: consult. Everything else: DECISION with veto (actions.md).
+Doubts and verdicts: consult. Else: DECISION with veto (actions.md).

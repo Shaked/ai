@@ -20,4 +20,4 @@ Skills name ROLES only. `.claude/stack.json` maps roles to tiers and efforts, an
 
 Efforts: `low`, `medium`, `high`, `xhigh`, `max`.
 
-Codex: pass a model or effort only if the agent tool lists that exact name; otherwise run on the parent model and say so. Never pass a Claude alias to Codex or the reverse.
+Codex: pass a model or effort only if the agent tool lists that exact name; otherwise use the parent model and say so. Never pass a Claude alias to Codex or the reverse.

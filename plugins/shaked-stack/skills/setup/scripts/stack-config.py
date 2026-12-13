@@ -24,7 +24,7 @@ TIERS = {
     "design": {"claude": "fable", "codex": "Sol"},
 }
 WORD = re.compile(r"^[A-Za-z0-9-]+$")
-# Model-id and secret shapes, built from parts (as in evals/test_skill_budget.py).
+# Model-id and secret shapes, built from parts.
 IDLIKE = re.compile(
     "|".join(
         [
@@ -109,7 +109,8 @@ def strings(node):
 def role_problems(role, spec, tiers):
     if not isinstance(spec, dict):
         return [f"roles.{role}"]
-    out = [f"roles.{role}.{k} missing" for k in ("tier", "effort") if k not in spec]
+    out = [f"roles.{role}.{k}" for k in spec if k not in ("tier", "effort", "fallback")]
+    out += [f"roles.{role}.{k} missing" for k in ("tier", "effort") if k not in spec]
     for key in ("tier", "fallback"):
         name = spec.get(key)
         if key in spec and not (isinstance(name, str) and WORD.match(name)):
