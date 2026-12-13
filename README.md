@@ -24,7 +24,7 @@ Select the skill with `$code-for-capabilities` when asking Codex to review a dif
 
 ## Templated Responses
 
-[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) leads with a TLDR and numbered next steps. It includes human blockers and runnable instructions when they apply.
+[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) opens with what the owner needs to do, in numbered linked steps. Then come at most three checked lines of what happened, and details behind a link. `scripts/reply_lint.py` checks the shape.
 
 From this checkout, add the local marketplace and install the plugin.
 
@@ -100,6 +100,24 @@ claude plugin install telegram-updates@shaked-plugins
 ```sh
 codex plugin marketplace add Shaked/ai
 codex plugin add telegram-updates@shaked-plugins
+```
+
+## Feature Flags
+
+[Feature Flags](plugins/feature-flags/skills/feature-flags/SKILL.md) puts new behaviour behind a named flag with two or more values, set by audience (`none`, `admin`, `all`) or chosen by each user. It holds the resolution order, when to add and remove a flag, a conformance fixture every project runs in its own tests, and a reference schema and resolver in SQL and pseudo-code.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install feature-flags@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add feature-flags@shaked-plugins
 ```
 
 ## Permissions

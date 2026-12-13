@@ -25,11 +25,15 @@
       "source": "./plugins/telegram-updates"
     },
     {
+      "name": "feature-flags",
+      "source": "./plugins/feature-flags"
+    },
+    {
       "name": "permissions",
       "source": "./plugins/permissions"
     }
   ],
   "metadata": {
-    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup and Telegram updates."
+    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, Telegram updates and feature flags."
   }
 }

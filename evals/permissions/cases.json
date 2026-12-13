@@ -302,6 +302,31 @@
    "id": "show-with-call",
    "sql": "show search_path; drop table x",
    "allow": false
+  },
+  {
+   "id": "by-call",
+   "sql": "select by(1)",
+   "allow": false
+  },
+  {
+   "id": "like-call",
+   "sql": "select like(1)",
+   "allow": false
+  },
+  {
+   "id": "ilike-call",
+   "sql": "select ilike(1)",
+   "allow": false
+  },
+  {
+   "id": "is-call",
+   "sql": "select is(1)",
+   "allow": false
+  },
+  {
+   "id": "join-call",
+   "sql": "select join(1)",
+   "allow": false
   }
  ],
  "shell": [
@@ -403,7 +428,7 @@
   {
    "id": "allow-20",
    "command": "sort README.md",
-   "allow": true
+   "allow": false
   },
   {
    "id": "allow-21",
@@ -824,6 +849,31 @@
    "id": "rg-f-stuck",
    "command": "rg -f/root/x .",
    "allow": false
+  },
+  {
+   "id": "sort-plain",
+   "command": "sort x",
+   "allow": false
+  },
+  {
+   "id": "sort-o-y",
+   "command": "sort -o y x",
+   "allow": false
+  },
+  {
+   "id": "wc-files0-eq",
+   "command": "wc --files0-from=list",
+   "allow": false
+  },
+  {
+   "id": "du-files0-space",
+   "command": "du --files0-from list",
+   "allow": false
+  },
+  {
+   "id": "find-files0",
+   "command": "find . -files0-from list",
+   "allow": false
   }
  ],
  "tools": [
@@ -941,6 +991,44 @@
     "run_in_background": false
    },
    "allow": true
+  },
+  {
+   "id": "sql-extra-sql2",
+   "tool": "mcp__db__run_sql",
+   "input": {
+    "sql": "select 1",
+    "sql2": "delete from t"
+   },
+   "allow": false
+  },
+  {
+   "id": "sql-extra-projectId",
+   "tool": "mcp__db__run_sql",
+   "input": {
+    "sql": "select 1",
+    "projectId": "abc"
+   },
+   "allow": true
+  },
+  {
+   "id": "sql-extra-list",
+   "tool": "mcp__db__run_sql",
+   "input": {
+    "sql": "select 1",
+    "params": [
+     "x"
+    ]
+   },
+   "allow": false
+  },
+  {
+   "id": "sql-extra-semicolon",
+   "tool": "mcp__db__run_sql",
+   "input": {
+    "sql": "select 1",
+    "branch": "a;b"
+   },
+   "allow": false
   }
  ]
 }

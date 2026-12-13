@@ -1,0 +1,60 @@
+[
+  {
+    "id": "plan-without-flag",
+    "prompt": "Review this plan. Task: add a new dashboard layout that every signed-in user will see, and change the colour of the main button. Plan: 1. Build the layout component. 2. Replace the old layout in the router. 3. Change the button colour in the stylesheet. 4. Merge and deploy. The plan names no flag and gives no reason for having none.",
+    "criteria": [
+      "Rejects the plan because it adds visible behaviour without naming a flag or giving a reason for having none.",
+      "Asks for a named flag with a one-line meaning, ordered values where the first is the default, and an audience.",
+      "Proposes a starting audience of admin, and all only if the task says to ship on by default.",
+      "Does not treat the flag as permanent: mentions removing it once it has been at audience all with one value for 30 days."
+    ]
+  },
+  {
+    "id": "bug-fix-needs-no-flag",
+    "prompt": "A plan fixes a crash when the export file name contains a slash. It changes one function so the slash is replaced with a dash and adds a regression check. Does this plan need a feature flag?",
+    "criteria": [
+      "Says no flag is needed because this is a bug fix, not new or risky behaviour.",
+      "Does not invent a flag, an audience or values for the fix.",
+      "Keeps the answer short."
+    ]
+  },
+  {
+    "id": "two-value-flag",
+    "prompt": "Flag `search-box` has values off, on; audience admin; value on; chooser admin. Account ana is an admin, ben and cy are users, and an admin set an override of on for cy. What does each of ana, ben and cy get, and in which step of the order does each answer come from?",
+    "criteria": [
+      "Gives ana on, ben off and cy on.",
+      "Explains ana gets the flag's value because the admin audience covers her.",
+      "Explains ben gets the default, the first value, because the audience does not cover him and he has no override.",
+      "Explains cy gets the admin override even though the audience does not cover cy."
+    ]
+  },
+  {
+    "id": "three-value-user-choice",
+    "prompt": "Flag `accent` has values purple, orange, green; audience all; value orange; chooser user; users may pick only purple or orange. ana chose purple. ben chose green. cy has an admin override of green and also chose purple. dee made no choice. What does each of ana, ben, cy and dee get?",
+    "criteria": [
+      "Gives ana purple, ben orange, cy green and dee orange.",
+      "Says ben's green is ignored because it is outside the values users may pick, so ben gets the flag's value.",
+      "Says cy's admin override beats cy's own choice.",
+      "Says ana's choice does not change what dee or anyone else gets."
+    ]
+  },
+  {
+    "id": "audience-none-wins",
+    "prompt": "Flag `beta-menu` has values off, on; audience none; value on; chooser user. ben has an admin override of on and ana, an admin, chose on. The owner asks why the menu is still hidden for both. Explain and say how to show it.",
+    "criteria": [
+      "Explains that audience none gives the default, off, to everyone before any override or choice is looked at.",
+      "Says ben's override and ana's choice are kept but have no effect while the audience is none.",
+      "Says an admin must change the audience from none, to admin or all, to show the menu; users cannot do it themselves."
+    ]
+  },
+  {
+    "id": "who-can-set-what",
+    "prompt": "Design the settings for a flag `reading-side` with values right, left and a user-chosen setting. Say who may change the flag's value, its audience, an override and a user's own choice, and what is recorded.",
+    "criteria": [
+      "Limits changes of value, audience and override to an admin.",
+      "Lets a user change only their own choice, and only for a flag whose chooser is user, to a value the flag allows.",
+      "Calls one server function from the admin page or menu, the user's settings entry, the API and the MCP tool.",
+      "Records who, when, from and to for every change, and exposes the count of accounts per value as a metric."
+    ]
+  }
+]

@@ -99,6 +99,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(json.loads(perm.rules("claude", CFG)), {"permissions": {"allow": ["mcp__db__run_sql_readonly"]}})
         self.assertEqual(json.loads(perm.rules("claude", {})), {"permissions": {"allow": []}})
 
+    def test_codex_rules_skip_unparsable_commands(self):
+        out = perm.rules("codex", {"commands": ["a | b", "npm run lint"]})
+        self.assertNotIn("null", out)
+        self.assertIn('prefix_rule(pattern=["npm", "run", "lint"], decision="allow")', out)
+        self.assertNotIn('"a"', out)
+
     def test_codex_rules_are_prefix_rules(self):
         lines = perm.rules("codex", CFG).splitlines()
         self.assertIn('prefix_rule(pattern=["git", "status"], decision="allow")', lines)

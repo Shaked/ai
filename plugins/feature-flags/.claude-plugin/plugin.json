@@ -1,0 +1,7 @@
+{
+  "name": "feature-flags",
+  "description": "Multi-value feature flags.",
+  "author": {
+    "name": "Shaked"
+  }
+}

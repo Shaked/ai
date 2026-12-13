@@ -17,13 +17,13 @@ GIT_READ = {"status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "
 GIT_NEEDS = {"diff": ("--no-ext-diff", "--no-textconv"), "show": ("--no-textconv",), "blame": ("--no-textconv",),
              "log": ("--no-textconv",)}
 GIT_OPTS = ("--output", "--ext-diff", "--textconv", "--open-files-in-pager", "--exec-path", "--upload-pack")
-FIND_BAD = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"}
+FIND_BAD = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls", "-files0-from"}
 GH_FLAGS = {"--paginate", "--slurp", "-i", "--include"}
 # command -> (short option letters, long option names) that must not appear
-FILES = {"ls": ("", ()), "cat": ("", ()), "head": ("", ()), "tail": ("fF", ("--follow",)), "wc": ("", ()),
-         "stat": ("", ()), "pwd": ("", ()), "du": ("", ()), "diff": ("", ()), "basename": ("", ()),
+FILES = {"ls": ("", ()), "cat": ("", ()), "head": ("", ()), "tail": ("fF", ("--follow",)), "wc": ("", ("--files0-from",)),
+         "stat": ("", ()), "pwd": ("", ()), "du": ("", ("--files0-from",)), "diff": ("", ()), "basename": ("", ()),
          "dirname": ("", ()), "realpath": ("", ()), "grep": ("", ()), "rg": ("", ("--pre", "--hostname-bin")),
-         "sort": ("o", ("--output", "--compress-program", "--files0-from")), "find": ("", ())}
+         "find": ("", ())}
 CODEX = (("git", "status"), ("git", "rev-parse"), ("git", "ls-files"), ("ls",), ("pwd",))
 
 SQL_BAD = {"into", "insert", "update", "delete", "merge", "truncate", "drop", "alter", "create", "grant", "revoke",
@@ -31,9 +31,9 @@ SQL_BAD = {"into", "insert", "update", "delete", "merge", "truncate", "drop", "a
            "reset", "listen", "notify", "prepare", "load", "import", "discard"}
 SQL_DENY = ("pg_", "lo_", "dblink", "query_to_xml", "table_to_xml", "cursor_to_xml", "schema_to_xml",
             "database_to_xml", "set_config", "nextval", "setval", "currval", "lastval")
-SQL_SYNTAX = {"in", "exists", "any", "all", "some", "as", "on", "and", "or", "not", "from", "join", "where", "using",
-              "by", "when", "then", "else", "select", "union", "intersect", "except", "lateral", "having", "limit",
-              "offset", "between", "like", "ilike", "is", "with", "distinct", "case", "array", "row", "values", "group"}
+SQL_SYNTAX = {"in", "exists", "any", "all", "some", "as", "on", "and", "or", "not", "from", "where", "using",
+              "when", "then", "else", "select", "union", "intersect", "except", "lateral", "having", "limit",
+              "offset", "between", "with", "distinct", "case", "array", "row", "values", "group"}
 SQL_SAFE = set("""count sum avg min max coalesce nullif greatest least lower upper length char_length substring substr
 trim btrim ltrim rtrim replace concat concat_ws left right position split_part initcap abs round ceil ceiling floor mod
 power sqrt now date_trunc date_part extract age to_char to_date to_timestamp make_date json_build_object
@@ -271,9 +271,18 @@ def sql_ok(text):
     return select_ok(toks)
 
 
+def plain(value):
+    """An extra tool input is a number, a boolean or one word with no whitespace or semicolon."""
+    if isinstance(value, str):
+        return not any(c.isspace() or c == ";" for c in value)
+    return isinstance(value, int)
+
+
 def sql_tool_ok(name, tool_input, cfg):
     field = cfg.get("sql", {}).get("tools", {}).get(name)
     if not field or not isinstance(tool_input, dict):
+        return False
+    if not all(plain(v) for k, v in tool_input.items() if k != field):
         return False
     value = tool_input.get(field)
     if isinstance(value, list):
@@ -309,7 +318,7 @@ def rules(host, cfg):
     if host == "claude":
         return json.dumps({"permissions": {"allow": [role] if role else []}}, indent=2)
     lines = [f"prefix_rule(pattern={json.dumps(list(p))}, decision=\"allow\")" for p in CODEX]
-    lines += [f"prefix_rule(pattern={json.dumps(split_shell(c))}, decision=\"allow\")" for c in cfg.get("commands", [])]
+    lines += [f"prefix_rule(pattern={json.dumps(w)}, decision=\"allow\")" for w in map(split_shell, cfg.get("commands", [])) if w]
     return "\n".join(lines)
 
 

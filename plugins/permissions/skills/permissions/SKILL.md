@@ -22,9 +22,10 @@ A `PreToolUse` hook allows a read-only call or says nothing, so the normal promp
 
 One simple command, no operator, expansion or glob: git reads (`diff`, `log`, `show`, `blame` need `--no-textconv`; `diff` also
 `--no-ext-diff`), `gh api` GET (`-f` or `-F` need an explicit `-X GET`; never `graphql`),
-`ls cat head tail wc stat du diff find grep rg sort`, and `commands`.
+`ls cat head tail wc stat du diff find grep rg`, and `commands`.
 Secret-like paths, absolute paths and `..` fall through, as do extra Bash inputs such as `_host`.
 A symlink inside the project that points outside it is read through; the read-only role or the sandbox is the boundary.
+Git reads run helpers set in the repository's own `.git/config` (fsmonitor, filters, gpg); that untracked file is trusted like `commands`.
 
 ## Config
 
