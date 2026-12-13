@@ -23,7 +23,7 @@ GH_FLAGS = {"--paginate", "--slurp", "-i", "--include"}
 FILES = {"ls": ("", ()), "cat": ("", ()), "head": ("", ()), "tail": ("fF", ("--follow",)), "wc": ("", ()),
          "stat": ("", ()), "pwd": ("", ()), "du": ("", ()), "diff": ("", ()), "basename": ("", ()),
          "dirname": ("", ()), "realpath": ("", ()), "grep": ("", ()), "rg": ("", ("--pre", "--hostname-bin")),
-         "sort": ("o", ("--output", "--compress-program")), "find": ("", ())}
+         "sort": ("o", ("--output", "--compress-program", "--files0-from")), "find": ("", ())}
 CODEX = (("git", "status"), ("git", "rev-parse"), ("git", "ls-files"), ("ls",), ("pwd",))
 
 SQL_BAD = {"into", "insert", "update", "delete", "merge", "truncate", "drop", "alter", "create", "grant", "revoke",
@@ -75,8 +75,9 @@ def split_shell(text):
 
 
 def outside(arg):
-    """True for a path outside the project: absolute, or with a .. part (also after an =)."""
-    return any(p.startswith("/") or ".." in p.split("/") for p in (arg, arg.partition("=")[2]))
+    """True for a path outside the project: absolute or with a .. part, also after an = or stuck to a short option."""
+    parts = (arg, arg.partition("=")[2], arg[2:] if arg[:1] == "-" and arg[1:2] != "-" else "")
+    return any(p.startswith("/") or ".." in p.split("/") for p in parts)
 
 
 def sensitive(arg):
@@ -127,6 +128,8 @@ def gh_ok(args):
                 return False
             fields, i = True, i + 2
         elif a in ("--jq", "-q") and i + 1 < len(rest):
+            if "env" in rest[i + 1].lower():
+                return False
             i += 2
         elif a in GH_FLAGS:
             i += 1

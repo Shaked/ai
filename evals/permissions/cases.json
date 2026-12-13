@@ -789,6 +789,41 @@
    "id": "git-show-abs",
    "command": "git show --no-textconv /tmp/x",
    "allow": false
+  },
+  {
+   "id": "gh-jq-env-var",
+   "command": "gh api user --jq '$ENV'",
+   "allow": false
+  },
+  {
+   "id": "gh-q-env",
+   "command": "gh api user -q env",
+   "allow": false
+  },
+  {
+   "id": "gh-jq-env-token",
+   "command": "gh api user --jq '$ENV.GH_TOKEN'",
+   "allow": false
+  },
+  {
+   "id": "sort-files0-eq",
+   "command": "sort --files0-from=list",
+   "allow": false
+  },
+  {
+   "id": "sort-files0-space",
+   "command": "sort --files0-from list",
+   "allow": false
+  },
+  {
+   "id": "grep-f-stuck",
+   "command": "grep -f/root/x .",
+   "allow": false
+  },
+  {
+   "id": "rg-f-stuck",
+   "command": "rg -f/root/x .",
+   "allow": false
   }
  ],
  "tools": [
