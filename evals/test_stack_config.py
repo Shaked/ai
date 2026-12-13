@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -533,6 +535,62 @@ class SessionTest(unittest.TestCase):
         (self.root / ".gitignore").write_text("/.claude/worktrees\n")
         self.session()
         self.assertEqual((self.root / ".gitignore").read_text(), "/.claude/worktrees\n")
+
+
+@unittest.skipUnless(shutil.which("bash") and shutil.which("node") and shutil.which("timeout"), "needs bash, node and timeout")
+class CloudPluginsTest(unittest.TestCase):
+    """Runs the hook template against a fake claude CLI: only settings-enabled plugins are installed."""
+    TEMPLATE = PLUGIN / "skills/setup/templates/cloud-plugins.sh"
+    MEMBERS = ["shaked-stack", "dispatcher-board", "permissions"]
+
+    def installs(self, enabled):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / ".claude").mkdir()
+        (root / ".claude/settings.json").write_text(json.dumps({"enabledPlugins": enabled}))
+        home = root / "home"
+        market = home / ".claude/plugins/marketplaces/shaked-plugins/.claude-plugin"
+        market.mkdir(parents=True)
+        (market / "marketplace.json").write_text(json.dumps({"plugins": [{"name": n} for n in self.MEMBERS]}))
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        log = root / "installs.log"
+        fake = bin_dir / "claude"
+        fake.write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = plugin ] && [ "$2" = list ]; then echo "[]"; exit 0; fi\n'
+            f'if [ "$1" = plugin ] && [ "$2" = install ]; then echo "$3" >> "{log}"; exit 0; fi\n'
+            "exit 0\n")
+        fake.chmod(0o755)
+        env = {**os.environ, "HOME": str(home), "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+               "CLAUDE_CODE_REMOTE": "true", "CLAUDE_PROJECT_DIR": str(root)}
+        subprocess.run(["bash", str(self.TEMPLATE)], env=env, capture_output=True, text=True, timeout=120)
+        return sorted(log.read_text().split()) if log.exists() else []
+
+    def test_installs_only_enabled_plugins(self):
+        got = self.installs({"shaked-stack@shaked-plugins": True, "dispatcher-board@shaked-plugins": True})
+        self.assertEqual(got, ["dispatcher-board@shaked-plugins", "shaked-stack@shaked-plugins"])
+
+    def test_plugin_set_to_false_is_not_installed(self):
+        got = self.installs({"dispatcher-board@shaked-plugins": False, "shaked-stack@shaked-plugins": True})
+        self.assertEqual(got, ["shaked-stack@shaked-plugins"])
+
+    def test_permissions_only_when_settings_enable_it(self):
+        self.assertEqual(self.installs({"shaked-stack@shaked-plugins": True}), ["shaked-stack@shaked-plugins"])
+        self.assertIn("permissions@shaked-plugins", self.installs({"permissions@shaked-plugins": True}))
+
+
+class DanglingLinkTest(unittest.TestCase):
+    def test_session_does_not_write_through_a_dangling_symlink(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        outside = root / "outside.sh"
+        (root / "scripts").mkdir()
+        os.symlink(outside, root / "scripts/cloud-plugins.sh")
+        self.assertEqual(run("session", "--root", str(root))[0], 0)
+        self.assertFalse(outside.exists())
 
 
 if __name__ == "__main__":

@@ -232,17 +232,22 @@ def session(args):
         new = {**data, "extraKnownMarketplaces": markets, "enabledPlugins": plugins,
                "hooks": {**data.get("hooks", {}), "SessionStart": starts}}
         if new != data:
+            tmp = path + ".tmp"
             try:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path + ".tmp", "w", encoding="utf-8") as f:
+                with open(tmp, "w", encoding="utf-8") as f:
                     f.write(json.dumps(new, indent=2, ensure_ascii=False) + "\n")
-                os.replace(path + ".tmp", path)
+                os.replace(tmp, path)
             except OSError:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
                 print("ERR:settings not writable; not changed", file=sys.stderr)
                 return 1
             print("wrote .claude/settings.json")
         script = os.path.join(args.root, "scripts", "cloud-plugins.sh")
-        if not os.path.exists(script):
+        if not os.path.lexists(script):
             try:
                 os.makedirs(os.path.dirname(script), exist_ok=True)
                 shutil.copyfile(TEMPLATE, script)
