@@ -1,0 +1,201 @@
+{
+  "ccr": {
+    "data": [
+      {
+        "created_at": "2026-12-11T20:00:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000002",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Always run the full test suite before you open a pull request."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false,
+            "inbound_origin": "web"
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-11T20:05:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000003",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "yes"
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-11T20:10:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000001",
+          "internal_anthropic_catchall": {
+            "agent_id": "agent-fx1",
+            "parent_tool_use_id": "toolu_fx1",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "toolu_fx1",
+                  "content": "Always run the full test suite before you open a pull request."
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-11T20:15:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000004",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "<system-reminder>Always run the full test suite before you open a pull request.</system-reminder>"
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-11T20:20:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000005",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "<task-notification>Always run the full test suite before you open a pull request.</task-notification>"
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-11T20:25:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000006",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Please also check the staging deploy before merging."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false,
+            "inbound_origin": "mcp_send_message"
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-11T20:30:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000007",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Part a of the example task: build the script and never merge it."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": true,
+            "inbound_origin": "mcp_create_session"
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-11T20:35:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000008",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Move the standup to nine on Monday and tell everyone."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false,
+            "inbound_origin": "carrier_pigeon"
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-11T20:40:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000009",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "go"
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-12T08:00:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000010",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Wait for the checks to pass and then merge the pull request at that commit."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-12T08:10:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000011",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Do not ask me about reversible choices, decide it yourself and say what you decided."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-12T08:20:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000012",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Allow the git log command so I stop getting an approval prompt for it."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-12T08:30:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000013",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "I will approve any payment or billing change myself, do not touch the billing settings."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      }
+    ],
+    "has_more": true,
+    "first_id": "00000000-0000-4000-8000-000000000002",
+    "last_id": "00000000-0000-4000-8000-000000000013"
+  }
+}

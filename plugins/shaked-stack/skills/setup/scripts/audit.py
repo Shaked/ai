@@ -1,0 +1,857 @@
+"""Stack audit: `calls` lists the session reads, `report` prints the audit. Read-only: standard library, no network, no subprocess. Run with python3 -I."""
+
+import datetime
+import glob
+import importlib.util
+import json
+import os
+import re
+import sys
+import unicodedata
+
+USAGE = (
+    "usage: audit.py calls DIR [--days N | --hours N] [--self ID] [--pin ID]... [--max-sessions N] [--now ISO]\n"
+    "       audit.py report DIR [--days N | --hours N] [--root DIR] [--public] [--questions] [--rows N] [--now ISO]\n"
+)
+MAX_FILE, MAX_FILES, MAX_TOTAL, MAX_ITEMS = 8 << 20, 600, 128 << 20, 1000
+MAX_TEXT, MAX_STATEMENTS, PER_MESSAGE, CELL, ROWS = 20000, 5000, 50, 80, 12
+UTC = datetime.timezone.utc
+REG, DIR = 0o100000, 0o040000
+SID = re.compile(r"^session_[A-Za-z0-9]{1,64}$")
+EID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+REPO = re.compile(r"^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$")
+SESSION_FILE = re.compile(r"^sessions-[A-Za-z0-9_.-]{1,60}\.json$")
+PAGE_FILE = re.compile(r"^([UBRAG])-(\d{1,3})\.json$")
+USER_KINDS, RESULT_KINDS = ["user"], ["result", "control_request", "control_response", "other"]
+EVENT_KINDS = {"user", "assistant", "result", "control_request", "control_response", "system", "other", "keep_alive",
+               "stream_event", "tool_progress", "tool_use_summary", "rate_limit_event", "env_manager_log"}
+SYSTEM_TAGS = ("<system-reminder>", "<command-", "<local-command", "<task-notification>", "<webhook-payload>", "<wake",
+               "<child-session-event")
+OWNER_ORIGINS = {"user", "human", "owner", "typed", "web", "app", "cli", "mobile", "claude_ai"}
+OTHER_ORIGINS = {"mcp_create_session", "mcp_send_message", "send_message", "scheduled", "schedule", "trigger", "webhook",
+                 "task_notification", "hook", "system", "session_start", "cross_session"}
+
+
+def part(*parts):
+    return "".join(parts)
+
+
+# Secret and id shapes are built from parts, so the repository's own hygiene checks never match this source.
+PATTERNS = (
+    re.compile(part("gh", r"[pousr]_[A-Za-z0-9]{10,}")),
+    re.compile(part("github", r"_pat_\w{10,}")),
+    re.compile(part(r"\bs", r"k-[A-Za-z0-9_-]{10,}")),
+    re.compile(part(r"\b\d{8,10}:[A-Za-z0-9_-]{30,}")),
+    re.compile(part("-", r"100\d{9,13}\b")),
+    re.compile(part(r"\bchat[_ ]?id\W{1,3}-?\d{4,}"), re.I),
+    re.compile(part("xo", r"x[bap]-[A-Za-z0-9-]+")),
+    re.compile(part(r"\bAK", r"IA[0-9A-Z]{12,}")),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.?[A-Za-z0-9_-]*"),
+    re.compile(r"\bBearer\s+\S+", re.I),
+    re.compile(r"(?<![A-Za-z0-9])(?:password|passwd|token|secret|api[_-]?key)\s*[=:]\s*\S+", re.I),
+    re.compile(r"\b(?:session|env|toolu|msg)_[A-Za-z0-9]{3,}"),
+    re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"),
+    re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}\.[\w.-]{1,63}"),
+    re.compile(part("cl", r"aude-(?:\d|[a-z]+-\d)[\w.\[\]-]*"), re.I),
+    re.compile(part("g", r"pt-\d[\w.-]*"), re.I),
+    re.compile(r"[A-Za-z0-9+/_=-]{32,}"),
+)
+QUERY = re.compile(r"(https?://[^\s?#`)\]]{1,300})\?\S*")
+LABEL = r"#\d+|\b(?i:ticket|task|item|issue|pr|pull request)\s+\d+\b|\b[A-Z]{2,}-\d{2,}\b"
+LABELS, BARE = re.compile(LABEL), re.compile("(?:" + LABEL + r")(?!\s*\()")
+URL, TOKEN, SENT = re.compile(r"https?://([^/\s)]+)\S*"), re.compile(r"#n|\w+"), re.compile(r"(?<=[.!?])\s+")
+STOP = set("""a an the and or but if then so to of in on at by for with from as is are was were be been being do does did have has
+had will would can could should shall may might must it its this that these those i me my we our you your yourself he she they
+them their there here not no yes just also very more most some any all each every than too only about into over after before
+while when where which who whom what how why please always never again still""".split())
+OWNER_ONLY = re.compile(
+    r"\b(?:pay|payment|paid|billing|invoice|price|pricing|budget|spend|refund|charge|subscription|credit card|money)\b|\$\d"
+    r"|\b(?:secret|password|credential|api key|token|log ?in|sign ?in|2fa)\b"
+    r"|\b(?:delete|drop|wipe|purge|destroy|erase)\b[^\n]{0,80}\b(?:data|database|backups?|storage|production|prod|repo|repository|branch|table)\b"
+    r"|\b(?:users? see|user-facing|customers? see|public (?:post|announcement)|what users)\b", re.I)
+PERMISSION = re.compile(r"\b(?:approv\w*|allow\w*|permission\w*|prompt\w*|allowlist)\b", re.I)
+APPROVALS = re.compile(r"^(?:yes|y|ok|okay|go|approve|approved|do it|go ahead|proceed|sure|yep)\W*$", re.I)
+LOGIN = re.compile(r"\b(?:log ?in|sign ?in|oauth|credentials?|api key|token|secret|401)\b", re.I)
+PROMPTING = re.compile(r"\b(?:approv\w*|permission\w*|allow\w*)\b", re.I)
+RELAYED = re.compile(r"not (?:an )?approval|only the owner|can(?:not|'t) accept[^.]{0,60}(?:another|other) session", re.I)
+RUNTIME = re.compile(r"request blocked|no rule allows|denied|\b403\b", re.I)
+SUMMARY = re.compile(r"all user messages\s*:?", re.I)
+CONSTANT = "!scheduled-task runs and Cowork sessions are not in the listing"
+
+
+# ---- text ----
+
+def bump(notes, key, n=1):
+    notes[key] = notes.get(key, 0) + n
+
+
+def scrub(text):
+    """Redact secret and id shapes. Invisible characters go first, so a token split by one still matches."""
+    text = unicodedata.normalize("NFKC", str(text)[:MAX_TEXT])
+    text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Cf", "Cs", "Co", "Cn", "Zl", "Zp"))
+    text = QUERY.sub(r"\1", text)
+    for pattern in PATTERNS:
+        text = pattern.sub("[redacted]", text)
+    return text
+
+
+def word(text, n):
+    """A name from the data, as lower-case letters, digits, _ and - only: safe outside inline code."""
+    return re.sub(r"[^a-z0-9_-]", "", str(text).lower())[:n] or "?"
+
+
+def clean(text, n=CELL):
+    """One line, no control, invisible or bidi characters and no backticks, cut to n characters."""
+    out = []
+    for ch in unicodedata.normalize("NFKC", str(text)[:MAX_TEXT]):
+        if ch.isspace():
+            out.append(" ")
+        elif unicodedata.category(ch) not in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") and ch != "`":
+            out.append(ch)
+    return " ".join("".join(out).split())[:n]
+
+
+def code(text, n=CELL):
+    """A table cell: one line of inline code, so no link, mention, question or HTML renders or counts."""
+    text = clean(scrub(text), 3 * MAX_TEXT)
+    text = BARE.sub("…", LABELS.sub(lambda m: m.group(0) + " (quoted)", text)[:n])
+    return "`" + (text.replace("|", "\\|") or "-") + "`"
+
+
+def safe_line(line):
+    return "[line withheld]" if any(p.search(line) for p in PATTERNS) else line
+
+
+def emit(lines):
+    if not lines:
+        return
+    data = ("\n".join(lines) + "\n").encode("utf-8", "replace")
+    try:
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
+    except AttributeError:
+        sys.stdout.write(data.decode("utf-8"))
+
+
+def parse_ts(value):
+    if not isinstance(value, str) or not 0 < len(value) <= 64:
+        return None
+    text = value.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    text = re.sub(r"(\.\d+)", lambda m: (m.group(1) + "000000")[:7], text, count=1)
+    try:
+        when = datetime.datetime.fromisoformat(text)
+        return (when if when.tzinfo else when.replace(tzinfo=UTC)).astimezone(UTC)
+    except (ValueError, OverflowError):
+        return None
+
+
+def day(when):
+    return when.strftime("%Y-%m-%d")
+
+
+def get_in(node, *keys):
+    for key in keys:
+        node = node.get(key) if isinstance(node, dict) else None
+    return node
+
+
+# ---- files ----
+
+def read_json(path, notes, budget):
+    """Parsed JSON of a regular file, else (None, False) and a note. Never a link, FIFO or device; never a traceback."""
+    if budget["files"] >= MAX_FILES or budget["bytes"] >= MAX_TOTAL:
+        bump(notes, "files over the file or size cap")
+        return None, False
+    budget["files"] += 1
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        bump(notes, "files that could not be opened (missing, a link or no access)")
+        return None, False
+    try:
+        info = os.fstat(fd)
+        if info.st_mode & 0o170000 != REG:
+            bump(notes, "files that are not regular files")
+            return None, False
+        if info.st_size > MAX_FILE:
+            bump(notes, "files over 8 MiB")
+            return None, False
+        data, left = [], MAX_FILE + 1
+        while left > 0:
+            block = os.read(fd, min(1 << 20, left))
+            if not block:
+                break
+            data.append(block)
+            left -= len(block)
+    except OSError:
+        bump(notes, "files that could not be read")
+        return None, False
+    finally:
+        os.close(fd)
+    data = b"".join(data)
+    budget["bytes"] += len(data)
+    try:
+        return json.loads(data.decode("utf-8-sig")), True
+    except (ValueError, RecursionError, MemoryError):
+        bump(notes, "files that are not valid JSON or are nested too deep")
+        return None, False
+
+
+def listing(path):
+    try:
+        return sorted(os.listdir(path))
+    except OSError:
+        return []
+
+
+def is_dir(path):
+    try:
+        return os.lstat(path).st_mode & 0o170000 == DIR
+    except OSError:
+        return False
+
+
+def page_items(doc):
+    node = doc.get("ccr") if isinstance(doc, dict) and isinstance(doc.get("ccr"), dict) else doc
+    if isinstance(node, dict) and isinstance(node.get("data"), list):
+        return node["data"][:MAX_ITEMS], node.get("has_more") is True
+    if isinstance(node, dict) and isinstance(node.get("event"), dict):
+        return [node["event"]], False
+    if isinstance(node, dict) and "created_at" in node:
+        return [node], False
+    if isinstance(node, list):
+        return node[:MAX_ITEMS], False
+    return None
+
+
+def session_row(raw):
+    node = raw.get("ccr") if isinstance(raw.get("ccr"), dict) else raw
+    sid = node.get("id")
+    if not (isinstance(sid, str) and SID.match(sid)):
+        return None
+    summary = node.get("post_turn_summary")
+    needs = summary.get("needs_action") if isinstance(summary, dict) else node.get("needs_action")
+    parent = node.get("parent_session_id")
+    boundary = get_in(node, "external_metadata", "context_usage", "after_boundary")
+    return {
+        "id": sid, "title": node.get("title") if isinstance(node.get("title"), str) else "",
+        "parent": parent if isinstance(parent, str) and parent else ("?" if parent else None),
+        "bucket": str(node.get("status_bucket") or "").lower().replace("session_status_bucket_", ""),
+        "conn": str(node.get("connection_status") or "").lower(),
+        "needs": needs if isinstance(needs, str) else ("needs action" if needs is True else ""),
+        "when": parse_ts(node.get("updated_at")) or parse_ts(node.get("created_at")),
+        "boundary": boundary if isinstance(boundary, str) and EID.match(boundary) else None,
+    }
+
+
+def load(path, notes):
+    """Sessions and event pages saved under path: (rows, pages) with pages[id][series] = [(page, items, more)]."""
+    budget, rows, pages = {"files": 0, "bytes": 0}, {}, {}
+    for name in listing(path):
+        if not SESSION_FILE.match(name):
+            continue
+        doc, ok = read_json(os.path.join(path, name), notes, budget)
+        got = page_items(doc) if ok else None
+        if ok and got is None:
+            bump(notes, "files with an unknown shape")
+        for raw in got[0] if got else []:
+            row = session_row(raw) if isinstance(raw, dict) else None
+            if row is None:
+                bump(notes, "session rows without a valid id")
+            elif row["id"] not in rows or (row["when"] and (not rows[row["id"]]["when"] or row["when"] > rows[row["id"]]["when"])):
+                rows[row["id"]] = row
+    base = os.path.join(path, "events")
+    for sid in listing(base) if is_dir(base) else []:
+        folder = os.path.join(base, sid)
+        if not SID.match(sid) or not is_dir(folder):
+            bump(notes, "entries in the events folder that are not a session folder")
+            continue
+        for name in listing(folder):
+            found = PAGE_FILE.match(name)
+            doc, ok = read_json(os.path.join(folder, name), notes, budget) if found else (None, False)
+            if not ok:
+                continue
+            series, number = found.group(1), int(found.group(2))
+            if series == "G":
+                boundary = get_in(doc, "ccr", "external_metadata", "context_usage", "after_boundary")
+                boundary = boundary or get_in(doc, "external_metadata", "context_usage", "after_boundary")
+                if isinstance(boundary, str) and EID.match(boundary):
+                    pages.setdefault(sid, {}).setdefault("G", []).append((number, [], False, boundary))
+                continue
+            got = page_items(doc)
+            if got is None:
+                bump(notes, "files with an unknown shape")
+            else:
+                pages.setdefault(sid, {}).setdefault(series, []).append((number, got[0], got[1], None))
+    return rows, pages
+
+
+# ---- events ----
+
+def event(item, notes):
+    """(kind, time, uuid, fields): the kind's own fields with internal_anthropic_catchall merged in, or None."""
+    if not isinstance(item, dict):
+        bump(notes, "events that are not objects")
+        return None
+    when = parse_ts(item.get("created_at"))
+    kinds = [k for k, v in item.items() if k != "created_at" and isinstance(v, dict)]
+    if when is None or len(kinds) != 1:
+        bump(notes, "events with an unknown shape")
+        return None
+    kind, fields = kinds[0], dict(item[kinds[0]])
+    inner = fields.get("internal_anthropic_catchall")
+    if isinstance(inner, dict):
+        fields.update(inner)
+    if kind not in EVENT_KINDS:
+        bump(notes, "events of an unknown kind (" + word(kind, 20) + ")")
+        return None
+    uuid = item[kind].get("uuid")
+    return kind, when, uuid if isinstance(uuid, str) else None, fields
+
+
+def contents(fields):
+    """(text, tool uses, has a tool result) of an event's message."""
+    message = fields.get("message")
+    body = message.get("content") if isinstance(message, dict) else fields.get("content")
+    texts, uses, result = [], [], False
+    if isinstance(body, str):
+        texts.append(body[:MAX_TEXT])
+    elif isinstance(body, list):
+        for piece in body[:200]:
+            kind = piece.get("type") if isinstance(piece, dict) else None
+            if kind == "text" and isinstance(piece.get("text"), str):
+                texts.append(piece["text"][:MAX_TEXT])
+            elif kind == "tool_use":
+                uses.append(piece)
+            elif kind == "tool_result":
+                result = True
+    return "\n".join(texts)[:MAX_TEXT], uses, result
+
+
+def notice(fields):
+    return " ".join(fields[k][:MAX_TEXT] for k in ("text", "message", "error", "reason", "notice", "detail", "result", "subtype")
+                    if isinstance(fields.get(k), str))[:MAX_TEXT]
+
+
+def origin(fields):
+    for key in ("inbound_origin", "origin"):
+        if key in fields:
+            node = fields[key]
+            node = node.get("kind") if isinstance(node, dict) else node
+            return clean(node, 40).lower() if isinstance(node, str) else "?"
+    return None
+
+
+def owner_text(ev, notes):
+    """The owner's typed text of a user event, else None. Unknown origins are not counted and are named."""
+    kind, _, _, fields = ev
+    text, _, result = contents(fields)
+    if kind != "user" or result or not text.strip():
+        return None
+    if any(fields.get(k) for k in ("isSynthetic", "isMeta", "isCompactSummary", "agent_id", "parent_tool_use_id")):
+        return None
+    if fields.get("text_not_typed") is True or text.lstrip().startswith(SYSTEM_TAGS):
+        return None
+    kind_of = origin(fields)
+    if kind_of in OTHER_ORIGINS:
+        return None
+    if kind_of is not None and kind_of not in OWNER_ORIGINS:
+        bump(notes, "messages of an unknown origin (" + word(kind_of, 30) + ")")
+        return None
+    return text
+
+
+def summary_list(text):
+    found, out = SUMMARY.search(text), []
+    for line in text[found.end():].splitlines() if found else []:
+        line = line.strip()
+        item = re.match(r"(?:[-*•]|\d+[.)])\s+(.*)", line)
+        if item:
+            out.append(item.group(1).strip().strip("\"“”'")[:MAX_TEXT])
+        elif out:
+            break
+    return out[:200]
+
+
+def statements(text):
+    out = []
+    for line in text[:MAX_TEXT].splitlines():
+        for piece in SENT.split(line):
+            norm = unicodedata.normalize("NFKC", piece).lower()
+            words = TOKEN.findall(re.sub(r"#\d+", "#n", URL.sub(r"\1", norm)))
+            words = frozenset(sorted(w for w in words if w not in STOP)[:60])  # bounded, so clustering stays fast
+            if len(words) >= 4:
+                out.append((piece.strip(), words))
+    return out[:PER_MESSAGE]
+
+
+def jaccard(a, b):
+    return len(a & b) / len(a | b)
+
+
+def cluster(items):
+    """Greedy clusters of (time, message, session, text, words); a statement joins the first cluster it matches at 0.5."""
+    groups, index = [], {}
+    for when, msg, sid, text, words in items:
+        near = {}
+        for w in words:
+            for g in index.get(w, ()):
+                near[g] = near.get(g, 0) + 1
+        hit = next((g for g in sorted(near) if near[g] / (len(words) + len(groups[g]["words"]) - near[g]) >= 0.5), None)
+        if hit is None:
+            hit = len(groups)
+            groups.append({"words": words, "texts": [], "msgs": set(), "sessions": set(), "last": when, "count": {}})
+            for w in words:
+                index.setdefault(w, []).append(hit)
+        g = groups[hit]
+        g["texts"].append(text)
+        g["msgs"].add(msg)
+        g["sessions"].add(sid)
+        g["last"] = max(g["last"], when)
+        for w in words:
+            g["count"][w] = g["count"].get(w, 0) + 1
+    return [g for g in groups if len(g["msgs"]) >= 2]
+
+
+def fix_class(texts):
+    joined = " ".join(t[:300] for t in texts[:5])  # bounded, so a hostile line cannot make the pattern slow
+    return "owner-only" if OWNER_ONLY.search(joined) else "permission" if PERMISSION.search(joined) else "todo"
+
+
+def tool_text(tool, data):
+    """Tool name and the first 60 characters of its command (or first text input)."""
+    name = tool if isinstance(tool, str) else "?"
+    if isinstance(data, dict):
+        cmd = data.get("command")
+        cmd = cmd if isinstance(cmd, str) else next((v for v in data.values() if isinstance(v, str)), "")
+        return clean(scrub(name), 40), clean(scrub(cmd), 60)
+    return clean(scrub(name), 40), ""
+
+
+def request(fields):
+    """(request id, tool, input) of a can_use_tool control request, else None."""
+    req = fields.get("request") if isinstance(fields.get("request"), dict) else fields
+    if req.get("subtype", fields.get("subtype")) != "can_use_tool":
+        return None
+    rid = fields.get("request_id") or req.get("request_id")
+    return rid if isinstance(rid, str) else None, req.get("tool_name"), req.get("input")
+
+
+def answered(fields):
+    inner = fields.get("response") if isinstance(fields.get("response"), dict) else {}
+    rid = fields.get("request_id") or inner.get("request_id")
+    return rid if isinstance(rid, str) else None
+
+
+def blocked_class(row, evs):
+    """(class, tool, detail) of a stalled session. The first match in the SPEC's order wins."""
+    asked, replied, results, notices, spoken, uses = {}, set(), [], [], [], []
+    for kind, _, uuid, fields in evs:
+        text, tools, _ = contents(fields)
+        if kind == "control_request" and request(fields):
+            rid, tool, data = request(fields)
+            asked[rid or uuid or str(len(asked))] = (tool, data)
+        elif kind == "control_response" or fields.get("type") in ("permission_response", "control_response"):
+            replied.add(answered(fields))
+        elif kind == "result":
+            results.append(fields)
+            spoken.append(fields["result"][:MAX_TEXT] if isinstance(fields.get("result"), str) else "")
+        elif kind in ("other", "system"):
+            notices.append(notice(fields))
+        elif kind == "assistant":
+            uses += tools
+            spoken.append(text)
+    names = [u.get("name") for u in uses if isinstance(u.get("name"), str)]
+    reported = " ".join(notices)
+    results_text = " ".join(f["result"][:MAX_TEXT] for f in results if isinstance(f.get("result"), str))
+    seen = " ".join([row["needs"], results_text, reported])
+    if any("request_credential" in n for n in names) or LOGIN.search(seen):
+        return "login or secret", "", ""
+    open_requests = [v for k, v in asked.items() if k not in replied]
+    if open_requests or PROMPTING.search(row["needs"]):
+        return ("permission prompt",) + (tool_text(*open_requests[0]) if open_requests else ("", row["needs"]))
+    if RELAYED.search(" ".join(spoken)):
+        return "refused relayed approval", "", ""
+    for fields in results:
+        denial = fields.get("permission_denials")
+        if isinstance(denial, list) and denial and isinstance(denial[0], dict):
+            return ("runtime refusal",) + tool_text(denial[0].get("tool_name"), denial[0].get("tool_input"))
+    found = RUNTIME.search(seen)
+    if found:
+        return "runtime refusal", "", seen[max(found.start() - 20, 0):][:60]
+    last = [x for x in (spoken[-1] if spoken else "").strip().splitlines() if x.strip()][-1:]
+    if any(n == "AskUserQuestion" for n in names) or "## Blocked on you" in " ".join(spoken) \
+            or (last and (last[0].startswith("BLOCKED") or last[0].rstrip().endswith("?"))):
+        return "owner question", "", ""
+    return "other", "", row["bucket"]
+
+
+def stalled(row):
+    return row["bucket"] in ("blocked", "failed") or row["conn"] == "disconnected" or bool(row["needs"])
+
+
+def permission_module(notes):
+    """The permissions member's hook module, loaded by path (checkout or cache layout beside this plugin), else None."""
+    here = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+    top, found = os.path.dirname(here), []
+    tail = os.path.join("skills", "permissions", "scripts", "permissions.py")
+    found += [os.path.join(top, "permissions", tail)]
+    cached = glob.glob(os.path.join(glob.escape(os.path.dirname(top)), "permissions", "*", tail))
+    found += sorted(cached, key=lambda path: ([int(n) for n in re.findall(r"\d+", path.split(os.sep)[-5])], path), reverse=True)
+    for path in found:
+        if os.path.isfile(path):
+            sys.dont_write_bytecode = True  # importing must not write a cache file
+            try:
+                spec = importlib.util.spec_from_file_location("stack_audit_permissions", path)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                return module if callable(getattr(module, "decide", None)) else None
+            except Exception:
+                break
+    bump(notes, "!the permissions member was not found: the Hook allows column says unknown")
+    return None
+
+
+def config_of(doc):
+    """The same shape check as the permissions hook's own config loader: anything else allows nothing."""
+    sql = doc.get("sql", {}) if isinstance(doc, dict) else None
+    ok = isinstance(doc, dict) and isinstance(doc.get("commands", []), list) and isinstance(sql, dict)
+    return doc if ok and isinstance(sql.get("tools", {}), dict) else None
+
+
+# ---- arguments ----
+
+def parse_args(words, flags, values, multi=()):
+    """Hand-parsed, so no typed word is ever echoed. (dir, options) or None."""
+    opts, rest, i = {}, [], 0
+    while i < len(words):
+        name, eq, value = words[i].partition("=")
+        i += 1
+        if words[i - 1] == "--":
+            rest += words[i:]
+            break
+        if name in flags and not eq:
+            opts[name] = True
+        elif name in values or name in multi:
+            if not eq:
+                value, i = (words[i] if i < len(words) else None), i + 1
+            if value is None or (name in opts and name not in multi):
+                return None
+            if name in multi:
+                opts.setdefault(name, []).append(value)
+            else:
+                opts[name] = value
+        elif name.startswith("-") and name != "-":
+            return None
+        else:
+            rest.append(words[i - 1])
+    return (rest[0], opts) if len(rest) == 1 else None
+
+
+def number(text, low, high):
+    return int(text) if isinstance(text, str) and re.fullmatch(r"\d{1,6}", text) and low <= int(text) <= high else None
+
+
+def window(opts):
+    """(now, start) or None."""
+    now = parse_ts(opts["--now"]) if "--now" in opts else datetime.datetime.now(UTC)
+    if now is None or ("--days" in opts and "--hours" in opts):
+        return None
+    if "--hours" in opts:
+        count = number(opts["--hours"], 1, 87600)
+        span = datetime.timedelta(hours=count or 0)
+    else:
+        count = number(opts.get("--days", "3"), 1, 3650)
+        span = datetime.timedelta(days=count or 0)
+    return (now, now - span) if count else None
+
+
+# ---- calls ----
+
+def plan(rows, start, selves, cap):
+    """[(why, row, series)]: what to read and how, newest session first. The rest are counted as skipped."""
+    kids = {r["parent"] for r in rows.values() if r["parent"]}
+    inside = sorted((r for r in rows.values() if r["when"] is None or r["when"] >= start), key=lambda r: (r["when"] or start, r["id"]), reverse=True)
+    pinned = [rows.get(s) or {"id": s, "title": "pinned session", "boundary": None, "bucket": "", "when": None} for s in selves]
+    out = []
+    for r in inside:
+        if r["id"] in selves:
+            continue
+        if r["id"] in kids:
+            out.append(("dispatcher", r))
+        elif r["parent"]:
+            if stalled(r):
+                out.append(("failed" if r["bucket"] == "failed" else "blocked", r))
+        else:
+            out.append(("hand-started", r))
+    keep = out[:max(cap - len(pinned), 0)]
+    order = {"dispatcher": 1, "blocked": 2, "failed": 3, "hand-started": 4}
+    first = [("pinned", r) for r in pinned] + sorted(keep, key=lambda t: order[t[0]])
+    return first, len(out) - len(keep)
+
+
+def calls(args):
+    found = parse_args(args, (), ("--days", "--hours", "--self", "--max-sessions", "--now"), ("--pin",))
+    span = window(found[1]) if found else None
+    cap = number(found[1].get("--max-sessions", "30"), 1, 200) if found else None
+    ids = ([found[1]["--self"]] if found and "--self" in found[1] else []) + (found[1].get("--pin", []) if found else [])
+    if not found or not span or not cap or not all(SID.match(i) for i in ids):
+        return usage()
+    path, notes = found[0], {}
+    rows, pages = load(path, notes)
+    first, skipped = plan(rows, span[1], list(dict.fromkeys(ids)), cap)
+    out = []
+    for why, r in first:
+        def add(series, tool, args, count):
+            out.append(json.dumps({"why": why, "title": scrub(clean(r["title"], 200))[:50], "tool": tool, "args": args,
+                                   "save": os.path.join(path, "events", r["id"], series + "-1.json"), "pages": count}))
+        ask = {"session_id": r["id"]}
+        if why in ("pinned", "dispatcher", "hand-started"):
+            add("U", "list_events", dict(ask, kinds=USER_KINDS, limit=100), 2 if why == "hand-started" else 5)
+        if why in ("pinned", "dispatcher"):
+            boundary = r["boundary"] or next((p[3] for p in pages.get(r["id"], {}).get("G", [])), None)
+            if boundary:
+                add("B", "get_event", dict(ask, event_uuid=boundary), 1)
+            else:
+                add("G", "get_session", ask, 1)  # the row did not carry the compaction boundary: read it, then run calls again
+        else:
+            add("R", "list_events", dict(ask, kinds=RESULT_KINDS, limit=100), 1)
+        if why in ("blocked", "failed"):
+            add("A", "list_events", dict(ask, kinds=["assistant"], limit=5), 1)
+    if skipped:
+        out.append("skipped %d" % skipped)
+    emit(out)
+    return 0
+
+
+# ---- report ----
+
+def gather(rows, pages, start, notes):
+    """Events of every saved page inside the window: evs[(id, series)] = [event], plus (pages read, oldest-date cuts, dropped)."""
+    evs, cuts, dropped, files = {}, [], 0, 0
+    for sid in sorted(pages):
+        for series, got in sorted(pages[sid].items()):
+            if series == "G":
+                continue
+            seen, oldest = set(), None
+            got = sorted(got, key=lambda g: g[0])
+            for _, items, _, _ in got:
+                files += 1
+                for item in items:
+                    ev = event(item, notes)
+                    if ev is None or (ev[2] and (ev[0], ev[2]) in seen):
+                        continue
+                    seen.add((ev[0], ev[2]))
+                    oldest = ev[1] if oldest is None else min(oldest, ev[1])
+                    if ev[1] < start:
+                        dropped += 1
+                    else:
+                        evs.setdefault((sid, series), []).append(ev)
+            if got[-1][2] and (oldest is None or oldest >= start):
+                cuts.append(oldest)
+    return evs, cuts, dropped, files
+
+
+def owner_messages(rows, evs, notes):
+    """(owner texts, summary-list texts) as (time, session, text). Only sessions with no parent: a child's first prompt is the dispatcher's."""
+    texts, lists, listed = [], [], set()
+    for (sid, series), items in sorted(evs.items()):
+        if series not in ("U", "B") or sid not in rows or rows[sid]["parent"]:
+            continue
+        for ev in sorted(items, key=lambda e: e[1]):
+            if series == "U" and not ev[3].get("isCompactSummary"):
+                text = owner_text(ev, notes)
+                if text is not None:
+                    texts.append((ev[1], sid, scrub(text)))
+            else:
+                text = contents(ev[3])[0] or notice(ev[3])
+                key = (sid, ev[2] or (ev[1], text))  # the same summary event in the U and B listings is one message list
+                if key not in listed:
+                    listed.add(key)
+                    lists += [(ev[1], sid, scrub(line)) for line in summary_list(text)]
+    return sorted(texts), sorted(lists)
+
+
+def repeats_of(texts, lists, public, notes):
+    """Repeat rows (times, last, text, sessions, fix class) and the number of short approvals."""
+    owner, items, mine, short = [], [], {}, []
+    for when, sid, text in texts:
+        if APPROVALS.match(text.strip()[:40]) and len(text.split()) <= 3:
+            short.append((when, sid))
+        items += [(when, len(owner), sid, t, w) for t, w in statements(text)]
+        mine.setdefault(sid, []).extend(w for _, w in statements(text))
+        owner.append(text)
+    for when, sid, text in lists:
+        items += [(when, len(owner), sid, t, w) for t, w in statements(text) if not any(jaccard(w, o) >= 0.5 for o in mine.get(sid, ()))]
+        owner.append(text)
+    items.sort(key=lambda i: (i[0], i[1], i[3]))
+    if len(items) > MAX_STATEMENTS:
+        bump(notes, "statements over the %d statement cap" % MAX_STATEMENTS)
+        items = items[:MAX_STATEMENTS]
+    out = []
+    for g in cluster(items):
+        top = [w for w in sorted(g["count"], key=lambda w: (-g["count"][w], w)) if len(w) < 16 and not re.search(r"\d{5}", w)][:3]
+        out.append((len(g["msgs"]), g["last"], " ".join(top) if public else g["texts"][0], len(g["sessions"]), fix_class(g["texts"])))
+    if len(short) >= 2:
+        out.append((len(short), max(s[0] for s in short), "short approvals (yes, ok, go)", len({s[1] for s in short}), "permission"))
+    return sorted(out, key=lambda r: (-r[0], -r[1].timestamp(), r[2]))
+
+
+def prompts_of(evs, root, public, notes):
+    """Prompt rows (label, times, hook allows, fix class): each can_use_tool request is judged by the permissions member's decide()
+    on its own input, then counted with the requests that share its text and verdict."""
+    asked = []
+    for (sid, series), items in sorted(evs.items()):
+        for ev in items:
+            got = request(ev[3]) if ev[0] == "control_request" else None
+            if got and isinstance(got[1], str):
+                asked.append((tool_text(got[1], got[2]), got[1], got[2]))
+    module, cfg = permission_module(notes) if asked else None, None
+    if module:
+        doc, ok = read_json(os.path.join(root, ".claude/permissions.json"), {}, {"files": 0, "bytes": 0})
+        cfg = config_of(doc) if ok else None
+    seen = {}
+    for shown, name, data in asked:
+        verdict = "unknown"
+        if module:
+            try:
+                verdict = "yes" if cfg and module.decide(name, data, cfg) else "no"
+            except Exception:
+                verdict = "no"
+        seen[shown + (verdict,)] = seen.get(shown + (verdict,), 0) + 1
+    out = []
+    for (tool, cmd, verdict), n in sorted(seen.items(), key=lambda p: (-p[1], p[0])):
+        label = tool + " " + (re.sub(r"[^A-Za-z0-9_.-].*", "", cmd) if public else cmd)
+        out.append((label.strip(), n, verdict, {"yes": "covered", "no": "permission"}.get(verdict, "todo")))
+    return out
+
+
+def table(title, head, body, limit):
+    out = ["**" + title + "**", "", "| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
+    out += ["| " + " | ".join(r) + " |" for r in body[:limit]] or ["| none" + " | -" * (len(head) - 1) + " |"]
+    out += [""] + (["%d more" % (len(body) - limit), ""] if len(body) > limit else [])
+    return out
+
+
+def counts_of(root):
+    """Allow-rule counts only, never the rules; and the permissions config."""
+    out, budget = [], {"files": 0, "bytes": 0}
+    for name, label in ((".claude/settings.json", "settings"), (".claude/settings.local.json", "local settings")):
+        allow = get_in(read_json(os.path.join(root, name), {}, budget)[0], "permissions", "allow")
+        out.append("%d in %s" % (len(allow) if isinstance(allow, list) else 0, label))
+    doc, ok = read_json(os.path.join(root, ".claude/permissions.json"), {}, budget)
+    cfg = config_of(doc) if ok else None
+    out.append("%d read-only commands in permissions.json" % (len(cfg.get("commands", [])) if cfg else 0))
+    return "Allow rules (counts only): " + ", ".join(out)
+
+
+def report(args):
+    found = parse_args(args, ("--public", "--questions"), ("--days", "--hours", "--root", "--rows", "--now"))
+    span = window(found[1]) if found else None
+    limit = number(found[1].get("--rows", str(ROWS)), 1, 200) if found else None
+    if not found or not span or not limit:
+        return usage()
+    path, opts, notes = found[0], found[1], {}
+    root, public, start = opts.get("--root", "."), "--public" in opts, span[1]
+    rows, pages = load(path, notes)
+    if not rows and not pages:
+        bump(notes, "!no session listing was given (Codex has none): nothing about sessions was read")
+    kids = {r["parent"] for r in rows.values() if r["parent"]}
+    inside = [r for r in sorted(rows.values(), key=lambda r: (r["when"] or start, r["id"]), reverse=True) if r["when"] is None or r["when"] >= start]
+    for sid in pages:
+        if sid not in rows:
+            bump(notes, "sessions with event pages that are not in the listing")
+    evs, cuts, dropped, files = gather(rows, pages, start, notes)
+    texts, lists = owner_messages(rows, evs, notes)
+    repeats = repeats_of(texts, lists, public, notes)
+    blocked, hand = [], []
+    for r in inside:
+        mix = sorted(evs.get((r["id"], "R"), []) + evs.get((r["id"], "A"), []), key=lambda e: e[1])
+        if r["parent"] and stalled(r):
+            blocked.append((r, blocked_class(r, mix)))
+            if not mix:
+                bump(notes, "blocked children without event pages")
+        elif not r["parent"] and r["id"] not in kids:
+            hand.append((r, blocked_class(r, mix) if stalled(r) else None))
+            if (r["id"], "U") not in evs:
+                bump(notes, "sessions started by hand without a first message page")
+        elif r["id"] in kids and r["id"] not in pages:
+            bump(notes, "dispatcher sessions without event pages")
+    prompts = prompts_of(evs, root, public, notes)
+    repo = None
+    doc, ok = read_json(os.path.join(root, ".claude/stack.json"), {}, {"files": 0, "bytes": 0})
+    if ok and isinstance(doc, dict) and isinstance(doc.get("repo"), str) and REPO.match(doc["repo"]):
+        repo = doc["repo"]
+    if "--questions" in opts:
+        return ask(repo, sum(1 for r in repeats if r[4] == "todo"), sum(1 for p in prompts if p[2] == "no"))
+    for oldest in cuts:
+        bump(notes, "!an event list was cut at its page cap: " + ("older than %s not read" % day(oldest) if oldest else "date unknown"))
+    if dropped:
+        bump(notes, "events before the window were skipped", dropped)
+    unread = [k[1:] if k.startswith("!") else "%s: %d" % (k, v) for k, v in notes.items()]
+    known = [c for c in cuts if c]
+    back = "back to date unknown" if len(known) < len(cuts) else "back to %s UTC" % day(max(known) if known else start) if files else "no date reached"
+    waiting = sum(1 for _, c in blocked if c[0] in ("permission prompt", "owner question", "login or secret"))
+    reads = sum(1 for r in inside if any(k != "G" for k in pages.get(r["id"], {})))
+    step = "1. Answer the %d session%s waiting on you in the [session list](https://claude.ai/code)." % (waiting, "" if waiting == 1 else "s")
+    lines = ["What you need to do", step] if waiting else ["Nothing needed from you."]
+    lines += ["", "Read %d sessions, %d pages, %s: checked" % (reads, files, back),
+              "%d repeats, %d blocked children, %d prompts: checked" % (len(repeats), len(blocked), sum(p[1] for p in prompts)),
+              "Not read: %d items, listed under Audit tables: not checked" % len(unread) if unread else "Everything in the window was read: checked"]
+    name = lambda kind, i, r: code("%s %d" % (kind, i + 1) if public else r["title"])
+    lines += ["", "<details><summary>Audit tables</summary>", ""]
+    lines += table("Repeats", ["Repeat", "Times", "Sessions", "Last", "Fix class"],
+                   [[code(t), str(n), str(s), day(w), c] for n, w, t, s, c in repeats], limit)
+    lines += table("Blocked children", ["Blocked child", "Class", "Detail", "Since"],
+                   [[name("child", i, r), c[0], code(c[1] if public else (c[1] + " " + c[2]).strip()), day(r["when"]) if r["when"] else "-"]
+                    for i, (r, c) in enumerate(blocked)], limit)
+    first = lambda r: next((t for _, s, t in texts if s == r["id"]), "not read")
+    lines += table("Started by hand", ["Started by hand", "First message", "Stalled because"],
+                   [[name("session", i, r), "`omitted`" if public else code(first(r)),
+                     code(c[0] if public else (c[0] + ": " + c[1] + " " + c[2]).strip(": ")) if c else code("not stalled (%s)" % (r["bucket"] or "unknown"))]
+                    for i, (r, c) in enumerate(hand)], limit)
+    lines += table("Prompts", ["Prompt", "Times", "Hook allows", "Fix class"], [[code(p[0]), str(p[1]), p[2], p[3]] for p in prompts], limit)
+    lines += [counts_of(root), "", "Not read:"] + ["- " + k for k in unread + [CONSTANT[1:]]] + ["", "</details>"]
+    emit([safe_line(x) for x in lines])
+    return 0
+
+
+def ask(repo, todo, refused):
+    out = []
+    noun = lambda n, word="task": word if n == 1 else word + "s"
+    if repo and todo:
+        out.append({"question": "File %d %s in %s for the requests you repeat and a skill could cover?" % (todo, noun(todo), repo),
+                    "options": [{"label": "File them", "effect": "Opens %d %s in %s only; changes no permission, config or session." % (todo, noun(todo), repo)},
+                                {"label": "Not now", "effect": "Files nothing."}], "no_answer": "Nothing is filed."})
+    if repo and refused:
+        out.append({"question": "File one task in %s for the %d %s the read-only hook does not allow?" % (repo, refused, noun(refused, "prompt")),
+                    "options": [{"label": "File it", "effect": "Opens one task in %s only; changes no permission, config or session." % repo},
+                                {"label": "Not now", "effect": "Files nothing."}], "no_answer": "Nothing is filed."})
+    emit([safe_line(json.dumps(q)) for q in out[:3]])
+    return 0
+
+
+def usage():
+    sys.stderr.write("ERR:usage; see --help\n")
+    return 2
+
+
+def main(argv=None):
+    words = sys.argv[1:] if argv is None else list(argv)
+    if "-h" in words or "--help" in words:
+        emit([USAGE.rstrip("\n")])
+        return 0
+    if words[:1] not in (["calls"], ["report"]):
+        return usage()
+    try:
+        return (calls if words[0] == "calls" else report)(words[1:])
+    except Exception:
+        sys.stderr.write("ERR:audit failed\n")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

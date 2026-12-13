@@ -1,0 +1,22 @@
+{
+  "ccr": {
+    "data": [
+      {
+        "created_at": "2026-12-12T09:29:00Z",
+        "result": {
+          "uuid": "00000000-0000-4000-8000-000000000027",
+          "internal_anthropic_catchall": {
+            "is_error": false,
+            "subtype": "success",
+            "result": "I need one answer before I go on. Which label should I use for this task?",
+            "permission_denials": [],
+            "terminal_reason": "completed"
+          }
+        }
+      }
+    ],
+    "has_more": false,
+    "first_id": "00000000-0000-4000-8000-000000000027",
+    "last_id": "00000000-0000-4000-8000-000000000027"
+  }
+}

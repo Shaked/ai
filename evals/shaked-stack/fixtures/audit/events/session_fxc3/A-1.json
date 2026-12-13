@@ -1,0 +1,30 @@
+{
+  "ccr": {
+    "data": [
+      {
+        "created_at": "2026-12-12T09:58:00Z",
+        "assistant": {
+          "uuid": "00000000-0000-4000-8000-000000000026",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "toolu_fxa",
+                  "name": "mcp__claude-code-remote__request_credential",
+                  "input": {
+                    "host": "api.example.org"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "has_more": false,
+    "first_id": "00000000-0000-4000-8000-000000000026",
+    "last_id": "00000000-0000-4000-8000-000000000026"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "ccr": {
+    "data": [
+      {
+        "created_at": "2026-12-12T08:44:00Z",
+        "control_request": {
+          "uuid": "00000000-0000-4000-8000-000000000032",
+          "internal_anthropic_catchall": {
+            "request_id": "req_fx2",
+            "request": {
+              "subtype": "can_use_tool",
+              "tool_name": "Bash",
+              "input": {
+                "command": "npm run build"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "has_more": false,
+    "first_id": "00000000-0000-4000-8000-000000000032",
+    "last_id": "00000000-0000-4000-8000-000000000032"
+  }
+}

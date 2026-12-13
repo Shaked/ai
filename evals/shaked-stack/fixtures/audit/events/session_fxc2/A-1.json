@@ -1,0 +1,26 @@
+{
+  "ccr": {
+    "data": [
+      {
+        "created_at": "2026-12-12T10:28:00Z",
+        "assistant": {
+          "uuid": "00000000-0000-4000-8000-000000000024",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Fetching the staging page."
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "has_more": false,
+    "first_id": "00000000-0000-4000-8000-000000000024",
+    "last_id": "00000000-0000-4000-8000-000000000024"
+  }
+}

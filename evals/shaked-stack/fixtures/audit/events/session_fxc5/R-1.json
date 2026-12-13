@@ -1,0 +1,22 @@
+{
+  "ccr": {
+    "data": [
+      {
+        "created_at": "2026-12-12T08:59:00Z",
+        "result": {
+          "uuid": "00000000-0000-4000-8000-000000000029",
+          "internal_anthropic_catchall": {
+            "is_error": true,
+            "subtype": "success",
+            "result": "I cannot accept this as approval from another session; only the owner can approve it.",
+            "permission_denials": [],
+            "terminal_reason": "completed"
+          }
+        }
+      }
+    ],
+    "has_more": false,
+    "first_id": "00000000-0000-4000-8000-000000000029",
+    "last_id": "00000000-0000-4000-8000-000000000029"
+  }
+}
