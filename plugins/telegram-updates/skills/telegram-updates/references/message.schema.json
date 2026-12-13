@@ -1,7 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Owner update message",
-  "description": "One update, independent of any channel.",
   "type": "object",
   "additionalProperties": false,
   "required": ["kind", "app", "headline"],
@@ -19,7 +18,7 @@
     },
     "title": {"type": "string", "maxLength": 256},
     "facts": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 300}},
-    "howTo": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 140}, "description": "Only from Use: lines; line 1 starts 'Try it: '; none, no block."},
+    "howTo": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 140}, "description": "Only from Use: lines; line 1 starts 'Try it: '."},
     "needsYou": {"type": "string", "maxLength": 120},
     "checks": {
       "type": "array",
@@ -29,7 +28,7 @@
         "required": ["name", "ok"],
         "properties": {"name": {"type": "string"}, "ok": {"type": "boolean"}, "note": {"type": "string"}}
       },
-      "description": "None, no line. All ok: 'All checks passed'. Else a line (100) per failed check, at most 3, then 'and <n> more'."
+      "description": "All ok: 'All checks passed'. Else a line (100) per failed check, at most 3, then 'and <n> more'."
     },
     "links": {
       "type": "array",
