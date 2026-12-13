@@ -162,7 +162,7 @@ def load_config(path):
         else:
             cfg[key] = value
     if "deploy" not in (tg.get("kinds") or {}):
-        cfg["kinds"]["deploy"] = cfg["kinds"]["status"]  # unset: deploy follows status
+        cfg["kinds"]["deploy"] = cfg["kinds"]["status"]
     for key in SHARED:
         cfg[key] = data.get(key, "") if isinstance(data.get(key, ""), str) else ""
     for key in ("tokenEnv", "chatEnv"):
@@ -201,7 +201,6 @@ def link(url, label, cfg, plain):
 
 
 def gate(args):
-    """The kinds key that gates a send: `deploy` for production-live status."""
     return "deploy" if args.kind == "status" and args.headline_key == "deploy-live" else args.kind
 
 

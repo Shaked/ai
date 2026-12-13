@@ -38,4 +38,4 @@ Needs you: <first step>          (left out when agents handle it)
 
 ## Plain text
 
-The same lines without HTML; a link shows as `<label> <url>`. Used only when Telegram rejects the HTML (HTTP 400 parse error).
+The same lines without HTML; a link shows as `<label> <url>`. Used when Telegram rejects the HTML.

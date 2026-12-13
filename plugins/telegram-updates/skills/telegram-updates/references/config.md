@@ -20,7 +20,7 @@ Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Ot
 
 Shared top-level keys read here: `repo`, `ownerLogin` and `ownerName` (never sent).
 
-An unknown key in `telegram`, or a key starting with `allow` at any depth, stops the script with `ERR:config <key>`, as does a value of the wrong type. The API host is fixed in the script.
+An unknown key in `telegram`, or a key starting with `allow` at any depth, stops the script with `ERR:config <key>`, as does a value of the wrong type.
 
 ## Example
 

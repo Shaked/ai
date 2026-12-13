@@ -62,7 +62,6 @@ Report the printed line as is. On `ERR:config`, fix the named key; never retry w
 
 With `transport: actions`, send only through the example workflows.
 
-- needs-you: [notify-labels.yml](../../examples/notify-labels.yml) runs `scripts/needs_you.py` when the owner adds the needs-you label, and sends only
-  on `send <ask>`.
+- needs-you: [notify-labels.yml](../../examples/notify-labels.yml) runs `needs_you.py` on the owner's label and sends only on `send <ask>`.
 - Others: [notify-dispatch.yml](../../examples/notify-dispatch.yml) takes only a kind (handoff, incident, status) and an item number, and reads the
   item itself. Never pass message text.

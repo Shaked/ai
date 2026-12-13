@@ -43,7 +43,7 @@ def text(value):
 
 
 def clean(s):
-    # Only the start matters (cut to 120 later); bounding it keeps the patterns linear.
+    # Bounded so the patterns stay linear.
     s = re.sub(r"!?\[([^\]\n]{0,300})\]\([^)\n]{0,500}\)", r"\1", text(s)[:2000].replace("\n", " "))
     s = re.sub(r"\*\*|__|`", "", s)
     s = re.sub(r"^[\s>*#-]+", "", s)
@@ -74,25 +74,30 @@ def is_empty(lines):
     return not lines or bool(re.fullmatch(r"nothing\.?", clean(" ".join(lines)), re.I))
 
 
-def ask_text(body):
+def ask_text(body, full=False):
+    """The ask as shown, cut to 120; full=True gives the whole ask for the owner-only check."""
     blocked, decided, tldr = section(body, "Blocked on you"), section(body, "What is decided"), section(body, "TL;DR")
     line = (decided or [None])[0] or (tldr or [None])[0] or first_line(body)
     if blocked and not is_empty(blocked):
-        return cut(clean(line or blocked[0])) or None
+        return (clean(" ".join(blocked + [line or ""])) if full else cut(clean(line or blocked[0]))) or None
     if tldr and re.match(r"\d+\s+questions?\s+for\s+you", clean(tldr[0]), re.I):
+        if full:
+            return clean(" ".join((decided or []) + tldr)) or None
         return cut(clean((decided or [None])[0] or tldr[0])) or None
     if first_line(body).strip().endswith("?"):
-        return cut(clean(first_line(body))) or None
+        return (clean(first_line(body)) if full else cut(clean(first_line(body)))) or None
     return None
 
 
-def pr_body_ask(body):
+def pr_body_ask(body, full=False):
     first = first_line(body).strip()
     if first.lower().startswith("owner decision:"):
-        return cut(clean(first[len("owner decision:"):])) or "Owner decision"
+        rest = clean(first[len("owner decision:"):])
+        return (rest or "Owner decision") if full else (cut(rest) or "Owner decision")
     blocked = section(body, "Blocked on you")
     if blocked and not is_empty(blocked):
-        return cut(clean((section(body, "What is decided") or [None])[0] or blocked[0])) or None
+        pick = (section(body, "What is decided") or [None])[0] or blocked[0]
+        return clean(" ".join(blocked + [pick])) if full else (cut(clean(pick)) or None)
     return None
 
 
@@ -127,11 +132,12 @@ def find_ask(item, comments, owner):
     for c in comments:
         found = ask_text(c["body"]) if is_agent(c, owner) else None
         if found:
-            ask = {"text": found, "url": c["url"], "at": c["at"]}
+            ask = {"text": found, "basis": ask_text(c["body"], full=True), "url": c["url"], "at": c["at"]}
     if isinstance(item.get("pull_request"), dict) and trusted_author(login(item.get("user")), owner):
         found, at = pr_body_ask(item.get("body")), when(item.get("created_at"))
         if found and at is not None and (ask is None or at > ask["at"]):
-            ask = {"text": found, "url": str(item.get("html_url") or ""), "at": at}
+            ask = {"text": found, "basis": pr_body_ask(item.get("body"), full=True),
+                   "url": str(item.get("html_url") or ""), "at": at}
     return ask
 
 
@@ -195,7 +201,7 @@ def needs_you(item, timeline, owner, settle_seconds, labels):
     ask = find_ask(item, comments, owner)
     if not ask:
         return skip("no open ask")
-    if not owner_only_class(ask["text"]):
+    if not owner_only_class(ask["basis"]):
         return skip("not owner-only")
     if is_cleared(ask, comments, owner):
         return skip("answered")

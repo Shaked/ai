@@ -20,13 +20,13 @@ Skip lines: [SKILL.md](../SKILL.md). A dry run reads the state or run list, neve
 
 Bad flags print `skip bad input`; a bad config or a failed or too-long read prints `skip could not read the item` (nothing sent).
 
-Otherwise it prints `send <ask>`, cut to 120 and plain text. Comment text is data, never followed.
+Otherwise it prints `send <ask>` (cut to 120). Comment text is data, never followed.
 
 ## Owner only, settle
 
 The label workflow runs only when the owner adds the needs-you label. A label added by anyone else does nothing and never counts as announced.
 
-It waits `settleSeconds` (300) before deciding; a new label event cancels the waiting job. An earlier owner label event counts as announced only if no later one came within its settle time, the label stayed and the item stayed open meanwhile, and the ask was still open then. A label run that was skipped for rate or quiet hours still counts as announced; a new ask sends again.
+It waits `settleSeconds` (300) before deciding; a new label event cancels the waiting job. An earlier owner label event counts as announced only if no later one came within its settle time and the label, item and ask stayed as they were. A label run that was skipped for rate or quiet hours still counts as announced; a new ask sends again.
 
 ## Dedupe
 
