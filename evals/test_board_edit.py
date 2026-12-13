@@ -203,6 +203,41 @@ class BoardEditTest(unittest.TestCase):
                 self.run_edit(self.body(EMPTY, []), {}, cfg)
             self.assertIn("unknown config key", e.exception.stderr)
 
+    def raw(self, extra, rows=EMPTY):
+        return HEAD + rows + TAIL.format(state=json.dumps({**STATE, **extra}))
+
+    def test_finished_removes_the_row_and_records_it(self):
+        running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
+        new, state = self.run_edit(self.body(ROW, running), {"finished": [5]})
+        self.assertNotIn("session_a", new)
+        self.assertEqual((state["running"], state["finished"]), ([], [5]))
+
+    def test_finished_again_after_a_digest_is_digested_again(self):
+        _, state = self.run_edit(self.raw({"finished": [5], "reported": [5]}), {"finished": [5]})
+        self.assertEqual((state["finished"], state["reported"]), ([5], []))
+
+    def test_reported_add_marks_items_and_sets_last_digest(self):
+        _, state = self.run_edit(self.raw({"finished": [5, 6]}), {"reported_add": [5]})
+        self.assertEqual((state["finished"], state["reported"]), ([5, 6], [5]))
+        self.assertRegex(state["last_digest"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+    def test_minutes_settings_are_whole_numbers_of_at_least_one(self):
+        _, state = self.run_edit(self.body(EMPTY, []), {"set": {"stuck_minutes": 10, "digest_minutes": 5}})
+        self.assertEqual((state["stuck_minutes"], state["digest_minutes"]), (10, 5))
+        for bad in (0, "soon", 2.5, True):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.run_edit(self.body(EMPTY, []), {"set": {"stuck_minutes": bad}})
+
+    def test_finished_and_reported_take_integers_only(self):
+        for spec in ({"finished": ["5"]}, {"reported_add": [True]}):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.run_edit(self.body(EMPTY, []), spec)
+
+    def test_refusals_do_not_echo_the_typed_value(self):
+        with self.assertRaises(subprocess.CalledProcessError) as e:
+            self.run_edit(self.body(EMPTY, []), {"held_add": [{"issue": 7, "not_before": "next week"}]})
+        self.assertNotIn("next week", e.exception.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

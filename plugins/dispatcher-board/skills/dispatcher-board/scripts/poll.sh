@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generic dispatcher-board poll. Read only: every GitHub call is a GET.
 # Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ERR:gh <path> ID: NEW: BLOCKED:
-# DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: DEPS: FILL: (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
+# DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: DIGEST: DEPS: FILL: (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
 # Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable).
 # Config keys: ../references/config.md.
 
@@ -77,7 +77,10 @@ else
   S=$(jq -r '.body // ""' <<<"$BODY" | tr -d '\r' | sed -n 's/^<!-- board-state \(.*\) -->$/\1/p' | head -n1)
 fi
 { [ -n "$S" ] && jq -e 'type == "object"' <<<"$S" >/dev/null 2>&1; } || { echo "ERR:no-state"; exit 0; }
-S=$(jq -c '.max = ((.max // 5) | if type == "number" then floor | if . < 1 then 1 elif . > 10 then 10 else . end else error("max") end)' <<<"$S" 2>/dev/null) || { echo "ERR:no-state"; exit 0; }
+S=$(jq -c '.max = ((.max // 5) | if type == "number" then floor | if . < 1 then 1 elif . > 10 then 10 else . end else error("max") end)
+  | .stuck_minutes = ((.stuck_minutes // 30) | if type == "number" then floor | if . < 1 then 1 else . end else error("stuck") end)
+  | .digest_minutes = ((.digest_minutes // 60) | if type == "number" then floor | if . < 1 then 1 else . end else error("digest") end)' <<<"$S" 2>/dev/null) || { echo "ERR:no-state"; exit 0; }
+stuck=$(jq -r .stuck_minutes <<<"$S")
 
 now=$(date -u +%s)
 age() { echo $(( (now - $(date -u -d "$1" +%s)) / 60 )); }
@@ -116,7 +119,7 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
   if [ -z "$P" ]; then
     d=$(gh_try "$R/branches/$br" | jq -r '.commit.commit.committer.date // empty')
     [ -z "$d" ] && d=$st
-    [ "$(age "$d")" -gt 180 ] && echo "IDLE:$i:no-pr"
+    [ "$(age "$d")" -gt "$stuck" ] && echo "IDLE:$i:no-pr"
     continue
   fi
   n=$(jq -r .n <<<"$P"); sha=$(jq -r .sha <<<"$P")
@@ -134,7 +137,7 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
   case $C in
     green) [ "$rs" = "$sha" ] && echo "GREEN:$i:pr$n:$sha:reviewed" || echo "GREEN:$i:pr$n:$sha:needs-review";;
     red) echo "RED:$i:pr$n:$sha";;
-    *) [ "$(age "$(jq -r .u <<<"$P")")" -gt 180 ] && echo "IDLE:$i:pr$n";;
+    *) [ "$(age "$(jq -r .u <<<"$P")")" -gt "$stuck" ] && echo "IDLE:$i:pr$n";;
   esac
 done
 
@@ -152,6 +155,12 @@ jq -c '.held[]?' <<<"$S" | while read -r h; do
 done
 
 jq -r --argjson now "$now" '.queued[]? | select((try (.not_before | fromdateiso8601) catch ($now + 1)) <= $now) | "DUE:\(.issue)"' <<<"$S"
+
+# DIGEST: finished items not yet reported, at most once per digest_minutes (last_digest is the last digest).
+jq -r --argjson now "$now" '((.finished // []) - (.reported // [])) as $todo
+  | select(($todo | length) > 0)
+  | select(((try (.last_digest | fromdateiso8601) catch 0) + (.digest_minutes * 60)) <= $now)
+  | "DIGEST:" + ($todo | map(tostring) | join(","))' <<<"$S"
 
 # DEPS: an open issue whose open dependencies (a Depends on #n line) are still open. Never started.
 jq -r '. as $o | .issues[] | . as $i
