@@ -315,7 +315,8 @@ def set_key(args):
     if not write_file(args.path, (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode("utf-8")):
         return fail("ERR:config not writable")
     if rule and not write_file(rule, rule_text(cfg, args.runtime).encode("utf-8")):
-        write_file(args.path, before)  # a failed set leaves both files as they were
+        if not write_file(args.path, before):  # else a failed set leaves both files as they were
+            return fail("ERR:rule not writable; config changed and not restored")
         return fail("ERR:rule not writable")
     print(f"set {args.key}")
     if rule:
@@ -570,6 +571,8 @@ def main(argv=None):
             s.add_argument("--telegram", action="store_true", help="owner asked for Telegram")
         if name == "render-rule":
             s.add_argument("--runtime", choices=("claude", "codex"), default="claude")
+    if words[:1] == ["set"]:
+        p.error = quiet_usage
     args = p.parse_args(words)
     return args.fn(args)
 

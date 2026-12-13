@@ -508,8 +508,29 @@ class SetTest(unittest.TestCase):
         self.assertEqual([p.name for p in Path(self.path).parent.iterdir()], ["stack.json"])
 
     def test_the_set_usage_error_never_echoes_a_word(self):
-        code, out = run("set", "--runtime", "sk-" + "a" * 30, "telegram", "on", "-h")
-        self.assertEqual((code, out), (2, "ERR:usage; see --help\n"))
+        secret = "sk-" + "a" * 30
+        for words in (("--runtime", secret, "telegram", "on", "-h"), ("--", "telegram", "on", secret, "-h"),
+                      ("telegram", "on", secret, "--", "-h")):
+            self.assertEqual(run("set", *words), (2, "ERR:usage; see --help\n"), words)
+
+    def test_a_failed_restore_is_reported(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stack_config_restore_test", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        Path(self.rule).write_text("old rule\n")
+        calls = []
+
+        def write(path, data):
+            calls.append(path)
+            return len(calls) == 1  # the new config is written; the rule and the restore fail
+
+        mod.write_file = write
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = mod.main(["set", "--path", self.path, "--rule", self.rule, "roles.poll.tier", "high"])
+        self.assertEqual((code, err.getvalue(), out.getvalue()), (1, "ERR:rule not writable; config changed and not restored\n", ""))
+        self.assertEqual(calls, [self.path, self.rule, self.path])
 
     def test_symlinked_rule_file_keeps_its_link(self):
         target = self.root / "real-rule.md"
