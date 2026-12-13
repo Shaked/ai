@@ -693,6 +693,13 @@ class Report(unittest.TestCase):
                 code, out, err = run(*args, script=staged(layout, member))
                 self.assertEqual((code, err), (0, ""))
                 self.assertEqual(table(out, "Prompts"), [["Bash npm ci", "2", "yes", "covered"]])  # the stub is the one that decided
+        with self.subTest("newest cached version"):  # 0.11.0 is the newest, though 0.10.0 sorts lowest as text
+            script = staged("market/shaked-stack/0.1.0", "market/permissions/0.9.0")
+            for version, answer in (("0.10.0", "True"), ("0.11.0", "False")):
+                hook = script.parents[5] / "permissions" / version / "skills/permissions/scripts"
+                hook.mkdir(parents=True)
+                (hook / "permissions.py").write_text("def decide(tool, data, cfg):\n    return %s\n" % answer)
+            self.assertEqual(table(run(*args, script=script)[1], "Prompts"), [["Bash npm ci", "2", "no", "permission"]])
         code, out, err = run(*args, script=staged("plugins/shaked-stack", None))
         self.assertEqual(table(out, "Prompts"), [["Bash npm ci", "2", "unknown", "todo"]])
         self.assertIn("the permissions member was not found: the Hook allows column says unknown", out)
@@ -726,6 +733,72 @@ class Report(unittest.TestCase):
         self.assertEqual(repeats(tree.out()), [])  # one summary event, one message: not a repeat
         tree.page("own", "B", [tree.item("user", "2026-12-11T01:00:00Z", isCompactSummary=True, message={"content": "All user messages:\n- %s\n" % sentence})])
         self.assertEqual(len(repeats(tree.out())), 1)  # two different summary events do say it twice
+
+    def test_names_from_the_data_never_leave_inline_code_in_not_read(self):
+        names = ["@octocat", "[x](javascript:alert(1))", "</details>", "why?"]
+        for extra in ((), ("--public",)):
+            tree = Tree(self)
+            tree.session("own")
+            tree.page("own", "U", [tree.say("2026-12-12T0%d:00:00Z" % i, "Please keep this short note here.", inbound_origin=name) for i, name in enumerate(names)]
+                      + [{"created_at": "2026-12-12T05:00:00Z", name: {"uuid": "u%d" % i}} for i, name in enumerate(names)])
+            out = tree.out(*extra)
+            lines = out[out.index("\nNot read:\n"):out.index("\n</details>")].splitlines()
+            self.assertIn("- events of an unknown kind (octocat): 1", lines)
+            self.assertIn("- messages of an unknown origin (details): 1", lines)
+            for line in lines:
+                for bad in ("@", "](", "<", "?"):
+                    self.assertNotIn(bad, line, line)
+            self.assertEqual(LINTER.lint(out + FOOTER, surface="github"), [])
+
+    def test_public_keywords_leave_out_ids_and_long_words(self):
+        chat = "-" + "100" + "1234567890123"
+        key = "AK" + "IA" + "ABCDEFGHIJKLMNOP"
+        said = ["Post the release note to chat id %s for the whole team.", "Rotate the access key %s before the release friday.",
+                "Post the release note to chat id %s for the team today.", "Rotate the access key %s before the release monday."]
+        tree = Tree(self)
+        tree.owner([said[0] % chat, said[1] % key, said[2] % chat, said[3] % key])
+        for extra in ((), ("--public",)):
+            out = tree.out(*extra)
+            for secret in (chat, chat[1:], "1234567890123", key, key.lower()):
+                self.assertNotIn(secret, out.lower() if secret == key.lower() else out)
+        for row in repeats(tree.out("--public")):
+            for word in row[0].split():
+                self.assertLess(len(word), 16)
+                self.assertNotRegex(word, r"\d{5}")
+
+    def test_long_statements_cluster_fast(self):
+        tree = Tree(self)
+        tree.session("own")
+        pool = ["word%d" % i for i in range(500)]
+        line = lambda k: " ".join(pool[(k * 7 + j) % 500] for j in range(400))
+        tree.page("own", "U", [tree.say("2026-12-12T0%d:00:00Z" % m, "\n".join(line(m * 50 + k) for k in range(50))) for m in range(6)])
+        started = time.monotonic()
+        out = tree.out()
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual(AUDIT.statements(line(1))[0][1].__len__(), 60)
+        self.assertEqual(LINTER.lint(out), [])
+
+    def test_a_token_split_by_an_invisible_character_does_not_survive(self):
+        token = "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1"
+        split = token[:3] + "\u200b" + token[3:]
+        tree = Tree(self)
+        tree.session("own", title="Title " + split)
+        tree.session("kid", parent="own", bucket="BLOCKED", title="Child " + split)
+        for out in (tree.calls("--self", "session_own")[1], tree.out()):
+            self.assertNotIn(token, out)
+            self.assertNotIn(split, out)
+            self.assertNotIn(token[3:], out)
+        self.assertNotIn(token[3:], AUDIT.scrub(split))
+
+    def test_a_secret_name_after_an_underscore_is_redacted(self):
+        for text in ("MY_API_KEY=short", "export GITHUB_TOKEN: x", "db-password=1", "x_secret = y", "(token=abc)"):
+            self.assertIn("[redacted]", AUDIT.scrub(text), text)
+            self.assertNotIn("=short", AUDIT.scrub(text))
+        self.assertEqual(AUDIT.scrub("a token of thanks"), "a token of thanks")
+        tree = Tree(self)
+        tree.owner(["Remember that MY_API_KEY=short must stay out of every report please.", "Remember that MY_API_KEY=short must stay out of each report please."])
+        self.assertNotIn("short must", tree.out())
+        self.assertNotIn("=short", tree.out())
 
     def test_inventory_counts_allow_rules_without_values(self):
         out = self.report()

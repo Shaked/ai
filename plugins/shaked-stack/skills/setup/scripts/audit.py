@@ -48,7 +48,7 @@ PATTERNS = (
     re.compile(part(r"\bAK", r"IA[0-9A-Z]{12,}")),
     re.compile(r"\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.?[A-Za-z0-9_-]*"),
     re.compile(r"\bBearer\s+\S+", re.I),
-    re.compile(r"\b(?:password|passwd|token|secret|api[_-]?key)\s*[=:]\s*\S+", re.I),
+    re.compile(r"(?<![A-Za-z0-9])(?:password|passwd|token|secret|api[_-]?key)\s*[=:]\s*\S+", re.I),
     re.compile(r"\b(?:session|env|toolu|msg)_[A-Za-z0-9]{3,}"),
     re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"),
     re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}\.[\w.-]{1,63}"),
@@ -86,10 +86,18 @@ def bump(notes, key, n=1):
 
 
 def scrub(text):
-    text = QUERY.sub(r"\1", str(text)[:MAX_TEXT])
+    """Redact secret and id shapes. Invisible characters go first, so a token split by one still matches."""
+    text = unicodedata.normalize("NFKC", str(text)[:MAX_TEXT])
+    text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Cf", "Cs", "Co", "Cn", "Zl", "Zp"))
+    text = QUERY.sub(r"\1", text)
     for pattern in PATTERNS:
         text = pattern.sub("[redacted]", text)
     return text
+
+
+def word(text, n):
+    """A name from the data, as lower-case letters, digits, _ and - only: safe outside inline code."""
+    return re.sub(r"[^a-z0-9_-]", "", str(text).lower())[:n] or "?"
 
 
 def clean(text, n=CELL):
@@ -298,7 +306,7 @@ def event(item, notes):
     if isinstance(inner, dict):
         fields.update(inner)
     if kind not in EVENT_KINDS:
-        bump(notes, "events of an unknown kind (" + clean(scrub(kind), 20) + ")")
+        bump(notes, "events of an unknown kind (" + word(kind, 20) + ")")
         return None
     uuid = item[kind].get("uuid")
     return kind, when, uuid if isinstance(uuid, str) else None, fields
@@ -351,7 +359,7 @@ def owner_text(ev, notes):
     if kind_of in OTHER_ORIGINS:
         return None
     if kind_of is not None and kind_of not in OWNER_ORIGINS:
-        bump(notes, "messages of an unknown origin (" + clean(scrub(kind_of), 30) + ")")
+        bump(notes, "messages of an unknown origin (" + word(kind_of, 30) + ")")
         return None
     return text
 
@@ -374,7 +382,7 @@ def statements(text):
         for piece in SENT.split(line):
             norm = unicodedata.normalize("NFKC", piece).lower()
             words = TOKEN.findall(re.sub(r"#\d+", "#n", URL.sub(r"\1", norm)))
-            words = frozenset(w for w in words if w not in STOP)
+            words = frozenset(sorted(w for w in words if w not in STOP)[:60])  # bounded, so clustering stays fast
             if len(words) >= 4:
                 out.append((piece.strip(), words))
     return out[:PER_MESSAGE]
@@ -491,7 +499,8 @@ def permission_module(notes):
     top, found = os.path.dirname(here), []
     tail = os.path.join("skills", "permissions", "scripts", "permissions.py")
     found += [os.path.join(top, "permissions", tail)]
-    found += sorted(glob.glob(os.path.join(glob.escape(os.path.dirname(top)), "permissions", "*", tail)))
+    cached = glob.glob(os.path.join(glob.escape(os.path.dirname(top)), "permissions", "*", tail))
+    found += sorted(cached, key=lambda path: ([int(n) for n in re.findall(r"\d+", path.split(os.sep)[-5])], path), reverse=True)
     for path in found:
         if os.path.isfile(path):
             sys.dont_write_bytecode = True  # importing must not write a cache file
@@ -597,7 +606,7 @@ def calls(args):
     out = []
     for why, r in first:
         def add(series, tool, args, count):
-            out.append(json.dumps({"why": why, "title": clean(scrub(r["title"]), 50), "tool": tool, "args": args,
+            out.append(json.dumps({"why": why, "title": scrub(clean(r["title"], 200))[:50], "tool": tool, "args": args,
                                    "save": os.path.join(path, "events", r["id"], series + "-1.json"), "pages": count}))
         ask = {"session_id": r["id"]}
         if why in ("pinned", "dispatcher", "hand-started"):
@@ -656,13 +665,13 @@ def owner_messages(rows, evs, notes):
             if series == "U" and not ev[3].get("isCompactSummary"):
                 text = owner_text(ev, notes)
                 if text is not None:
-                    texts.append((ev[1], sid, text))
+                    texts.append((ev[1], sid, scrub(text)))
             else:
                 text = contents(ev[3])[0] or notice(ev[3])
                 key = (sid, ev[2] or (ev[1], text))  # the same summary event in the U and B listings is one message list
                 if key not in listed:
                     listed.add(key)
-                    lists += [(ev[1], sid, line) for line in summary_list(text)]
+                    lists += [(ev[1], sid, scrub(line)) for line in summary_list(text)]
     return sorted(texts), sorted(lists)
 
 
@@ -684,7 +693,7 @@ def repeats_of(texts, lists, public, notes):
         items = items[:MAX_STATEMENTS]
     out = []
     for g in cluster(items):
-        top = sorted(g["count"], key=lambda w: (-g["count"][w], w))[:3]
+        top = [w for w in sorted(g["count"], key=lambda w: (-g["count"][w], w)) if len(w) < 16 and not re.search(r"\d{5}", w)][:3]
         out.append((len(g["msgs"]), g["last"], " ".join(top) if public else g["texts"][0], len(g["sessions"]), fix_class(g["texts"])))
     if len(short) >= 2:
         out.append((len(short), max(s[0] for s in short), "short approvals (yes, ok, go)", len({s[1] for s in short}), "permission"))
