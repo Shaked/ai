@@ -23,6 +23,10 @@
     {
       "name": "telegram-updates",
       "source": "./plugins/telegram-updates"
+    },
+    {
+      "name": "permissions",
+      "source": "./plugins/permissions"
     }
   ],
   "metadata": {

@@ -1,0 +1,9 @@
+{
+  "name": "permissions",
+  "version": "0.1.0",
+  "description": "Read-only shell commands and read-only database queries never prompt the owner. A PreToolUse hook only allows or falls through; it never denies. Active only after setup writes the owner's rules.",
+  "author": {
+    "name": "Shaked"
+  },
+  "skills": "./skills/"
+}

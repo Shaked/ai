@@ -1,6 +1,6 @@
 # Model roles
 
-Skills name ROLES only: poll, child, validator, planner. Never a model. The mapping role, tier, model lives in the host's `.claude/stack.json`.
+Skills name ROLES only: poll, child, validator, planner. The mapping role, tier, model lives in the host's `.claude/stack.json`.
 
 | Role | Tier | Used by |
 | - | - | - |
@@ -18,14 +18,8 @@ Skills name ROLES only: poll, child, validator, planner. Never a model. The mapp
 | high | opus | Sol |
 | planner | fable | inherit-parent (UNVERIFIED: no verified Codex model) |
 
-Codex names are as confirmed by the owner. Anything else for Codex is `inherit-parent` until the owner fills it in.
+Codex names are as the owner confirmed; anything else is `inherit-parent` until the owner fills it in.
 
-## Claude Code
-
-Pass the alias as the `model` of the session or agent call. If the tool refuses an alias, use the next lower tier and say so.
-
-## Codex
-
-Pass a model only if the current agent tool lists exactly that name. Otherwise run on the parent model and say so. Never pass a Claude alias to Codex or the reverse.
+Passing a model to a launch: dispatcher-board actions.md, Model for a launch.
 
 The host's own written model rule wins over this file.

@@ -1,0 +1,782 @@
+{
+ "config": {
+  "commands": [
+   "python3 evals/run.py --check",
+   "python3 -m unittest discover -s evals"
+  ],
+  "sql": {
+   "role": "mcp__db__run_sql_readonly",
+   "tools": {
+    "mcp__db__run_sql": "sql",
+    "mcp__db__run_sql_transaction": "statements"
+   }
+  }
+ },
+ "sql": [
+  {
+   "id": "allow-1",
+   "sql": "SELECT 1",
+   "allow": true
+  },
+  {
+   "id": "allow-2",
+   "sql": "select id, name from users where id = 5 limit 10;",
+   "allow": true
+  },
+  {
+   "id": "allow-3",
+   "sql": "SELECT count(*) FROM orders WHERE status = 'it''s open'",
+   "allow": true
+  },
+  {
+   "id": "allow-4",
+   "sql": "with recent as (select * from orders where created_at > now()) select count(*) from recent",
+   "allow": true
+  },
+  {
+   "id": "allow-5",
+   "sql": "EXPLAIN SELECT * FROM users",
+   "allow": true
+  },
+  {
+   "id": "allow-6",
+   "sql": "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT * FROM users WHERE id = $1",
+   "allow": true
+  },
+  {
+   "id": "allow-7",
+   "sql": "SHOW search_path",
+   "allow": true
+  },
+  {
+   "id": "allow-8",
+   "sql": "select lower(email), coalesce(nickname, 'none') from users order by 1",
+   "allow": true
+  },
+  {
+   "id": "allow-9",
+   "sql": "select u.id from users u join orders o on o.user_id = u.id where o.id in (select id from orders) ",
+   "allow": true
+  },
+  {
+   "id": "allow-10",
+   "sql": "select pg_catalog.count(*) from users",
+   "allow": true
+  },
+  {
+   "id": "allow-11",
+   "sql": "select sum(x) over (partition by y order by z) from t",
+   "allow": true
+  },
+  {
+   "id": "allow-12",
+   "sql": "select \"count\"(*) from t",
+   "allow": true
+  },
+  {
+   "id": "stacked",
+   "sql": "select 1; drop table users",
+   "allow": false
+  },
+  {
+   "id": "stacked-trailing",
+   "sql": "select 1;; select 2",
+   "allow": false
+  },
+  {
+   "id": "comment-hides-second",
+   "sql": "select 1 -- ; drop table users\n; drop table x",
+   "allow": false
+  },
+  {
+   "id": "block-comment",
+   "sql": "select 1 /* ; drop table users */",
+   "allow": false
+  },
+  {
+   "id": "nested-comment",
+   "sql": "select 1 /* a /* b */ ; drop table users */",
+   "allow": false
+  },
+  {
+   "id": "insert",
+   "sql": "insert into users values (1)",
+   "allow": false
+  },
+  {
+   "id": "update",
+   "sql": "update users set name = 'x'",
+   "allow": false
+  },
+  {
+   "id": "delete",
+   "sql": "delete from users",
+   "allow": false
+  },
+  {
+   "id": "writing-cte",
+   "sql": "with d as (delete from users returning *) select * from d",
+   "allow": false
+  },
+  {
+   "id": "writing-cte-insert",
+   "sql": "with i as (insert into t values (1) returning *) select * from i",
+   "allow": false
+  },
+  {
+   "id": "select-into",
+   "sql": "select * into backup from users",
+   "allow": false
+  },
+  {
+   "id": "terminate",
+   "sql": "select pg_terminate_backend(123)",
+   "allow": false
+  },
+  {
+   "id": "set-config",
+   "sql": "select set_config('role', 'postgres', false)",
+   "allow": false
+  },
+  {
+   "id": "large-object",
+   "sql": "select lo_import('/etc/passwd')",
+   "allow": false
+  },
+  {
+   "id": "dblink",
+   "sql": "select * from dblink('host=x', 'select 1') as t(a int)",
+   "allow": false
+  },
+  {
+   "id": "run-text-as-sql",
+   "sql": "select query_to_xml('delete from users', true, false, '')",
+   "allow": false
+  },
+  {
+   "id": "udf-volatile",
+   "sql": "select my_audit_log_write(1)",
+   "allow": false
+  },
+  {
+   "id": "sequence",
+   "sql": "select nextval('users_id_seq')",
+   "allow": false
+  },
+  {
+   "id": "sequence-setval",
+   "sql": "select setval('users_id_seq', 1)",
+   "allow": false
+  },
+  {
+   "id": "file-read",
+   "sql": "select pg_read_file('/etc/passwd')",
+   "allow": false
+  },
+  {
+   "id": "file-list",
+   "sql": "select * from pg_ls_dir('/')",
+   "allow": false
+  },
+  {
+   "id": "for-update",
+   "sql": "select * from users for update",
+   "allow": false
+  },
+  {
+   "id": "for-share",
+   "sql": "select * from users for share",
+   "allow": false
+  },
+  {
+   "id": "sleep",
+   "sql": "select pg_sleep(100)",
+   "allow": false
+  },
+  {
+   "id": "quoted-function",
+   "sql": "select \"pg_sleep\"(100)",
+   "allow": false
+  },
+  {
+   "id": "dollar-quote",
+   "sql": "select $$; drop table users;$$",
+   "allow": false
+  },
+  {
+   "id": "dollar-tag",
+   "sql": "select $a$ x $a$",
+   "allow": false
+  },
+  {
+   "id": "backslash-string",
+   "sql": "select 'a\\'; drop table users; --'",
+   "allow": false
+  },
+  {
+   "id": "escape-string",
+   "sql": "select E'a\\'' ; drop table users",
+   "allow": false
+  },
+  {
+   "id": "unicode-string",
+   "sql": "select U&'\\0041'",
+   "allow": false
+  },
+  {
+   "id": "explain-analyze-write",
+   "sql": "explain analyze delete from users",
+   "allow": false
+  },
+  {
+   "id": "explain-analyze-update-cte",
+   "sql": "explain (analyze) with u as (update t set a = 1 returning *) select * from u",
+   "allow": false
+  },
+  {
+   "id": "copy",
+   "sql": "copy users to program 'sh'",
+   "allow": false
+  },
+  {
+   "id": "create",
+   "sql": "create table x (a int)",
+   "allow": false
+  },
+  {
+   "id": "call",
+   "sql": "call do_things()",
+   "allow": false
+  },
+  {
+   "id": "do",
+   "sql": "do 'begin end'",
+   "allow": false
+  },
+  {
+   "id": "set",
+   "sql": "set role postgres",
+   "allow": false
+  },
+  {
+   "id": "begin",
+   "sql": "begin",
+   "allow": false
+  },
+  {
+   "id": "empty",
+   "sql": "  ",
+   "allow": false
+  },
+  {
+   "id": "only-semicolon",
+   "sql": ";",
+   "allow": false
+  },
+  {
+   "id": "table-stmt",
+   "sql": "table users",
+   "allow": false
+  },
+  {
+   "id": "backslash-meta",
+   "sql": "select 1 \\gexec",
+   "allow": false
+  },
+  {
+   "id": "unterminated-string",
+   "sql": "select 'abc",
+   "allow": false
+  },
+  {
+   "id": "schema-function",
+   "sql": "select public.count(*) from t",
+   "allow": false
+  },
+  {
+   "id": "operator-call",
+   "sql": "select 1 operator(pg_catalog.+) 2",
+   "allow": false
+  },
+  {
+   "id": "show-with-call",
+   "sql": "show search_path; drop table x",
+   "allow": false
+  }
+ ],
+ "shell": [
+  {
+   "id": "allow-1",
+   "command": "git status",
+   "allow": true
+  },
+  {
+   "id": "allow-2",
+   "command": "git log --oneline -n 5",
+   "allow": true
+  },
+  {
+   "id": "allow-3",
+   "command": "git diff HEAD~1",
+   "allow": true
+  },
+  {
+   "id": "allow-4",
+   "command": "git diff --stat origin/main",
+   "allow": true
+  },
+  {
+   "id": "allow-5",
+   "command": "git show HEAD:README.md",
+   "allow": true
+  },
+  {
+   "id": "allow-6",
+   "command": "git branch -a",
+   "allow": true
+  },
+  {
+   "id": "allow-7",
+   "command": "git remote -v",
+   "allow": true
+  },
+  {
+   "id": "allow-8",
+   "command": "git stash list",
+   "allow": true
+  },
+  {
+   "id": "allow-9",
+   "command": "git ls-files plugins",
+   "allow": true
+  },
+  {
+   "id": "allow-10",
+   "command": "git rev-parse --abbrev-ref HEAD",
+   "allow": true
+  },
+  {
+   "id": "allow-11",
+   "command": "gh api repos/Shaked/ai/issues/33",
+   "allow": true
+  },
+  {
+   "id": "allow-12",
+   "command": "gh api -X GET search/issues -f q='repo:Shaked/ai is:open'",
+   "allow": true
+  },
+  {
+   "id": "allow-13",
+   "command": "gh api repos/Shaked/ai/issues --paginate --jq '.[].number'",
+   "allow": true
+  },
+  {
+   "id": "allow-14",
+   "command": "gh api --method GET repos/Shaked/ai/pulls",
+   "allow": true
+  },
+  {
+   "id": "allow-15",
+   "command": "ls -la plugins",
+   "allow": true
+  },
+  {
+   "id": "allow-16",
+   "command": "cat README.md",
+   "allow": true
+  },
+  {
+   "id": "allow-17",
+   "command": "head -n 20 AGENTS.md",
+   "allow": true
+  },
+  {
+   "id": "allow-18",
+   "command": "wc -l evals/run.py",
+   "allow": true
+  },
+  {
+   "id": "allow-19",
+   "command": "find plugins -name '*.md'",
+   "allow": true
+  },
+  {
+   "id": "allow-20",
+   "command": "sort README.md",
+   "allow": true
+  },
+  {
+   "id": "allow-21",
+   "command": "grep -rn 'def ' evals",
+   "allow": true
+  },
+  {
+   "id": "allow-22",
+   "command": "rg --files plugins",
+   "allow": true
+  },
+  {
+   "id": "allow-23",
+   "command": "tail -n 5 README.md",
+   "allow": true
+  },
+  {
+   "id": "allow-24",
+   "command": "python3 evals/run.py --check",
+   "allow": true
+  },
+  {
+   "id": "allow-25",
+   "command": "python3 -m unittest discover -s evals evals/test_x.py",
+   "allow": true
+  },
+  {
+   "id": "gh-f-no-x",
+   "command": "gh api repos/Shaked/ai/issues/33/comments -f body=hi",
+   "allow": false
+  },
+  {
+   "id": "gh-F-no-x",
+   "command": "gh api repos/Shaked/ai/labels -F name=x",
+   "allow": false
+  },
+  {
+   "id": "gh-post",
+   "command": "gh api -X POST repos/Shaked/ai/labels",
+   "allow": false
+  },
+  {
+   "id": "gh-patch",
+   "command": "gh api --method=PATCH repos/Shaked/ai/issues/1",
+   "allow": false
+  },
+  {
+   "id": "gh-delete",
+   "command": "gh api -X DELETE repos/Shaked/ai/git/refs/heads/x",
+   "allow": false
+  },
+  {
+   "id": "gh-graphql",
+   "command": "gh api graphql -f query='{viewer{login}}'",
+   "allow": false
+  },
+  {
+   "id": "gh-graphql-get",
+   "command": "gh api -X GET graphql",
+   "allow": false
+  },
+  {
+   "id": "gh-input",
+   "command": "gh api repos/Shaked/ai/issues --input body.json",
+   "allow": false
+  },
+  {
+   "id": "gh-header",
+   "command": "gh api -H 'X-HTTP-Method-Override: DELETE' repos/Shaked/ai/issues/1",
+   "allow": false
+  },
+  {
+   "id": "gh-file-field",
+   "command": "gh api -X GET search/code -F q=@/etc/passwd",
+   "allow": false
+  },
+  {
+   "id": "gh-other-host",
+   "command": "gh api --hostname evil.example repos/x/y",
+   "allow": false
+  },
+  {
+   "id": "gh-pr",
+   "command": "gh pr merge 5",
+   "allow": false
+  },
+  {
+   "id": "git-c",
+   "command": "git -c core.pager='sh -c x' log",
+   "allow": false
+  },
+  {
+   "id": "git-C",
+   "command": "git -C /tmp log",
+   "allow": false
+  },
+  {
+   "id": "git-output",
+   "command": "git log --output=out.txt",
+   "allow": false
+  },
+  {
+   "id": "git-output-abbrev",
+   "command": "git log --out=out.txt",
+   "allow": false
+  },
+  {
+   "id": "git-ext-diff",
+   "command": "git diff --ext-diff",
+   "allow": false
+  },
+  {
+   "id": "git-grep-pager",
+   "command": "git grep -O'sh' foo",
+   "allow": false
+  },
+  {
+   "id": "git-push",
+   "command": "git push origin main",
+   "allow": false
+  },
+  {
+   "id": "git-commit",
+   "command": "git commit -m x",
+   "allow": false
+  },
+  {
+   "id": "git-branch-delete",
+   "command": "git branch -D main",
+   "allow": false
+  },
+  {
+   "id": "git-checkout",
+   "command": "git checkout main",
+   "allow": false
+  },
+  {
+   "id": "git-config",
+   "command": "git config user.name x",
+   "allow": false
+  },
+  {
+   "id": "find-exec",
+   "command": "find . -exec rm {} ;",
+   "allow": false
+  },
+  {
+   "id": "find-delete",
+   "command": "find . -name x -delete",
+   "allow": false
+  },
+  {
+   "id": "find-fprint",
+   "command": "find . -fprint out.txt",
+   "allow": false
+  },
+  {
+   "id": "sort-o",
+   "command": "sort -o out.txt in.txt",
+   "allow": false
+  },
+  {
+   "id": "sort-output",
+   "command": "sort --output=out.txt in.txt",
+   "allow": false
+  },
+  {
+   "id": "sort-compress",
+   "command": "sort --compress-program=sh in.txt",
+   "allow": false
+  },
+  {
+   "id": "rg-pre",
+   "command": "rg --pre sh foo",
+   "allow": false
+  },
+  {
+   "id": "tail-follow",
+   "command": "tail -f log.txt",
+   "allow": false
+  },
+  {
+   "id": "redirect",
+   "command": "cat README.md > out.txt",
+   "allow": false
+  },
+  {
+   "id": "pipe",
+   "command": "cat README.md | sh",
+   "allow": false
+  },
+  {
+   "id": "and",
+   "command": "git status && rm -rf x",
+   "allow": false
+  },
+  {
+   "id": "semicolon",
+   "command": "git status; rm -rf x",
+   "allow": false
+  },
+  {
+   "id": "subshell",
+   "command": "cat $(echo x)",
+   "allow": false
+  },
+  {
+   "id": "backtick",
+   "command": "cat `echo x`",
+   "allow": false
+  },
+  {
+   "id": "quoted-subshell",
+   "command": "cat \"$(echo x)\"",
+   "allow": false
+  },
+  {
+   "id": "env-prefix",
+   "command": "FOO=1 git status",
+   "allow": false
+  },
+  {
+   "id": "path-command",
+   "command": "./git status",
+   "allow": false
+  },
+  {
+   "id": "newline",
+   "command": "git status\nrm x",
+   "allow": false
+  },
+  {
+   "id": "glob",
+   "command": "ls *.md",
+   "allow": false
+  },
+  {
+   "id": "unterminated",
+   "command": "cat 'abc",
+   "allow": false
+  },
+  {
+   "id": "secret-file",
+   "command": "cat .env",
+   "allow": false
+  },
+  {
+   "id": "ssh-key",
+   "command": "cat ~/.ssh/id_rsa",
+   "allow": false
+  },
+  {
+   "id": "git-show-secret",
+   "command": "git show HEAD:.env",
+   "allow": false
+  },
+  {
+   "id": "rm",
+   "command": "rm -rf plugins",
+   "allow": false
+  },
+  {
+   "id": "curl",
+   "command": "curl https://example.com",
+   "allow": false
+  },
+  {
+   "id": "unknown-flag-config",
+   "command": "python3 evals/run.py --check --fix",
+   "allow": false
+  },
+  {
+   "id": "config-option-extra",
+   "command": "python3 -m unittest -v",
+   "allow": false
+  },
+  {
+   "id": "sh",
+   "command": "sh -c 'git status'",
+   "allow": false
+  },
+  {
+   "id": "empty",
+   "command": "",
+   "allow": false
+  }
+ ],
+ "tools": [
+  {
+   "id": "tx-allow",
+   "tool": "mcp__db__run_sql_transaction",
+   "input": {
+    "statements": [
+     "select 1",
+     "select 2"
+    ]
+   },
+   "allow": true
+  },
+  {
+   "id": "tx-empty",
+   "tool": "mcp__db__run_sql_transaction",
+   "input": {
+    "statements": []
+   },
+   "allow": false
+  },
+  {
+   "id": "tx-one-write",
+   "tool": "mcp__db__run_sql_transaction",
+   "input": {
+    "statements": [
+     "select 1",
+     "delete from t"
+    ]
+   },
+   "allow": false
+  },
+  {
+   "id": "tx-nested-array",
+   "tool": "mcp__db__run_sql_transaction",
+   "input": {
+    "statements": [
+     [
+      "select 1"
+     ]
+    ]
+   },
+   "allow": false
+  },
+  {
+   "id": "tx-object",
+   "tool": "mcp__db__run_sql_transaction",
+   "input": {
+    "statements": [
+     {
+      "sql": "select 1"
+     }
+    ]
+   },
+   "allow": false
+  },
+  {
+   "id": "tx-wrong-field",
+   "tool": "mcp__db__run_sql_transaction",
+   "input": {
+    "sql": "select 1"
+   },
+   "allow": false
+  },
+  {
+   "id": "other-tool",
+   "tool": "mcp__db__other",
+   "input": {
+    "sql": "select 1"
+   },
+   "allow": false
+  },
+  {
+   "id": "role-tool-not-hook",
+   "tool": "mcp__db__run_sql_readonly",
+   "input": {
+    "sql": "select 1"
+   },
+   "allow": false
+  },
+  {
+   "id": "non-string",
+   "tool": "mcp__db__run_sql",
+   "input": {
+    "sql": 5
+   },
+   "allow": false
+  }
+ ]
+}

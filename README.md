@@ -102,6 +102,19 @@ codex plugin marketplace add Shaked/ai
 codex plugin add telegram-updates@shaked-plugins
 ```
 
+## Permissions
+
+[Permissions](plugins/permissions/skills/permissions/SKILL.md) lets read-only shell commands and read-only database queries run without a prompt. A `PreToolUse` hook only allows or falls through, never denies, and does nothing until `setup` writes `.claude/permissions.json` after the owner says yes. The first design for SQL is a read-only database role; the statement parser is a fallback.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install permissions@shaked-plugins
+```
+
+**Codex** has no hook; the skill prints prefix rules for the owner to add by hand.
+
 ## Local evals
 
 Sign in to Codex and Claude Code, then run `pre-commit install` with [pre-commit](https://pre-commit.com/#installation) installed. The hook runs for staged plugin, marketplace, or eval changes. Run `python3 evals/run.py` anytime and see `results.json` for the results.

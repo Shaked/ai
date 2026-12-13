@@ -32,9 +32,9 @@ For a choice the owner may want to stop (start, park, reorder, risky merge), pos
 
 Resolve the role's `models` value as config.md says.
 
-- Claude Code child session: pass the resolved alias as `model` to the session-creating tool. Pass effort only when the owner asked for a level. If the tool refuses the alias, use the next lower tier and say so in the board row.
+- Claude Code child session: pass the resolved alias as `model` to the session-creating tool; effort only when the owner asked. If the tool refuses it, use the next lower tier and say so in the board row.
 - Sub-agent (validator, poll): the same alias in the agent call's model field.
-- Codex: read `.agents/stack-models.md`. Pass a model only if the agent tool lists exactly that name; otherwise run on the parent model and say so. Never pass a Claude alias to Codex or the reverse.
+- Codex: read `.agents/stack-models.md`. Pass a model only if the agent tool lists exactly that name; otherwise run on the parent model and say so. Never mix Claude aliases and Codex names.
 
 The board row Model and every handoff name the role and the model that really ran (`get_session` shows it).
 

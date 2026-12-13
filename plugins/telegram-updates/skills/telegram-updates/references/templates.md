@@ -9,7 +9,7 @@ Needs you: <one action>          (only when something is needed)
 <other links on one line>        (only when given)
 ```
 
-A line with nothing to say is left out. Text is HTML-escaped; control characters are removed. A link becomes plain text unless it is plain `https://` (no user, port, space or backslash) on an allowed host ([config.md](config.md)). E-mail addresses, `@logins`, the owner's login, local paths, long numbers and token-shaped strings are replaced with `[email]`, `[user]`, `[path]`, `[number]` or `[hidden]`.
+A line with nothing to say is left out. Text is HTML-escaped; control characters are removed. A link becomes plain text unless it is plain `https://` (no user, port, space or backslash) on an allowed host ([config.md](config.md)). E-mail addresses, `@logins`, the owner's login, local paths, long numbers and token-shaped strings become `[email]`, `[user]`, `[path]`, `[number]` or `[hidden]`.
 
 ## status ✅
 
@@ -48,4 +48,4 @@ Needs you: <first step>          (left out when agents handle it)
 
 ## Plain text
 
-The same lines without HTML; a link shows as `<label> <url>`. It is sent only when Telegram rejects the HTML (HTTP 400 parse error).
+The same lines without HTML; a link shows as `<label> <url>`. Sent only when Telegram rejects the HTML (HTTP 400).
