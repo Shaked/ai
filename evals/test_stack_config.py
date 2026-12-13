@@ -302,25 +302,28 @@ class PluginFilesTest(unittest.TestCase):
         self.assertNotIn("status", members["telegram-updates"])
 
     def test_dry_run_uses_direct_transport_config(self):
-        text = (PLUGIN / "skills/setup/references/steps.md").read_text()
+        text = (PLUGIN / "skills/setup/references/telegram.md").read_text()
         line = next(l for l in text.splitlines() if "NOTIFY_DRY_RUN=1" in l)
         self.assertIn("--config", line)
         self.assertIn('"transport": "direct"', text)
         self.assertIn('"enabled": true', text)
 
-    def test_install_field_is_claude_only_in_skill(self):
-        text = (PLUGIN / "skills/setup/SKILL.md").read_text()
-        self.assertIn("on Codex print its `source` and ask", text)
-        self.assertIn("'\\''", text)
-        self.assertIn("Without a board, create only the default names", text)
+    def test_install_field_is_claude_only_in_steps(self):
+        members = (PLUGIN / "skills/setup/references/members.md").read_text()
+        self.assertIn("on Codex print its `source` and ask", members)
+        init = (PLUGIN / "skills/setup/references/init.md").read_text()
+        self.assertIn("'\\''", init)
+        labels = (PLUGIN / "skills/setup/references/labels.md").read_text()
+        self.assertIn("Without a board, create only the default names", labels)
 
     def test_steps_set_notify_only_when_named(self):
-        text = (PLUGIN / "skills/setup/references/steps.md").read_text()
+        text = (PLUGIN / "skills/setup/references/telegram.md").read_text()
         self.assertIn("`notify`", text)
         self.assertIn("only when the owner names `label` or `workflow`", text)
 
     def test_skill_commands_single_quote_placeholders(self):
-        text = (PLUGIN / "skills/setup/SKILL.md").read_text()
+        # Commands now live in the step files that SKILL.md links to, so scan them all.
+        text = "\n".join(path.read_text() for path in sorted((PLUGIN / "skills/setup").rglob("*.md")))
         commands = [l for l in text.splitlines() if "stack-config.py" in l or "notify.py" in l]
         self.assertTrue(commands)
         for line in commands:
