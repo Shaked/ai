@@ -8,3 +8,4 @@ Report one line per member: installed, version, loaded (skills in this session's
 Then `ok` or the `ERR:config` lines, files written, and what the owner must still do.
 For `ERR:requires missing <names>`, print the `install` or `source` of the entry that names it.
 `ERR:members`: rerun `session` (`permissions`: [permissions.md](permissions.md)), or on the owner's yes remove the extra `.claude/settings.json` line.
+Then `agents-md` (`--path` default `AGENTS.md`): report its `words` and `repeats` lines. For repeats, show `--trim` as a diff and write `AGENTS.md` only on the owner's yes in this turn.
