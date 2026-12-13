@@ -8,7 +8,7 @@ Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Ot
 | `tokenEnv` | `TELEGRAM_BOT_TOKEN` | NAME of the variable holding the bot token; must start with `TELEGRAM_`. |
 | `chatEnv` | `TELEGRAM_CHAT_ID` | NAME of the variable holding the chat id; must start with `TELEGRAM_`. |
 | `appName` | repository name | Shown in bold, cut to 40. |
-| `siteUrl`, `previewUrl` | none | https only; their hosts join the link allowlist. |
+| `siteUrl`, `previewUrl` | none | https only, no trailing dot (`example.com.` is `ERR:config`); their hosts join the link allowlist. |
 | `transport` | `actions` | `direct` sends and keeps local state for rate and dedupe. `actions` runs in a workflow and reads the workflow's own runs instead ([rules.md](rules.md)). |
 | `kinds` | needs-you, incident on; deploy, preview, handoff, alert, status off | Which kinds send. `deploy` is production-live status; unset, it follows `status` (older configs). |
 | `labels` | `{}` | `needsYou` (default `owner`) and `parked` (default `parked`) label names for `needs_you.py`. |
