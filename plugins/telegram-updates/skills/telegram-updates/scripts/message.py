@@ -21,7 +21,7 @@ STATUS_HEADLINES = {
     "review-started": "Review started", "pr-merged": "PR merged",
     "release-published": "Release published", "issue-closed": "Issue closed",
 }
-ASK_HEADLINES = {"issue": "An issue needs you", "pr": "A PR needs you"}  # the flags never read config here; a message file may (headlines[kind])
+ASK_HEADLINES = {"issue": "An issue needs you", "pr": "A PR needs you"}  # the flags use only these; a message file may also use headlines[<kind>]
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 INVISIBLE = re.compile(r"[­؜᠎​-‏‪-‮⁠-⁩﻿]")
 SCRUB = [
