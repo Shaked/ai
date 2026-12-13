@@ -151,6 +151,8 @@ class Decision(unittest.TestCase):
                            ("[dispatcher]\n" + new, "Search ships behind a flag: checked."),
                            ("[dispatcher] " + new, "Search ships behind a flag: checked."),
                            ("[dispatcher]\n" + old, "Search ships behind a flag."),
+                           ("[dispatcher] " + steps, "Search ships behind a flag: checked."),
+                           ("[PR 5](u) merged.\n" + new, "PR 5 merged."),
                            ("Nothing needed from you.\n<details>\nx\n</details>" + footer, "Nothing needed from you.")):
             with self.subTest(body=body[:30]):
                 rows = timeline([["commented", 0, TABLE["owner"], body]])
