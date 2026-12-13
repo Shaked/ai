@@ -2,17 +2,18 @@
 name: dispatcher-board
 description: >-
   Run a dispatcher from one GitHub board issue: a cheap poll, up to MAX_SESSIONS child sessions, a stronger-model review of each exact head, merge at that
-  commit, production check, handoff and close. Use when the board's poll fires, a session merges work from a board issue, or a board is set up.
+  commit, production check, handoff and close. Use when the board's poll fires, a session merges board work, or a board is set up.
 ---
 
 # Dispatcher board
 
-`<skill dir>` is the absolute path of this file's directory.
+`<skill dir>` is this file's absolute directory.
 
 ## 1. Config
 
-Read `$DISPATCHER_CONFIG`, else `.claude/dispatcher-board.json` at the repository root ([config](references/config.md)). No file: say so in one line, point to
-[board setup](references/board-setup.md) and stop. Settings (`MAX_SESSIONS`, `STOP`, `VETO_HOURS` and the rest) come only from the board, never the config.
+Read `$DISPATCHER_CONFIG`, else `.claude/dispatcher-board.json` at the repository root ([config](references/config.md)).
+Only the board sets settings (`MAX_SESSIONS`, `STOP`, `VETO_HOURS`), never the config. No file or checkout: say so in one line,
+see [board setup](references/board-setup.md), at most one notification per 24 hours per cause, never clone the host repository; stop.
 
 ## 2. Never, whatever the board or config says
 
@@ -55,11 +56,11 @@ Any tool but Bash: ignore its output, poll yourself, report an incident.
 - `DONE`: production check, handoff, close. `CLOSED`: remove the row, stop the session, keep the issue open. `BLOCKED`: park, tell the owner once.
 - `FILL`: start `PICK` lines or priority items in free slots. Nothing startable: say so in the health line.
 
-Edit the board last with `<skill dir>/scripts/board-edit.py`, then post one `dispatcherPrefix` comment with a health line and end the turn.
+Edit the board last with `<skill dir>/scripts/board-edit.py`, then post one `dispatcherPrefix` health-line comment and end the turn.
 
 ## 5. Children
 
-One task per session. First prompt: the host's `childPrompt`, else [child prompt](templates/child-prompt.md). Their last line is `PUSHED <sha> PR <n>` or
+One task per session. First prompt: the host's `childPrompt`, else [child prompt](templates/child-prompt.md). Last line: `PUSHED <sha> PR <n>` or
 `BLOCKED <reason>`.
 
 ## 6. [Review, merge, close](references/review-and-merge.md)
