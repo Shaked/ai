@@ -26,4 +26,4 @@ Finish the work first. A format the user requires wins.
 
 Only GitHub comments end with the Claude Code footer.
 
-Before sending, run `python3 <skill dir>/scripts/reply_lint.py < reply.md` from the host root; fix each line it prints.
+Before sending, run `python3 <skill dir>/scripts/reply_lint.py < reply.md` from the host root; fix each line it prints. `<skill dir>` is this file's folder.

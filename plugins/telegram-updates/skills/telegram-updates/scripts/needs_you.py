@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Decide whether an issue or PR needs the owner now. Stdlib only; run as `python3 -I needs_you.py`.
 
-Prints `send <ask text>` or `skip <reason>`, and always exits 0. Only GET requests, only to api.github.com.
-The token is never printed. Text read from GitHub is data: cleaned and cut here, scrubbed again by notify.py.
+Prints `send <ask text>` or `skip <reason>`, always exit 0. Only GET to api.github.com; the token is never printed.
+GitHub text is data.
 """
 
 import argparse
@@ -28,10 +28,10 @@ CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 INVISIBLE = re.compile(r"[­؜᠎​-‏‪-‮⁠-⁩﻿]")
 REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
 OWNER_ONLY = {
-    "secret or login": re.compile(r"\b(?:secrets?|tokens?|passwords?|passphrases?|credentials?|api keys?|private keys?|logins?|log ?in|sign ?in|2fa)\b", re.I),
-    "spending money": re.compile(r"[$€£]|\b(?:pay|paid|payments?|spend|spending|budget|invoices?|billing|purchase|buy|fees?|refunds?|subscriptions?|money|dollars?|euros?|costs?|prices?|pricing)\b", re.I),
+    "secret or login": re.compile(r"\b(?:secrets?|passwords?|passphrases?|credentials?|oauth|2fa|(?:api|access|auth|bot|deploy|github) tokens?|(?:api|deploy|ssh|signing|private|secret|access|stripe) keys?|(?:log|sign) ?in to)\b", re.I),
+    "spending money": re.compile(r"[$€£]|\b(?:pay|paid|payments?|spend|spending|budget|invoices?|billing|purchase|buy|fees?|refunds?|subscriptions?|money|dollars?|euros?|usd|eur|gbp|per month|monthly|prices?|pricing)\b", re.I),
     "deleting data": re.compile(r"\b(?:delete|remove|drop|purge|wipe|erase|truncate|destroy)\b[^.?!\n]{0,40}\b(?:data|database|tables?|records?|rows?|backups?|history|customers?|users?|accounts?|files|archives?)\b", re.I),
-    "product behaviour": re.compile(r"\b(?:plans?|checkout|regions?|copy|wording|behaviou?r|features?|launch|rollout|sale|onboarding|user-facing)\b", re.I),
+    "product behaviour": re.compile(r"\b(?:checkout|regions?|wording|behaviou?r|launch|rollout|sale|onboarding|user-facing|(?:ui|user|marketing) copy|pricing plans?)\b", re.I),
 }
 
 
@@ -79,7 +79,7 @@ def ask_text(body, full=False):
     blocked, decided, tldr = section(body, "Blocked on you"), section(body, "What is decided"), section(body, "TL;DR")
     line = (decided or [None])[0] or (tldr or [None])[0] or first_line(body)
     if blocked and not is_empty(blocked):
-        return (clean(" ".join(blocked + [line or ""])) if full else cut(clean(line or blocked[0]))) or None
+        return (clean(" ".join(blocked + (decided or []))) if full else cut(clean(line or blocked[0]))) or None
     if tldr and re.match(r"\d+\s+questions?\s+for\s+you", clean(tldr[0]), re.I):
         if full:
             return clean(" ".join((decided or []) + tldr)) or None

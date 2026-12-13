@@ -13,7 +13,7 @@ One short message per event, to the one chat the owner set up. `<skill dir>` is 
 
 | Kind | Emoji | When | Default |
 |---|---|---|---|
-| `deploy` | ✅ | production is live | off |
+| `deploy` | ✅ | production is live (`--kind status --headline-key deploy-live`) | off |
 | `status` | ✅ | preview ready, review started, PR merged, release published, issue closed | off |
 | `needs-you` | 🙋 | an ask names an owner-only class ([rules.md](references/rules.md)) | on |
 | `handoff` | 📦 | a handoff comment is posted | off |

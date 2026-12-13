@@ -4,7 +4,7 @@ Skip lines: [SKILL.md](../SKILL.md). A dry run reads the state or run list, neve
 
 ## When each kind is sent
 
-`needs-you` is sent only when `needs_you.py` prints `send <ask>`. A `handoff` line is the handoff comment's TL;DR first line. Unset, `deploy` follows `status`.
+`needs-you` is sent only when `needs_you.py` prints `send <ask>`. A `handoff` line is the handoff comment's TL;DR first line.
 
 ## The needs-you decision
 
@@ -14,7 +14,7 @@ Skip lines: [SKILL.md](../SKILL.md). A dry run reads the state or run list, neve
 2. `label removed`: the needs-you label (`labels.needsYou`, default `owner`) is not on it.
 3. `parked`: the parked label (`labels.parked`, default `parked`) is on it.
 4. `no open ask`: no agent comment (with the Claude Code footer) asks anything. An ask is a non-empty `## Blocked on you` section, a TL;DR starting `N questions for you`, a first line ending in `?`, or a PR body starting `Owner decision:`. The newest ask wins.
-5. `not owner-only`: the ask names no owner-only class (secret or login, spending money, deleting data, product behaviour). Nothing is sent; the consult role (`consult` in `.claude/stack.json`) decides.
+5. `not owner-only`: the ask names no owner-only class (secret or login, spending money, deleting data, product behaviour). Nothing is sent; the consult role (`roles.consult` in `.claude/stack.json`) decides.
 6. `answered`: after the ask, the owner commented, or an agent comment starts with a decision record (`Owner decision`, `Decision`, `Dispatcher decision`). With an owner set, a stranger's comment clears nothing, and only the owner or an app can write an agent comment. Any `[bot]` login is trusted as an author: do not add a workflow that posts comments quoting user text.
 7. `already announced`: an earlier label event after the ask ran its job to the end (below).
 
