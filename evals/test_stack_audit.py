@@ -699,6 +699,28 @@ class Report(unittest.TestCase):
         self.assertIn("def decide", (ROOT / "plugins/permissions/skills/permissions/scripts/permissions.py").read_text())
         self.assertNotIn("def decide", SCRIPT.read_text())  # no second copy of the policy
 
+    def test_prompts_with_the_same_text_but_different_verdicts_stay_apart(self):
+        tree = Tree(self)
+        tree.session("own")
+        tree.session("kid", parent="own", bucket="BLOCKED")
+        shown = "npm ci " + "pkg-aaaa " * 8  # the display text is cut at 60 characters, so both requests read the same
+        tree.page("kid", "R", [tree.ask("2026-12-12T01:00:00Z", "r1", command=shown.strip()), tree.ask("2026-12-12T02:00:00Z", "r2", command=shown + "; rm x"),
+                               tree.ask("2026-12-12T03:00:00Z", "r3", command=shown.strip())])
+        tree.write("root/.claude/permissions.json", json.dumps({"commands": ["npm ci"]}))
+        rows = table(tree.out(), "Prompts")
+        self.assertEqual([(r[1], r[2], r[3]) for r in rows], [("2", "yes", "covered"), ("1", "no", "permission")])
+
+    def test_summary_event_listed_in_both_series_counts_once(self):
+        sentence = "Always run the full test suite before you open a pull request."
+        tree = Tree(self)
+        tree.session("own")
+        summary = tree.item("user", "2026-12-11T01:00:00Z", isCompactSummary=True, message={"content": "All user messages:\n- %s\n" % sentence})
+        tree.page("own", "U", [summary])
+        tree.page("own", "B", [summary])
+        self.assertEqual(repeats(tree.out()), [])  # one summary event, one message: not a repeat
+        tree.page("own", "B", [tree.item("user", "2026-12-11T01:00:00Z", isCompactSummary=True, message={"content": "All user messages:\n- %s\n" % sentence})])
+        self.assertEqual(len(repeats(tree.out())), 1)  # two different summary events do say it twice
+
     def test_inventory_counts_allow_rules_without_values(self):
         out = self.report()
         self.assertIn("Allow rules (counts only): 3 in settings, 1 in local settings, 2 read-only commands in permissions.json", out)

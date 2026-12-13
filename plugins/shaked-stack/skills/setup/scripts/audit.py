@@ -648,7 +648,7 @@ def gather(rows, pages, start, notes):
 
 def owner_messages(rows, evs, notes):
     """(owner texts, summary-list texts) as (time, session, text). Only sessions with no parent: a child's first prompt is the dispatcher's."""
-    texts, lists = [], []
+    texts, lists, listed = [], [], set()
     for (sid, series), items in sorted(evs.items()):
         if series not in ("U", "B") or sid not in rows or rows[sid]["parent"]:
             continue
@@ -658,7 +658,11 @@ def owner_messages(rows, evs, notes):
                 if text is not None:
                     texts.append((ev[1], sid, text))
             else:
-                lists += [(ev[1], sid, line) for line in summary_list(contents(ev[3])[0] or notice(ev[3]))]
+                text = contents(ev[3])[0] or notice(ev[3])
+                key = (sid, ev[2] or (ev[1], text))  # the same summary event in the U and B listings is one message list
+                if key not in listed:
+                    listed.add(key)
+                    lists += [(ev[1], sid, line) for line in summary_list(text)]
     return sorted(texts), sorted(lists)
 
 
@@ -688,26 +692,29 @@ def repeats_of(texts, lists, public, notes):
 
 
 def prompts_of(evs, root, public, notes):
-    """Prompt rows (label, times, hook allows, fix class): each can_use_tool request, judged by the permissions member's decide()."""
-    seen = {}
+    """Prompt rows (label, times, hook allows, fix class): each can_use_tool request is judged by the permissions member's decide()
+    on its own input, then counted with the requests that share its text and verdict."""
+    asked = []
     for (sid, series), items in sorted(evs.items()):
         for ev in items:
             got = request(ev[3]) if ev[0] == "control_request" else None
             if got and isinstance(got[1], str):
-                key = tool_text(got[1], got[2])
-                seen.setdefault(key, [0, got[1], got[2]])[0] += 1
-    module, cfg = permission_module(notes) if seen else None, None
+                asked.append((tool_text(got[1], got[2]), got[1], got[2]))
+    module, cfg = permission_module(notes) if asked else None, None
     if module:
         doc, ok = read_json(os.path.join(root, ".claude/permissions.json"), {}, {"files": 0, "bytes": 0})
         cfg = config_of(doc) if ok else None
-    out = []
-    for (tool, cmd), (n, name, data) in sorted(seen.items(), key=lambda p: (-p[1][0], p[0])):
+    seen = {}
+    for shown, name, data in asked:
         verdict = "unknown"
         if module:
             try:
                 verdict = "yes" if cfg and module.decide(name, data, cfg) else "no"
             except Exception:
                 verdict = "no"
+        seen[shown + (verdict,)] = seen.get(shown + (verdict,), 0) + 1
+    out = []
+    for (tool, cmd, verdict), n in sorted(seen.items(), key=lambda p: (-p[1], p[0])):
         label = tool + " " + (re.sub(r"[^A-Za-z0-9_.-].*", "", cmd) if public else cmd)
         out.append((label.strip(), n, verdict, {"yes": "covered", "no": "permission"}.get(verdict, "todo")))
     return out
