@@ -26,7 +26,7 @@ A validator FAIL or `RED` sends the blocking items to the same session as one ro
 
 ## DECISION with veto
 
-For a choice the owner may want to stop (start, park, reorder, risky merge): post templates/decision-comment.md and `queued_add` the issue, `not_before` = now + `VETO_HOURS`. An owner comment `VETO <issue>` cancels it (`queued_remove`). Never for an owner question (owner-questions.md).
+For a choice the owner may want to stop (start, park, reorder): post templates/decision-comment.md and `queued_add` the issue, `not_before` = now + `VETO_HOURS`. An owner comment `VETO <issue>` cancels it (`queued_remove`). Never for an owner question (owner-questions.md).
 
 ## Model and effort for a launch
 
