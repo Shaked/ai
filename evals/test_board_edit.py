@@ -190,6 +190,10 @@ class BoardEditTest(unittest.TestCase):
             self.run_edit(self.body(EMPTY, []), {}, {"repo": "example/app", "notify": "telegram"})
         self.assertIn("ERR:config notify", e.exception.stderr)
 
+    def test_handover_tokens_is_a_known_key(self):
+        new, _ = self.run_edit(self.body(EMPTY, []), {}, {"repo": "example/app", "handoverTokens": 400000})
+        self.assertIn("board-state", new)
+
     def test_unknown_or_allow_config_keys_are_refused(self):
         for cfg in ({"repo": "example/app", "surprise": 1},
                     {"repo": "example/app", "deploy": {"allowAnything": True}},
