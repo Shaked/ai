@@ -7,6 +7,8 @@ import sys
 import tempfile
 import unittest
 
+import test_pointers
+
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins/shaked-stack"
 SCRIPT = PLUGIN / "skills/setup/scripts/stack-config.py"
@@ -732,6 +734,58 @@ class CloudPluginsTest(unittest.TestCase):
     def test_permissions_only_when_settings_enable_it(self):
         self.assertEqual(self.installs({"shaked-stack@shaked-plugins": True}), ["shaked-stack@shaked-plugins"])
         self.assertIn("permissions@shaked-plugins", self.installs({"permissions@shaked-plugins": True}))
+
+
+class PointedSkillsTest(unittest.TestCase):
+    """Every skill a file points at is found in both layouts, and named when it is gone."""
+
+    STACK = PLUGIN / "stack.json"
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.home = Path(self.dir.name) / "home"
+        self.data = Path(self.dir.name) / "data"
+        self.home.mkdir()
+        self.data.mkdir()
+        self.skills = sorted({(i["set"], n) for i in json.loads(self.STACK.read_text())["requires"] if "set" in i for n in i["skills"]})
+        self.pointed = sorted({(g, n) for _, g, n in test_pointers.pointers()} | {("mattpocock-skills", "to-spec")})
+
+    def skill_file(self, layout, group, name):
+        if layout == "claude":
+            base = self.home / ".claude/plugins/cache/cursor-plugins" / group / "0.0.0"
+        else:
+            base = self.data / "ai-deps/.state/codex/packages" / group / "0.0.0"
+        return base / "skills" / name / "SKILL.md"
+
+    def install(self, layout):
+        shutil.rmtree(self.home / ".claude", ignore_errors=True)
+        shutil.rmtree(self.data / "ai-deps", ignore_errors=True)
+        for group, name in self.skills:
+            f = self.skill_file(layout, group, name)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("x")
+        if layout == "claude":
+            listing = self.home / ".claude/plugins/installed_plugins.json"
+            listing.write_text(json.dumps({"plugins": {"pstack@cursor-plugins": [{}]}}))
+
+    def requires(self):
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "XDG_DATA_HOME": str(self.data)}
+        return run("requires", "--stack", str(self.STACK), env=env, cwd=self.dir.name)
+
+    def test_pointed_skills_are_required(self):
+        self.assertIn(("pstack", "ketchup"), self.pointed)
+        self.assertTrue(set(self.pointed) <= set(self.skills))
+
+    def test_each_pointed_skill_is_found_and_named_when_missing_in_both_layouts(self):
+        for layout in ("claude", "codex"):
+            for group, name in self.pointed:
+                with self.subTest(layout=layout, skill=f"{group}:{name}"):
+                    self.install(layout)
+                    self.assertEqual(self.requires(), (0, "ok\n"))
+                    gone = self.skill_file(layout, group, name)
+                    gone.unlink()
+                    self.assertEqual(self.requires(), (1, f"ERR:requires missing {group}:{name}\n"))
 
 
 class DanglingLinkTest(unittest.TestCase):
