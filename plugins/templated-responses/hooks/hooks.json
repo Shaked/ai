@@ -1,0 +1,25 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/skills/templated-responses/scripts/reply_hook.py\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*[Tt][Ee][Ll][Ee][Gg][Rr][Aa][Mm].*|mcp__.*[Gg][Ii][Tt][Hh][Uu][Bb].*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/skills/templated-responses/scripts/reply_hook.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

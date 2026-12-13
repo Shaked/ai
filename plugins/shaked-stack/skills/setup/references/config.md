@@ -11,7 +11,7 @@ Written by `stack-config.py init`. These keys and no others:
 | roles | role to `{tier, effort, fallback}`: poll, child, validator, planner, consult, design |
 | tiers | tier to `{claude, codex}`; both keys are required |
 | telegram | `{"enabled": false}`; `init --telegram` writes `{"enabled": true}` |
-| reply | optional `max_words` and `max_lines` (positive ints, read by `reply_lint.py`) |
+| reply | optional `max_words`, `max_lines` (positive ints), `hook` (false: off) |
 
 Defaults: [model-roles.md](model-roles.md). `init` never writes a secret or an env name. UTF-8.
 

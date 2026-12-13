@@ -113,6 +113,12 @@ def strings(node):
             yield from strings(v)
 
 
+def reply_ok(key, value):
+    if key == "hook":
+        return type(value) is bool
+    return key in ("max_words", "max_lines") and type(value) is int and value >= 1 and (key != "max_words" or value <= 400)
+
+
 def role_problems(role, spec, tiers):
     if not isinstance(spec, dict):
         return [f"roles.{role}"]
@@ -136,7 +142,7 @@ def problems(cfg):
     out += [k for k in KEYS if k not in cfg]
     out += [f"{k} type" for k in TEXT_KEYS if k in cfg and not isinstance(cfg[k], str)]
     reply = cfg.get("reply", {})
-    if not isinstance(reply, dict) or any(k not in ("max_words", "max_lines") or type(v) is not int or v < 1 or (k == "max_words" and v > 400) for k, v in reply.items()):
+    if not isinstance(reply, dict) or not all(reply_ok(k, v) for k, v in reply.items()):
         out.append("reply")
     tele = cfg.get("telegram")
     if "telegram" in cfg and (not isinstance(tele, dict) or not isinstance(tele.get("enabled"), bool)):
