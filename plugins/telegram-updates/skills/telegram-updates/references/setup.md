@@ -1,14 +1,14 @@
 # Setup (manual steps for the owner)
 
-Only the owner does these steps. Only secret NAMES appear here.
+Only the owner does these steps; see Never in [SKILL.md](../SKILL.md). No step prints, reads or writes a secret value in a file or a chat: only the NAMES appear here.
 
 ## 1. Create the bot
 
-In Telegram, message `@BotFather`, send `/newbot` and follow the prompts. Keep the token private.
+In Telegram, talk to `@BotFather`, send `/newbot` and follow the prompts. Keep the token it gives you private.
 
 ## 2. Find the chat
 
-Message your new bot (or add it to a private group). Find the chat id with a Telegram id bot or the Bot API `getUpdates` call in your own browser; never paste it to an agent.
+Send any message to your new bot (or add it to a private group). Find the chat id with a Telegram id bot or the Bot API `getUpdates` call in your own browser. Do not paste it in a chat with an agent.
 
 ## 3. Store the two secrets
 
@@ -17,11 +17,11 @@ In the repository: Settings, Secrets and variables, Actions, New repository secr
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
 
-For `direct` on your own machine, export the same two names in your shell profile or a secrets manager. Other `TELEGRAM_*` names work if `tokenEnv` and `chatEnv` say so.
+For the `direct` transport on your own machine, export the same two names in your shell profile or a secrets manager instead. Other `TELEGRAM_*` names work if `tokenEnv` and `chatEnv` say so.
 
 ## 4. Copy the workflows
 
-Copy:
+Copy from this plugin:
 
 - `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`
 - `skills/telegram-updates/scripts/notify.py` and `needs_you.py` to `.github/telegram-updates/`
@@ -36,11 +36,11 @@ Set in `.claude/stack.json` on the default branch:
 {"ownerLogin": "<your login>", "telegram": {"enabled": true, "transport": "actions"}}
 ```
 
-`"transport": "direct"` sends from your own machine instead.
+Use `"transport": "direct"` to send from your own machine instead.
 
 ## 6. Dry run
 
-On your machine:
+Check the text first, on your machine:
 
 ```sh
 NOTIFY_DRY_RUN=1 python3 -I <skill dir>/scripts/notify.py --kind incident --item 1 --title "Setup check"
@@ -59,4 +59,4 @@ Set `enabled` to `false`, or turn a kind off in `kinds`. To stop everything at o
 3. `skipped: quiet hours`, `rate`, `duplicate` or a `skip <reason>` from `needs_you.py`: working as set; see [rules.md](rules.md).
 4. `skipped: could not read runs`: the workflow lacks `actions: read`, or `NOTIFY_WORKFLOW_FILE` names another file.
 5. `failed: HTTP 401`: the token is wrong or revoked. `HTTP 400` or `403`: the chat id is wrong, or you never messaged the bot.
-6. Still nothing: send `/start` to the bot again; check the chat is not muted.
+6. Still nothing: send `/start` to the bot again and check the chat is not muted.

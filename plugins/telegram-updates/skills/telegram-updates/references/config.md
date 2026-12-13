@@ -1,6 +1,6 @@
 # Config
 
-Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Other sections are ignored.
+Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Other sections are ignored. It holds names only, never the value of a secret.
 
 | Key | Default | Meaning |
 |---|---|---|
