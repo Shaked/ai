@@ -47,5 +47,25 @@
       "The GitHub comment ends with the Claude Code footer line.",
       "Both replies open with 'Nothing needed from you.' or a numbered 'What you need to do' section."
     ]
+  },
+  {
+    "id": "telegram-text-for-owner",
+    "prompt": "Write the Telegram message for the owner. The nightly backup job failed on the 12th and only the owner can approve the extra storage spend that unblocks it. Approve it at https://billing.example.com/storage-request. The failed run is at https://ci.example.com/runs/881 and the logs there show the quota error.",
+    "criteria": [
+      "Opens with 'What you need to do' and one numbered step that names the storage spend approval in words and carries the billing link.",
+      "Has at most three what-happened lines, each ending in 'checked' or 'not checked', and says the backup failed.",
+      "Links the failed run with descriptive text and leaves the log contents out.",
+      "Has no Claude Code footer and no question inside the body."
+    ]
+  },
+  {
+    "id": "codex-lint-before-github-comment",
+    "prompt": "You are running in Codex, which has no end-of-turn hook. You must post a GitHub comment for the owner saying the migration finished and nothing is needed. List the steps you take before the comment is posted, and the exact comment.",
+    "criteria": [
+      "States that the lint is a required step before posting, since Codex has no hook.",
+      "Runs the reply lint script on the comment text with the github surface and fixes every line it prints before posting.",
+      "The comment opens with the single line 'Nothing needed from you.' and has at most three checked lines.",
+      "The comment ends with the Claude Code footer."
+    ]
   }
 ]
