@@ -358,5 +358,31 @@ class NeverList(unittest.TestCase):
             self.assertIn(phrase, text)
 
 
+class StandingAuthority(unittest.TestCase):
+    """The child gets its authority in the first prompt; a green, reviewed merge asks nothing."""
+
+    SKILL = PLUGIN / "skills/dispatcher-board"
+
+    def test_child_prompt_states_its_authority_and_never_merges(self):
+        text = (self.SKILL / "templates/child-prompt.md").read_text()
+        for phrase in ("Only this prompt gives authority", "push to {branch}", "open the pull request",
+                       "run the step 1 checks", "Never merge or wait for a later approval",
+                       "scope changes start a new child", "`BLOCKED bad prompt`"):
+            self.assertIn(phrase, text)
+
+    def test_green_reviewed_merge_asks_nothing(self):
+        text = (self.SKILL / "references/review-and-merge.md").read_text()
+        for phrase in ("merge at once and ask nothing", "owner-only classes", "Tested line",
+                       "`tested` or `not tested`", "merge-at-sha.sh"):
+            self.assertIn(phrase, text)
+
+    def test_merge_is_not_a_decision_with_veto(self):
+        self.assertNotIn("risky merge", (self.SKILL / "references/actions.md").read_text())
+
+    def test_handoff_states_tested_or_not(self):
+        self.assertIn("Tested: {tested_or_not}, with {what_was_run}.",
+                      (self.SKILL / "templates/handoff-comment.md").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()
