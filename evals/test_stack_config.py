@@ -346,6 +346,84 @@ class StackConfigTest(unittest.TestCase):
             self.assertNotIn(word, src)
 
 
+class RequiresTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name) / ".claude"
+        self.stack = Path(self.dir.name) / "stack.json"
+        self.stack.write_text(json.dumps({"requires": [
+            {"plugin": "pstack", "source": "x/y"},
+            {"set": "pstack", "skills": ["ketchup", "unslop"]},
+            {"set": "mattpocock", "source": "x/z", "skills": ["to-spec"]},
+        ]}))
+
+    def run_requires(self, *extra):
+        return run("requires", "--stack", str(self.stack), "--root", str(self.root), *extra)
+
+    def install_pstack(self, skills=("ketchup", "unslop")):
+        base = self.root / "plugins"
+        base.mkdir(parents=True, exist_ok=True)
+        (base / "installed_plugins.json").write_text(json.dumps({"plugins": {"pstack@cursor-plugins": [{}]}}))
+        for name in skills:
+            d = base / "cache/cursor-plugins/pstack/1.0/skills" / name
+            d.mkdir(parents=True)
+            (d / "SKILL.md").write_text("x")
+
+    def test_missing_is_one_line_and_exits_nonzero(self):
+        code, out = self.run_requires()
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "ERR:requires missing pstack, mattpocock:to-spec\n")
+
+    def test_missing_skill_of_installed_plugin_is_named(self):
+        self.install_pstack(skills=("ketchup",))
+        self.assertEqual(self.run_requires(), (1, "ERR:requires missing pstack:unslop, mattpocock:to-spec\n"))
+
+    def test_standalone_skill_dir_counts(self):
+        self.install_pstack()
+        d = self.root / "skills/to-spec"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("x")
+        self.assertEqual(self.run_requires(), (0, "ok\n"))
+
+    def test_installed_names_cover_codex(self):
+        names = ("pstack", "ketchup", "unslop")
+        self.assertEqual(self.run_requires("--installed", *names, "mattpocock:to-spec"), (0, "ok\n"))
+        self.assertEqual(self.run_requires("--installed", *names, "to-spec")[0], 0)
+        self.assertEqual(self.run_requires("--installed", "pstack"),
+                         (1, "ERR:requires missing pstack:ketchup, pstack:unslop, mattpocock:to-spec\n"))
+
+    def test_plugin_cache_dir_counts_without_the_listing(self):
+        self.install_pstack()
+        (self.root / "plugins/installed_plugins.json").unlink()
+        self.assertEqual(self.run_requires("--installed", "to-spec"), (0, "ok\n"))
+
+    def test_unusable_requires_is_one_line(self):
+        for bad in ('{"requires": 5}', "{}", "not json", '{"requires": [{"plugin": "a b"}]}',
+                    '{"requires": [{"set": "s", "skills": []}]}', '{"requires": [{"plugin": "p", "x": 1}]}'):
+            with self.subTest(bad=bad):
+                self.stack.write_text(bad)
+                self.assertEqual(self.run_requires(), (1, "ERR:requires unreadable\n"))
+
+    def test_shipped_requires_names_outside_skills_only(self):
+        got = json.loads((PLUGIN / "stack.json").read_text())["requires"]
+        plugins = [r["plugin"] for r in got if "plugin" in r]
+        skills = {(r["set"], n) for r in got if "set" in r for n in r["skills"]}
+        self.assertEqual(plugins, ["pstack"])
+        self.assertIn(("mattpocock", "to-spec"), skills)
+        self.assertIn(("pstack", "ketchup"), skills)
+        members = {m["name"] for m in json.loads((PLUGIN / "stack.json").read_text())["members"]}
+        self.assertNotIn("pstack", members)
+        for name in {n for _, n in skills} | set(plugins):
+            self.assertFalse(any(p.name == name for p in (PLUGIN.parent).iterdir()), name)
+
+    def test_shipped_requires_run_against_default_stack_file(self):
+        code, out = run("requires", "--root", str(self.root))
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("ERR:requires missing pstack, "))
+        self.assertEqual(len(out.splitlines()), 1)
+
+
 class PluginFilesTest(unittest.TestCase):
     def manifest(self, host):
         return json.loads((PLUGIN / host / "plugin.json").read_text())

@@ -1,8 +1,7 @@
 # Members
 
-Read `<skill dir>/../../stack.json`. List each member as installed, missing or optional; installed means it is in the runtime's installed plugin list (Claude Code `claude plugin list`; Codex: ask the owner).
-Print the install lines for the runtime in use and install nothing yourself.
-Claude Code `claude plugin install <name>@shaked-plugins`, Codex `codex plugin add <name>@shaked-plugins`.
-A member with an `install` field uses that line on Claude Code; on Codex print its `source` and ask.
+Read `<skill dir>/../../stack.json`. List members as installed, missing or optional; installed means in the runtime's plugin list (Claude Code `claude plugin list`; Codex: ask the owner).
+Print install lines, install nothing: `claude plugin install <name>@shaked-plugins` or `codex plugin add <name>@shaked-plugins`, after `claude plugin marketplace add Shaked/ai` or `codex plugin marketplace add Shaked/ai`.
+An `install` field is that line on Claude Code; on Codex print its `source` and ask. With none, print `source`, ask the marketplace.
 
-Other marketplaces: `stack.json` names the marketplace in `source`. For a member outside this repository, print its `install` field. With none, print the `source` and ask the owner for the marketplace name; do not guess it. Add this marketplace first: `claude plugin marketplace add Shaked/ai` or `codex plugin marketplace add Shaked/ai`.
+`requires`: outside plugins and skills, installed by the dependency tool, never copied. Point to a skill as "Read <set>'s `<name>` SKILL.md and follow it." (the Skill tool refuses most).
