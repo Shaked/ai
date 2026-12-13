@@ -973,7 +973,7 @@ class StartDispatcherTest(unittest.TestCase):
         self.assertEqual(run("start-dispatcher", "--path", self.path)[0], 1)  # no skill dir: refused, not a usage error
 
 
-# Runs agents-md with the path made a FIFO after the old isfile check and again before the open.
+# Runs agents-md with the path swapped for a FIFO at the isfile check (old code) or at os.open (new code).
 SWAP_DRIVER = """
 import importlib.util, os, sys
 script, target, rules = sys.argv[1:4]
@@ -1002,6 +1002,31 @@ def open_path(path, *args, **kwargs):
     return real_open(path, *args, **kwargs)
 
 os.path.isfile, os.open = isfile, open_path
+sys.exit(module.main(["agents-md", "--path", target, "--rules", rules]))
+"""
+# Runs agents-md; the path is a regular file when the script opens it, but the open reaches /proc, and the path is
+# a plain file again by the post-open check, so only the descriptor's own link shows the /proc file.
+SWAP_BACK_DRIVER = """
+import importlib.util, os, sys
+script, target, rules = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("stack_config", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+real_open, done = os.open, []
+
+def open_path(path, *args, **kwargs):
+    if path == target and not done:
+        done.append(True)
+        os.unlink(target)
+        os.symlink("/proc/self/status", target)
+        fd = real_open(path, *args, **kwargs)
+        os.unlink(target)
+        with open(target, "w") as f:
+            f.write("plain text\\n")
+        return fd
+    return real_open(path, *args, **kwargs)
+
+os.open = open_path
 sys.exit(module.main(["agents-md", "--path", target, "--rules", rules]))
 """
 
@@ -1094,6 +1119,46 @@ class AgentsMdTest(unittest.TestCase):
         os.symlink("/proc/self/status", link)
         for target in ("/proc/self/status", "/sys/devices/system/cpu/online", str(link)):
             self.assertEqual(run("agents-md", "--path", target, "--rules", str(self.rules)), (1, "ERR:agents-md unreadable\n"), target)
+
+    def test_a_fifo_with_a_blocked_writer_is_refused_and_never_opened(self):
+        fifo = self.root / "writer.md"
+        os.mkfifo(fifo)
+        writer = subprocess.Popen([sys.executable, "-I", "-c", "import sys; print('ready', flush=True); open(sys.argv[1], 'wb').write(b'x')", str(fifo)],
+                                  stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(writer.stdout.readline(), "ready\n")  # the writer is now blocking in open()
+            self.assertEqual(self.agents_for(fifo), (1, "ERR:agents-md unreadable\n"))
+            self.assertIsNone(writer.poll())  # still blocked: no reader came, so the script never opened the FIFO
+        finally:
+            writer.kill()
+            writer.wait()
+            writer.stdout.close()
+
+    def agents_for(self, path):
+        return run("agents-md", "--path", str(path), "--rules", str(self.rules))
+
+    @unittest.skipUnless(os.path.exists("/proc/self/fd"), "needs Linux /proc")
+    def test_a_descriptor_that_holds_a_proc_file_is_refused_after_a_swap_back(self):
+        done = subprocess.run([sys.executable, "-I", "-c", SWAP_BACK_DRIVER, str(SCRIPT), str(self.file), str(self.rules)],
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual((done.returncode, done.stdout + done.stderr), (1, "ERR:agents-md unreadable\n"))
+
+    def test_a_prerelease_ranks_below_its_release(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stack_config_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertLess(module.version_key("1.0.0-rc1"), module.version_key("1.0.0"))
+        self.assertEqual(sorted(["1.0.0", "1.0.0-rc1", "1.10.0", "1.9.0"], key=module.version_key),
+                         ["1.0.0-rc1", "1.0.0", "1.9.0", "1.10.0"])
+
+    def test_names_that_are_not_versions_sort_after_numeric_versions_by_name(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stack_config_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        names = ["9f3c2ab", "1.10.0", "b77e0c1", "1.9.0", "1.0.0-rc1", "1.0.0"]
+        self.assertEqual(sorted(names, key=module.version_key), ["1.0.0-rc1", "1.0.0", "1.9.0", "1.10.0", "9f3c2ab", "b77e0c1"])
 
     def test_the_shipped_skills_are_in_the_corpus(self):
         text = (ROOT / "plugins/templated-responses/skills/templated-responses/SKILL.md").read_text()

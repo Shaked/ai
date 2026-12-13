@@ -574,9 +574,17 @@ def blocks(text):
     return out
 
 
+VERSION = re.compile(r"^v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?$")
+
+
 def version_key(folder):
-    """Sort key for a cache version folder: numbers compare as numbers, so 1.10.0 is newer than 1.9.0."""
-    return [(int(p), "") if p.isdigit() else (-1, p) for p in re.findall(r"\d+|[A-Za-z]+", folder)]
+    """Sort key for a cache version folder: 1.10.0 is newer than 1.9.0, a pre-release ranks below its release,
+    and names that are not versions (commit shas, say) sort after every numeric version, by name."""
+    m = VERSION.match(folder)
+    if not m:
+        return (1, [], 0, "", folder)
+    pre = m.group(2)
+    return (0, [int(p) for p in m.group(1).split(".")], 0 if pre else 1, pre or "", folder)
 
 
 def corpus(host, rules):
@@ -605,13 +613,20 @@ def virtual(path):
     return any(real == v or real.startswith(v + os.sep) for v in VIRTUAL)
 
 
+def fd_virtual(fd):
+    """Linux: the file the descriptor really holds, from /proc/self/fd, is under /proc or /sys. Skipped where the link is absent."""
+    link = f"/proc/self/fd/{fd}"
+    return os.path.islink(link) and virtual(os.readlink(link))
+
+
 def read_regular(path):
-    """Bytes of a regular file. O_NONBLOCK: a FIFO that appears before the open cannot block it; fstat judges the open file."""
-    if virtual(path):
+    """Bytes of a regular file. The stat before the open refuses a FIFO, tty or device without opening it; O_NONBLOCK
+    keeps a FIFO swapped in at the last moment from blocking; fstat and the descriptor's own link judge the open file."""
+    if virtual(path) or not stat.S_ISREG(os.stat(path).st_mode):
         raise OSError
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode) or virtual(path):  # a directory, FIFO, device or /proc file is never read
+        if not stat.S_ISREG(os.fstat(fd).st_mode) or virtual(path) or fd_virtual(fd):  # a directory, FIFO, device or /proc file is never read
             raise OSError
         chunks = []
         while chunk := os.read(fd, 1 << 16):
