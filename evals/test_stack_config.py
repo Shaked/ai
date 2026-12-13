@@ -12,8 +12,8 @@ PLUGIN = ROOT / "plugins/shaked-stack"
 SCRIPT = PLUGIN / "skills/setup/scripts/stack-config.py"
 
 
-def run(*args):
-    p = subprocess.run([sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True)
+def run(*args, env=None, cwd=None):
+    p = subprocess.run([sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True, env=env, cwd=cwd)
     return p.returncode, p.stdout + p.stderr
 
 
@@ -361,8 +361,15 @@ class RequiresTest(unittest.TestCase):
             {"set": "mattpocock-skills", "source": "x/z", "skills": ["to-spec"]},
         ]}))
 
-    def run_requires(self, *extra):
-        return run("requires", "--stack", str(self.stack), "--root", str(self.root), *extra)
+    def isolated(self):
+        home, data = Path(self.dir.name) / "home", Path(self.dir.name) / "data"
+        home.mkdir(exist_ok=True)
+        data.mkdir(exist_ok=True)
+        return {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_DATA_HOME": str(data)}
+
+    def run_requires(self, *extra, roots=None):
+        args = ["--root", str(self.root)] if roots is None else [a for r in roots for a in ("--root", str(r))]
+        return run("requires", "--stack", str(self.stack), *args, *extra, env=self.isolated(), cwd=self.dir.name)
 
     def install_pstack(self, skills=("ketchup", "unslop")):
         base = self.root / "plugins"
@@ -442,6 +449,18 @@ class RequiresTest(unittest.TestCase):
                            capture_output=True, text=True, env=env, cwd=str(home))
         self.assertEqual(p.returncode, 1)
 
+    def test_root_adds_to_the_default_folders(self):
+        for skill in ("ketchup", "unslop"):
+            d = Path(self.dir.name) / "home/.claude/plugins/synced/id/pstack/skills" / skill
+            d.mkdir(parents=True)
+            (d / "SKILL.md").write_text("x")
+        extra = Path(self.dir.name) / "x"
+        d = extra / "packages/mattpocock-skills/h1/skills/to-spec"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("x")
+        self.assertEqual(self.run_requires(roots=[extra]), (0, "ok\n"))
+        self.assertEqual(self.run_requires(roots=[]), (1, "ERR:requires missing mattpocock-skills:to-spec\n"))
+
     def test_trailing_newline_in_a_name_is_refused(self):
         for item in ({"set": "p", "skills": ["x\n"]}, {"set": "p\n", "skills": ["x"]}, {"plugin": "p\n"}):
             with self.subTest(item=item):
@@ -473,7 +492,7 @@ class RequiresTest(unittest.TestCase):
             self.assertFalse(any(p.name == name for p in (PLUGIN.parent).iterdir()), name)
 
     def test_shipped_requires_run_against_default_stack_file(self):
-        code, out = run("requires", "--root", str(self.root))
+        code, out = run("requires", "--root", str(self.root), env=self.isolated(), cwd=self.dir.name)
         self.assertEqual(code, 1)
         self.assertTrue(out.startswith("ERR:requires missing pstack, "))
         self.assertEqual(len(out.splitlines()), 1)
