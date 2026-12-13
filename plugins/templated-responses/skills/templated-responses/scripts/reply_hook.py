@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""Reply check for Claude Code hooks. Run as `python3 -I reply_hook.py`. Stdlib only, no network, no secrets.
-
-Stop: lint the last message once and ask for a rewrite when it fails the shape.
-PreToolUse: lint Telegram text and GitHub comments meant for the owner before they are posted.
-Any doubt or error allows the action and prints nothing.
-"""
+"""Reply check, run as `python3 -I reply_hook.py`. Stop: lint the last message once. PreToolUse: lint Telegram
+text and GitHub comments meant for the owner. Any doubt or error allows the action.
+Stdlib only, no network, no secrets."""
 
 import importlib.util
 import json
@@ -46,7 +43,7 @@ def enabled(cfg):
 
 
 def last_message(event):
-    """Text of the turn's last assistant message, from the event or else the transcript."""
+    """The last assistant message, from the event or the transcript."""
     text = event.get("last_assistant_message")
     if isinstance(text, str):
         return text
@@ -68,7 +65,7 @@ def last_message(event):
 
 
 def for_owner(body, cfg):
-    """A GitHub comment is meant for the owner when it uses the shape's opening or mentions the owner."""
+    """A comment is for the owner when it opens with the shape or mentions them."""
     first = next((x for x in body.splitlines() if x.strip()), "")
     if re.sub(r"[#*_:]", "", first).strip().lower() in OPENING:
         return True
@@ -77,7 +74,7 @@ def for_owner(body, cfg):
 
 
 def unseen(text):
-    """True when the shell would still expand the text, so the hook cannot see what is posted."""
+    """True when the shell would still expand the text."""
     return "$" in text or "`" in text
 
 
@@ -121,7 +118,7 @@ def bash_body(command, cwd):
 
 
 def body_field(arg, value):
-    """(flag, text after `body=`) when arg and the next word set the body field, in any spelling, else None."""
+    """(flag, text after `body=`) when arg and the next word set the body field, else None."""
     if arg in BODY_FLAGS:
         return (arg, value[5:]) if value.startswith("body=") else None
     flag, _, rest = arg.partition("=") if arg.startswith("--") else (arg[:2], "", arg[2:])

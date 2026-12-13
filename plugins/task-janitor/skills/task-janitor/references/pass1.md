@@ -8,7 +8,7 @@
    Load the held and owner issues too. With `replyLint` set the report lints the newest 10 HANDOFF comments, so load recent task issues.
 3. Report: `node $JANITOR/janitor.mjs report snapshot.json --comments comments.json [--today YYYY-MM-DD] [--stale-days 14]`.
 
-The report ends with a valid order of the open tasks (dependencies first), in a code block.
+The report ends with a valid order of the open tasks, dependencies first, in a code block.
 
 | Section | Finding |
 |---|---|
@@ -22,6 +22,5 @@ The report ends with a valid order of the open tasks (dependencies first), in a 
 
 ## Post the report
 
-Pass 1 alone: comment on the task issue that asked for the run, in the shape of the host's reply template (`templated-responses`):
-what the owner must do first, then the fixes you applied (each with its issue link and "checked"), then the script output behind a
-`<details>` block. List what is left for the dispatcher and the owner. Run the host's reply lint on the text if it has one.
+Pass 1 alone: comment on the task issue that asked for the run, in the `templated-responses` shape: the fixes you applied (each with
+its issue link and "checked"), the script output behind `<details>`, and what is left for the dispatcher and the owner. Lint it if the host can.
