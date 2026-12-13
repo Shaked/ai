@@ -20,4 +20,4 @@
    ```
 5. Add the hourly trigger with templates/trigger-prompt.md as its prompt, for the dispatcher session.
 6. Run the poll once by hand. It prints `NEW:<n>` for each open issue and `FILL:<max>`. Add those issues with `known_add` before starting anything.
-7. Edit the board only with board-edit.py; run it with no arguments to print the spec keys.
+7. Run board-edit.py with no arguments to print the spec keys.

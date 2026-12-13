@@ -9,6 +9,8 @@ Check:
 6. Unresolved review threads.
 7. Changelog and docs that the host requires ({changelog_rule}). Count product code lines.
 8. A merge of main into the branch lost nothing from main.
-9. {build_checklist} An unanswered line is blocking.
+9. The build checklist below: an unanswered line is blocking.
+
+{build_checklist}
 
 Return a short report starting with `VERDICT: PASS` or `VERDICT: FAIL`, then "Blocking items" (numbered, each with file:line and the exact fix), then "Checked and fine", then "Notes" (anything that needs the owner: money, secrets, data deletion, product behaviour). Under 50 lines.
