@@ -3,7 +3,7 @@
 # Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ERR:gh <path> ID: NEW: BLOCKED:
 # DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: FILL: (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
 # Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable).
-# Config keys: references/config.md.
+# Config keys: ../references/config.md.
 
 GH=${GH:-gh}
 CFG=${DISPATCHER_CONFIG:-./.claude/dispatcher-board.json}

@@ -15,8 +15,8 @@ def files():
 
 
 def count(data):
-    """What GNU `LC_ALL=C wc -w` counts: a token of non-space bytes with a printable ASCII byte in it.
-    Done in Python because the CI runner's wc also counts a token of only non-ASCII symbols (a lone emoji)."""
+    """`LC_ALL=C wc -w` (GNU): a run of non-space bytes holding a printable ASCII byte. Counted here
+    because the CI runner's wc (uutils) counts emoji-only runs as words and so disagrees."""
     return sum(1 for token in data.split() if PRINTABLE.search(token))
 
 
@@ -32,7 +32,7 @@ class WordsBudgetTest(unittest.TestCase):
     def test_md_words_stay_within_the_budget(self):
         self.assertLessEqual(md_words(), BUDGET["max_md"], "the .md words under plugins/ grew; the budget only shrinks")
 
-    def test_count_rule_on_three_cases(self):
+    def test_count_rule(self):
         self.assertEqual(count(b"a b\n"), 2)
         self.assertEqual(count(b"a \xc2\xb7 b"), 2)
         self.assertEqual(count(b"\xe2\x9c\x85 ok"), 1)

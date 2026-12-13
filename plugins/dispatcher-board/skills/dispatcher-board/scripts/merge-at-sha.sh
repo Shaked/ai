@@ -1,7 +1,7 @@
 #!/bin/bash
 # Merge validated pull requests one at a time, each at the exact sha that was validated.
 # usage: merge-at-sha.sh <prev_merge_sha or -> <n:sha> ...   (the dispatcher passes one pair per call)
-# Config: references/config.md (deploy.*, acceptedRed).
+# Config: ../references/config.md (deploy.*, acceptedRed).
 # Only the one merge call writes. Every other call is a GET. Stops at the first failure.
 set -uo pipefail
 GH=${GH:-gh}
