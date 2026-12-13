@@ -23,7 +23,7 @@ Handle lines in the order printed. Write every board change with `python3 -I <sk
 
 ## Fix rounds
 
-A validator FAIL or `RED` sends the blocking items to the same session as one round. Count them in `fix_rounds` (`{"<issue>": n}`, written whole with `set`). After `MAX_FIX_ROUNDS`, post "## Blocked on you" and park it.
+A FAIL or `RED` sends its `must` items, with any `should` or `nit` it can fix too, to the same session as one round. Count it in `fix_rounds` (`{"<issue>": n}`, written whole with `set`). After `MAX_FIX_ROUNDS` (default 1), consult decides that turn: re-scope, split, or the medium tier takes over. Other findings go to the week's review-notes issue.
 
 ## DECISION with veto
 

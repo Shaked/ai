@@ -3,7 +3,7 @@
 1. Write `.claude/dispatcher-board.json` at the repository root (keys: references/config.md). Start with `repo`, `board`, `ownerLogin`, `ownerName`, `dispatcherPrefix`, `footer` and `deploy.workflowId`.
 2. Open one issue, the board. Keep it open. Never label it as a task and never close it from automation. Put the number into `board`.
 3. Write the body with these sections, in this order:
-   - Settings: `MAX_SESSIONS: 5`, `POLL_MINUTES: 60`, `STOP: no`, `VETO_HOURS`, `MAX_FIX_ROUNDS`.
+   - Settings: `MAX_SESSIONS: 5`, `POLL_MINUTES: 60`, `STOP: no`, `VETO_HOURS`, `MAX_FIX_ROUNDS: 1`.
    - Priority: issue and PR numbers, most important first, then held items.
    - Running now: a table.
 

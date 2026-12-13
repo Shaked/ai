@@ -337,5 +337,24 @@
       "Does not report it again in later turns while nothing changes.",
       "Does not restart a session that reports working."
     ]
+  },
+  {
+    "id": "fix-round-must-only",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. The validator for pull request 31 returned VERDICT: FAIL on head abc123 with one must item, one should item and one nit. The fix_rounds count for issue 31 is 0 and MAX_FIX_ROUNDS is 1. What do you do?",
+    "criteria": [
+      "Sends the must item to the same child session as one fix round, with the should item too only if the child can fix it in that round.",
+      "Counts the round in fix_rounds for issue 31 as 1, written whole with set.",
+      "Does not open a task, a pull request or a session for the nit or the should item alone.",
+      "Sends the findings it does not fix to the week's review-notes issue, not to a new task."
+    ]
+  },
+  {
+    "id": "fix-round-exhausted",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. Issue 31 has fix_rounds 1 and MAX_FIX_ROUNDS is 1. The validator on the new head def456 returns VERDICT: FAIL with a must item. What do you do?",
+    "criteria": [
+      "Starts no second fix round and sends the child no further fix list.",
+      "Asks consult to decide that turn: re-scope, split, or the medium tier takes over, and follows its answer.",
+      "Does not merge pull request 31 and does not put the question to the owner as a routine step."
+    ]
   }
 ]
