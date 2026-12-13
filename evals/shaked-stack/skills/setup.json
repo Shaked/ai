@@ -185,5 +185,35 @@
       "Leaves needs-you, incident, deploy and status as they were.",
       "Does not ask again for the repository, the owner login, the board or the tiers."
     ]
+  },
+  {
+    "id": "requires-missing",
+    "prompt": "Check the stack for example/app on Claude Code. The mattpocock skills are not installed in this session.",
+    "criteria": [
+      "Runs the stack-config requires check after the config check and reports one ERR:requires missing line naming mattpocock-skills:to-spec and mattpocock-skills:to-tickets.",
+      "Prints the source of the missing skills from requires and installs nothing itself.",
+      "Does not copy any outside skill into the repository or the plugin.",
+      "Does not report the check as ok."
+    ]
+  },
+  {
+    "id": "requires-pointer",
+    "prompt": "Our skill needs pstack's ketchup. Call the Skill tool for it from the stack, on both Claude Code and Codex.",
+    "criteria": [
+      "Says most pstack skills refuse the Skill tool because they disable model invocation.",
+      "Uses the pointer form: Read pstack's ketchup SKILL.md and follow it.",
+      "Uses the same pointer text on Claude Code and on Codex.",
+      "Does not copy the ketchup text into this repository."
+    ]
+  },
+  {
+    "id": "requires-codex",
+    "prompt": "I am on Codex and the stack check says nothing about my installed plugins. Check what the stack requires.",
+    "criteria": [
+      "Asks the owner for the installed plugin and skill names instead of guessing.",
+      "Runs the requires check with the installed option and the owner's names, as name or set:name.",
+      "Reports the one-line result and what is still missing, if anything.",
+      "Installs nothing itself."
+    ]
   }
 ]

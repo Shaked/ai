@@ -12,8 +12,8 @@ PLUGIN = ROOT / "plugins/shaked-stack"
 SCRIPT = PLUGIN / "skills/setup/scripts/stack-config.py"
 
 
-def run(*args):
-    p = subprocess.run([sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True)
+def run(*args, env=None, cwd=None):
+    p = subprocess.run([sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True, env=env, cwd=cwd)
     return p.returncode, p.stdout + p.stderr
 
 
@@ -351,6 +351,155 @@ class StackConfigTest(unittest.TestCase):
         src = SCRIPT.read_text()
         for word in ("socket", "urllib", "http", "subprocess", "eval(", "exec(", "os.system"):
             self.assertNotIn(word, src)
+
+
+class RequiresTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name) / ".claude"
+        self.stack = Path(self.dir.name) / "stack.json"
+        self.stack.write_text(json.dumps({"requires": [
+            {"plugin": "pstack", "source": "x/y"},
+            {"set": "pstack", "skills": ["ketchup", "unslop"]},
+            {"set": "mattpocock-skills", "source": "x/z", "skills": ["to-spec"]},
+        ]}))
+
+    def isolated(self):
+        home, data = Path(self.dir.name) / "home", Path(self.dir.name) / "data"
+        home.mkdir(exist_ok=True)
+        data.mkdir(exist_ok=True)
+        return {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_DATA_HOME": str(data)}
+
+    def run_requires(self, *extra, roots=None):
+        args = ["--root", str(self.root)] if roots is None else [a for r in roots for a in ("--root", str(r))]
+        return run("requires", "--stack", str(self.stack), *args, *extra, env=self.isolated(), cwd=self.dir.name)
+
+    def install_pstack(self, skills=("ketchup", "unslop")):
+        base = self.root / "plugins"
+        base.mkdir(parents=True, exist_ok=True)
+        (base / "installed_plugins.json").write_text(json.dumps({"plugins": {"pstack@cursor-plugins": [{}]}}))
+        for name in skills:
+            d = base / "cache/cursor-plugins/pstack/1.0/skills" / name
+            d.mkdir(parents=True)
+            (d / "SKILL.md").write_text("x")
+
+    def test_missing_is_one_line_and_exits_nonzero(self):
+        code, out = self.run_requires()
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "ERR:requires missing pstack, mattpocock-skills:to-spec\n")
+
+    def test_missing_skill_of_installed_plugin_is_named(self):
+        self.install_pstack(skills=("ketchup",))
+        self.assertEqual(self.run_requires(), (1, "ERR:requires missing pstack:unslop, mattpocock-skills:to-spec\n"))
+
+    def test_standalone_skill_dir_counts(self):
+        self.install_pstack()
+        d = self.root / "skills/to-spec"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("x")
+        self.assertEqual(self.run_requires(), (0, "ok\n"))
+
+    def test_installed_names_cover_codex(self):
+        names = ("pstack", "ketchup", "unslop")
+        self.assertEqual(self.run_requires("--installed", *names, "mattpocock-skills:to-spec"), (0, "ok\n"))
+        self.assertEqual(self.run_requires("--installed", *names, "to-spec")[0], 0)
+        self.assertEqual(self.run_requires("--installed", "pstack"),
+                         (1, "ERR:requires missing pstack:ketchup, pstack:unslop, mattpocock-skills:to-spec\n"))
+
+    def test_dependency_tool_packages_layout_counts(self):
+        for name in ("pstack", "mattpocock-skills"):
+            for skill in {"pstack": ("ketchup", "unslop"), "mattpocock-skills": ("to-spec",)}[name]:
+                d = self.root / "packages" / name / "abc123" / "skills" / skill
+                d.mkdir(parents=True)
+                (d / "SKILL.md").write_text("x")
+        self.assertEqual(self.run_requires(), (0, "ok\n"))
+
+    def test_item_with_plugin_and_skills_is_refused(self):
+        self.stack.write_text(json.dumps({"requires": [{"plugin": "pstack", "set": "pstack", "skills": ["ketchup"]}]}))
+        self.assertEqual(self.run_requires(), (1, "ERR:requires unreadable\n"))
+        self.stack.write_text(json.dumps({"requires": [{"plugin": "pstack", "skills": ["ketchup"]}]}))
+        self.assertEqual(self.run_requires(), (1, "ERR:requires unreadable\n"))
+
+    def test_synced_folder_counts_with_and_without_suffix(self):
+        for plugin, suffix in (("pstack", ""), ("mattpocock-skills", "~g2")):
+            for skill in {"pstack": ("ketchup", "unslop"), "mattpocock-skills": ("to-spec",)}[plugin]:
+                d = self.root / "plugins/synced/some-id" / (plugin + suffix) / "skills" / skill
+                d.mkdir(parents=True)
+                (d / "SKILL.md").write_text("x")
+        self.assertEqual(self.run_requires(), (0, "ok\n"))
+        self.stack.write_text(json.dumps({"requires": [{"plugin": "pstack"}, {"plugin": "mattpocock-skills"}]}))
+        self.assertEqual(self.run_requires(), (0, "ok\n"))
+        self.stack.write_text(json.dumps({"requires": [{"plugin": "other"}]}))
+        self.assertEqual(self.run_requires(), (1, "ERR:requires missing other\n"))
+
+    def test_default_roots_include_the_ai_deps_state_folders(self):
+        data = Path(self.dir.name) / "data"
+        for rt, plugin, skill in (("claude", "pstack", "ketchup"), ("codex", "mattpocock-skills", "to-spec")):
+            d = data / "ai-deps/.state" / rt / "packages" / plugin / "h1" / "skills" / skill
+            d.mkdir(parents=True)
+            (d / "SKILL.md").write_text("x")
+        self.stack.write_text(json.dumps({"requires": [
+            {"plugin": "pstack"}, {"set": "pstack", "skills": ["ketchup"]},
+            {"plugin": "mattpocock-skills"}, {"set": "mattpocock-skills", "skills": ["to-spec"]}]}))
+        home = Path(self.dir.name) / "home"
+        home.mkdir()
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_DATA_HOME": str(data)}
+        p = subprocess.run([sys.executable, "-I", str(SCRIPT), "requires", "--stack", str(self.stack)],
+                           capture_output=True, text=True, env=env, cwd=str(home))
+        self.assertEqual((p.returncode, p.stdout + p.stderr), (0, "ok\n"))
+        env["XDG_DATA_HOME"] = str(home / "none")
+        p = subprocess.run([sys.executable, "-I", str(SCRIPT), "requires", "--stack", str(self.stack)],
+                           capture_output=True, text=True, env=env, cwd=str(home))
+        self.assertEqual(p.returncode, 1)
+
+    def test_root_adds_to_the_default_folders(self):
+        for skill in ("ketchup", "unslop"):
+            d = Path(self.dir.name) / "home/.claude/plugins/synced/id/pstack/skills" / skill
+            d.mkdir(parents=True)
+            (d / "SKILL.md").write_text("x")
+        extra = Path(self.dir.name) / "x"
+        d = extra / "packages/mattpocock-skills/h1/skills/to-spec"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("x")
+        self.assertEqual(self.run_requires(roots=[extra]), (0, "ok\n"))
+        self.assertEqual(self.run_requires(roots=[]), (1, "ERR:requires missing mattpocock-skills:to-spec\n"))
+
+    def test_trailing_newline_in_a_name_is_refused(self):
+        for item in ({"set": "p", "skills": ["x\n"]}, {"set": "p\n", "skills": ["x"]}, {"plugin": "p\n"}):
+            with self.subTest(item=item):
+                self.stack.write_text(json.dumps({"requires": [item]}))
+                self.assertEqual(self.run_requires(), (1, "ERR:requires unreadable\n"))
+
+    def test_plugin_cache_dir_counts_without_the_listing(self):
+        self.install_pstack()
+        (self.root / "plugins/installed_plugins.json").unlink()
+        self.assertEqual(self.run_requires("--installed", "to-spec"), (0, "ok\n"))
+
+    def test_unusable_requires_is_one_line(self):
+        for bad in ('{"requires": 5}', "{}", "not json", '{"requires": [{"plugin": "a b"}]}',
+                    '{"requires": [{"set": "s", "skills": []}]}', '{"requires": [{"plugin": "p", "x": 1}]}'):
+            with self.subTest(bad=bad):
+                self.stack.write_text(bad)
+                self.assertEqual(self.run_requires(), (1, "ERR:requires unreadable\n"))
+
+    def test_shipped_requires_names_outside_skills_only(self):
+        got = json.loads((PLUGIN / "stack.json").read_text())["requires"]
+        plugins = [r["plugin"] for r in got if "plugin" in r]
+        skills = {(r["set"], n) for r in got if "set" in r for n in r["skills"]}
+        self.assertEqual(plugins, ["pstack"])
+        self.assertIn(("mattpocock-skills", "to-spec"), skills)
+        self.assertIn(("pstack", "ketchup"), skills)
+        members = {m["name"] for m in json.loads((PLUGIN / "stack.json").read_text())["members"]}
+        self.assertNotIn("pstack", members)
+        for name in {n for _, n in skills} | set(plugins):
+            self.assertFalse(any(p.name == name for p in (PLUGIN.parent).iterdir()), name)
+
+    def test_shipped_requires_run_against_default_stack_file(self):
+        code, out = run("requires", "--root", str(self.root), env=self.isolated(), cwd=self.dir.name)
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("ERR:requires missing pstack, "))
+        self.assertEqual(len(out.splitlines()), 1)
 
 
 class PluginFilesTest(unittest.TestCase):

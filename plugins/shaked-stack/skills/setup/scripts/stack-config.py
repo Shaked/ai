@@ -1,6 +1,7 @@
-"""Stack config: init | check | render-rule. Stdlib only, no network. Run with python3 -I."""
+"""Stack config: init | check | requires | render-rule. Stdlib only, no network. Run with python3 -I."""
 
 import argparse
+import glob
 import json
 import os
 import re
@@ -182,6 +183,91 @@ def check(args):
         print("ok")
     return 1 if bad else 0
 
+REQ_KEYS = ("plugin", "set", "skills", "source", "install", "for")
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def required(path):
+    """Return (plugins, skills) from stack.json `requires`, or None when it is unusable."""
+    data = read_json(path)
+    items = data.get("requires") if isinstance(data, dict) else None
+    plugins, skills = [], []
+    if not isinstance(items, list):
+        return None
+    for item in items:
+        if not isinstance(item, dict) or any(k not in REQ_KEYS for k in item):
+            return None
+        if "plugin" in item and ("set" in item or "skills" in item):
+            return None
+        if "plugin" in item and isinstance(item["plugin"], str) and WORD.fullmatch(item["plugin"]):
+            plugins.append(item["plugin"])
+        elif isinstance(item.get("set"), str) and WORD.fullmatch(item["set"]) and isinstance(item.get("skills"), list):
+            names = item["skills"]
+            if not names or not all(isinstance(n, str) and WORD.fullmatch(n) for n in names):
+                return None
+            skills += [(item["set"], n) for n in names]
+        else:
+            return None
+    return plugins, skills
+
+
+def has_plugin(name, roots, installed):
+    if name in installed:
+        return True
+    for root in roots:
+        data = read_json(os.path.join(root, "plugins", "installed_plugins.json"))
+        listed = data.get("plugins") if isinstance(data, dict) else None
+        if isinstance(listed, dict) and any(k.split("@")[0] == name for k in listed):
+            return True
+        if glob.glob(os.path.join(glob.escape(root), "plugins", "cache", "*", glob.escape(name), "*")):
+            return True
+        if glob.glob(os.path.join(glob.escape(root), "packages", glob.escape(name), "*")):
+            return True
+        for pattern in (glob.escape(name), glob.escape(name) + "~*"):
+            if glob.glob(os.path.join(glob.escape(root), "plugins", "synced", "*", pattern)):
+                return True
+    return False
+
+
+def has_skill(group, name, roots, installed):
+    if name in installed or f"{group}:{name}" in installed:
+        return True
+    for root in roots:
+        if os.path.isfile(os.path.join(root, "skills", name, "SKILL.md")):
+            return True
+        if glob.glob(os.path.join(glob.escape(root), "plugins", "cache", "*", glob.escape(group), "*", "skills", name, "SKILL.md")):
+            return True
+        if glob.glob(os.path.join(glob.escape(root), "packages", glob.escape(group), "*", "skills", name, "SKILL.md")):
+            return True
+        for pattern in (glob.escape(group), glob.escape(group) + "~*"):
+            if glob.glob(os.path.join(glob.escape(root), "plugins", "synced", "*", pattern, "skills", name, "SKILL.md")):
+                return True
+    return False
+
+
+def requires(args):
+    got = required(args.stack)
+    if got is None:
+        return fail("ERR:requires unreadable")
+    plugins, skills = got
+    home, here = os.path.expanduser("~"), os.getcwd()
+    deps = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"), "ai-deps", ".state")
+    roots = [os.path.join(b, d) for b in (home, here) for d in (".claude", ".codex", ".agents")] + [os.path.join(deps, r) for r in RUNTIMES] + (args.root or [])
+    installed = set(args.installed or ())
+    gone = [p for p in plugins if not has_plugin(p, roots, installed)]
+    gone += [f"{g}:{n}" for g, n in skills if g not in gone and not has_skill(g, n, roots, installed)]
+    if gone:
+        return fail("ERR:requires missing " + ", ".join(gone))
+    print("ok")
+    return 0
+
 
 def render(args):
     cfg = load(args.path)
@@ -281,10 +367,15 @@ def main(argv=None):
     s.add_argument("--root", default=".", help="host repository")
     s.add_argument("--runtime", choices=RUNTIMES, default="claude")
     s.set_defaults(fn=session)
-    for name, fn in (("init", init), ("check", check), ("render-rule", render)):
+    for name, fn in (("init", init), ("check", check), ("requires", requires), ("render-rule", render)):
         s = sub.add_parser(name)
-        s.add_argument("--path", default=".claude/stack.json")
         s.set_defaults(fn=fn)
+        if name == "requires":
+            s.add_argument("--stack", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../stack.json"))
+            s.add_argument("--root", action="append", help="another folder to look in, added to the user and project .claude, .codex, .agents and the ai-deps .state folders")
+            s.add_argument("--installed", nargs="*", help="names the runtime or the owner reported, as name or set:name")
+            continue
+        s.add_argument("--path", default=".claude/stack.json")
         if name == "init":
             s.add_argument("--repo", default="")
             s.add_argument("--owner-login", default="")
