@@ -17,7 +17,7 @@ For `direct` on your own machine, export the same two names in your shell profil
 
 ## 3. Add the workflows
 
-Copy `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`, and nothing else. Each only calls a reusable workflow of Shaked/ai pinned by the tag on its `uses:` line; `ref:` names the same tag. Keep the file names and keep the label in `notify-labels.yml` equal to `telegram.labels.needsYou`. For an organization repository, put your login in `owner:`. Both read with the built-in token only (read scopes) and check out the default branch, never PR code.
+Copy `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`, and nothing else. Each only calls a reusable workflow of Shaked/ai pinned by the tag on its `uses:` line; `ref:` names the same tag. Keep the file names and keep the label in `notify-labels.yml` equal to `telegram.labels.needsYou`. For an organization repository, put your login in `owner:`. Both read with the built-in token only (read scopes) and check out your default branch and the tagged scripts, never PR code.
 
 ## 4. Turn it on
 

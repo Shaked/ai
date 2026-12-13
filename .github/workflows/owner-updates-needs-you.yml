@@ -47,7 +47,7 @@ jobs:
           OWNER_IN: ${{ inputs.owner }}
         run: |
           [[ "$REF" =~ ^owner-updates-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "bad ref"; exit 1; }
-          [[ -z "$OWNER_IN" || "$OWNER_IN" =~ ^[A-Za-z0-9-]{1,39}$ ]] || { echo "bad owner"; exit 1; }
+          [[ -z "$OWNER_IN" || "$OWNER_IN" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "bad owner"; exit 1; }
           wf="${GITHUB_WORKFLOW_REF%%@*}"
           [[ "$wf" == "$GITHUB_REPOSITORY/.github/workflows/"* && "${wf##*/}" =~ ^[A-Za-z0-9._-]{1,80}\.ya?ml$ ]] || { echo "bad caller"; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

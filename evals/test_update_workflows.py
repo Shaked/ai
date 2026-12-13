@@ -30,6 +30,7 @@ TAG = "owner-updates-v" + VERSIONS[".claude-plugin"]
 READ_SCOPES = {"contents": "read", "issues": "read", "pull-requests": "read", "actions": "read"}
 SECRETS = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]
 HOSTILE = ["handoff;id", "1;touch x", "1\n2", "main", "$(touch y)", "`touch z`"]
+HOSTILE += ["handoff'\"", "${{ secrets.X }}", "١", "x" * 40, TAG + "\nmain", TAG + ";id", "-x", "--help"]
 TEXT_WORD = re.compile(r"\b(title|text|body|line|message|token|chat|log|url|comment)s?\b", re.I)
 PINNED = re.compile(r"^Shaked/ai/\.github/workflows/owner-updates-(send|needs-you)\.yml@(owner-updates-v\d+\.\d+\.\d+)$")
 RUN_NAME = {
@@ -294,3 +295,8 @@ class Workflows(unittest.TestCase):
         self.assertIn('--line="${decision#send }" --comment-id="$KEY_ID"', needs)
         self.assertIn("options: [handoff, incident, status]", CALLERS[DISPATCH])
         self.assertRegex(CALLERS[DISPATCH], r"(?m)^  workflow_dispatch:")
+        self.assertIn("label: owner  # equal to telegram.labels.needsYou", CALLERS[LABELS])
+        self.assertRegex(needs, r"label:\n        description: Equal to telegram.labels.needsYou\n"
+                                r"        required: false\n        type: string\n        default: owner\n")
+        for text in CALLERS.values():
+            self.assertIn('owner: ""  # organization repository: your login', text)
