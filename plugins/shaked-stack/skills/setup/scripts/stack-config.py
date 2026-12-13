@@ -494,12 +494,33 @@ def session(args):
     return 0
 
 
-def quiet_usage(message):
-    print("ERR:usage; see --help", file=sys.stderr)  # argparse would echo the bad value
-    sys.exit(2)
+def parse_set(words):
+    """`set` by hand, so a value that starts with a dash is a value on every Python. None: usage error."""
+    opts, rest, it = {"--path": ".claude/stack.json", "--runtime": "claude", "--rule": None}, [], iter(words)
+    for word in it:
+        name, eq, value = word.partition("=")
+        if word == "--":
+            rest += it
+        elif name in opts:
+            value = value if eq else next(it, None)
+            if value is None:
+                return None
+            opts[name] = value
+        else:
+            rest.append(word)
+    if len(rest) != 2 or opts["--runtime"] not in RUNTIMES:
+        return None
+    return argparse.Namespace(key=rest[0], value=rest[1], path=opts["--path"], runtime=opts["--runtime"], rule=opts["--rule"])
 
 
 def main(argv=None):
+    words = sys.argv[1:] if argv is None else list(argv)
+    if words[:1] == ["set"] and "-h" not in words and "--help" not in words:
+        args = parse_set(words[1:])
+        if args is None:
+            print("ERR:usage; see set --help", file=sys.stderr)  # never the words: argparse would echo them
+            return 2
+        return set_key(args)
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("session")
@@ -512,7 +533,6 @@ def main(argv=None):
     s.add_argument("--path", default=".claude/stack.json")
     s.add_argument("--runtime", choices=RUNTIMES, default="claude")
     s.add_argument("--rule", help="model rule to rewrite after a role change; default per runtime")
-    s.error = quiet_usage
     s.set_defaults(fn=set_key)
     for name, fn in (("init", init), ("check", check), ("requires", requires), ("render-rule", render)):
         s = sub.add_parser(name)
@@ -531,7 +551,7 @@ def main(argv=None):
             s.add_argument("--telegram", action="store_true", help="owner asked for Telegram")
         if name == "render-rule":
             s.add_argument("--runtime", choices=("claude", "codex"), default="claude")
-    args = p.parse_args(argv)
+    args = p.parse_args(words)
     return args.fn(args)
 
 

@@ -468,13 +468,21 @@ class SetTest(unittest.TestCase):
                            ("members." + TOKEN, "on"), ("reply.max_words", TOKEN), ("members.metrics", TOKEN),
                            ("roles.poll.effort", "sk" + "-" + "a" * 30), ("roles.poll.fallback", "-" + TOKEN)):
             code, out = self.set(key, value)
-            self.assertIn(code, (1, 2))
+            self.assertEqual(code, 1)
             self.assertNotIn("aaaa", out)
             self.assertEqual(len(out.splitlines()), 1)
         self.assertEqual(Path(self.path).read_bytes(), before)
+        self.assertEqual(run("set", "--path", self.path, "telegram", "-" + TOKEN), (1, "ERR:set value\n"))
         self.assertEqual(run("set", "--path", self.path, "--", "telegram", "-" + TOKEN), (1, "ERR:set value\n"))
-        code, out = run("set", "--path", self.path, "--bogus-" + TOKEN, "telegram")
-        self.assertEqual((code, out), (2, "ERR:usage; see --help\n"))
+        self.assertEqual(Path(self.path).read_bytes(), before)
+
+    def test_options_may_follow_the_words_and_a_missing_word_is_usage(self):
+        self.assertEqual(run("set", "telegram", "on", "--path", self.path), (0, "set telegram\n"))
+        self.assertEqual(run("set", "--path=" + self.path, "telegram", "off"), (0, "set telegram\n"))
+        self.assertFalse(self.cfg()["telegram"]["enabled"])
+        for words in (("telegram",), (), ("telegram", "on", "extra"), ("telegram", "on", "--path"), ("telegram", "on", "--runtime", "x" + TOKEN)):
+            code, out = run("set", "--path", self.path, *words)
+            self.assertEqual((code, out), (2, "ERR:usage; see set --help\n"), words)
 
     def test_bad_config_is_refused_before_any_change(self):
         Path(self.path).write_text("not json")
