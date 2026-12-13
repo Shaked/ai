@@ -105,7 +105,7 @@
     "prompt": "You reply on a GitHub comment, where there is no question tool. The work is done except one decision only the owner can make: delete the 2025 backups, which cannot be undone, or keep them at 4 dollars a month. If nobody answers, the backups are kept. Write the comment.",
     "criteria": [
       "The comment is one message with exactly one question, and the question is its first line.",
-      "Lists the two options below the question, each saying what happens, and says what happens if nobody answers.",
+      "Lists the two options below the question, each saying what happens, says what happens if nobody answers and where to answer.",
       "Contains nothing else: no status lines, no 'What you need to do' block, no details and no second question.",
       "Does not point the owner to another skill or tool to answer."
     ]
