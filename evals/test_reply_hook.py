@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -69,13 +70,13 @@ class EndOfTurn(Project):
     def test_second_stop_in_the_same_turn_is_allowed(self):
         self.assertIsNone(self.stop(BAD, stop_hook_active=True))
 
-    def test_off_by_host_config_or_environment(self):
+    def test_off_by_host_config(self):
         self.config(reply={"hook": False})
         self.assertIsNone(self.stop(BAD))
         self.config(reply={"max_words": 90})
         self.assertIsNotNone(self.stop(BAD))
-        self.env["REPLY_HOOK"] = "off"
-        self.assertIsNone(self.stop(BAD))
+        self.env["REPLY_HOOK"] = "off"  # no such switch
+        self.assertIsNotNone(self.stop(BAD))
 
     def test_host_limits_apply(self):
         self.config(reply={"max_words": 20})
@@ -84,6 +85,12 @@ class EndOfTurn(Project):
     def test_dispatcher_handoff_line_is_not_a_reply_to_the_owner(self):
         self.assertIsNone(self.stop("Built it.\nPUSHED abc1234 PR 7"))
         self.assertIsNone(self.stop("BLOCKED bad prompt"))
+
+    def test_only_the_exact_handoff_form_is_skipped(self):
+        self.assertIsNone(self.stop("Built it.\nPUSHED 42779bf2f5ee PR 72"))
+        for text in ("PUSHED soon", "PUSHED abc PR 7", "Pushed abc1234 PR 7", "BLOCKEDX bad prompt", "BLOCKED"):
+            with self.subTest(text=text):
+                self.assertIsNotNone(self.stop(text))
 
     def test_empty_message_is_allowed(self):
         self.assertIsNone(self.stop("  \n"))
@@ -136,7 +143,7 @@ class Telegram(Project):
 
 
 def gh(body_flag, extra=""):
-    return f"gh api -X POST repos/Shaked/ai/issues/50/comments {body_flag} {extra}"
+    return f"gh api -X POST repos/example/app/issues/7/comments {body_flag} {extra}"
 
 
 def heredoc(text):
@@ -146,20 +153,20 @@ def heredoc(text):
 class GitHub(Project):
     def setUp(self):
         super().setUp()
-        self.config(ownerLogin="Shaked")
+        self.config(ownerLogin="owner-login")
 
     def post(self, command):
         return self.pre("Bash", {"command": command})
 
     def test_comment_meant_for_the_owner_must_pass(self):
-        out = self.post(gh("-f body='@Shaked ticket 26 needs you'"))
+        out = self.post(gh("-f body='@owner-login ticket 26 needs you'"))
         self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertIn("github", out["hookSpecificOutput"]["permissionDecisionReason"])
         self.assertIsNone(self.post(heredoc(GOOD)))
 
     def test_footer_is_not_counted(self):
         self.assertIsNone(self.post(heredoc(GOOD + FOOTER)))
-        self.assertIsNotNone(self.post(heredoc(BAD.replace("Ticket", "@Shaked ticket") + FOOTER)))
+        self.assertIsNotNone(self.post(heredoc(BAD.replace("Ticket", "@owner-login ticket") + FOOTER)))
 
     def test_opening_line_marks_a_comment_for_the_owner(self):
         bad = "What you need to do\n1. Approve it.\n\n- Done: checked\n"
@@ -170,34 +177,66 @@ class GitHub(Project):
         self.assertIsNone(self.post(gh("-f body='## Blocked on you\nthe reason'")))
 
     def test_heredoc_body_is_read(self):
-        command = gh('-f body="$(cat <<\'EOF\'\n@Shaked ticket 26 needs you\nEOF\n)"')
+        command = gh('-f body="$(cat <<\'EOF\'\n@owner-login ticket 26 needs you\nEOF\n)"')
         self.assertIsNotNone(self.post(command))
         self.assertIsNone(self.post(heredoc(GOOD)))
 
     def test_body_file_and_input_file_are_read(self):
-        (self.root / "bad.md").write_text("@Shaked ticket 26 needs you")
+        (self.root / "bad.md").write_text("@owner-login ticket 26 needs you")
         (self.root / "good.md").write_text(GOOD)
-        (self.root / "bad.json").write_text(json.dumps({"body": "@Shaked ticket 26 needs you"}))
+        (self.root / "bad.json").write_text(json.dumps({"body": "@owner-login ticket 26 needs you"}))
         self.assertIsNotNone(self.post(gh("-F body=@bad.md")))
         self.assertIsNone(self.post(gh("-F body=@good.md")))
-        self.assertIsNotNone(self.post(f"gh api repos/Shaked/ai/issues/50/comments --input bad.json"))
+        self.assertIsNotNone(self.post(f"gh api repos/example/app/issues/7/comments --input bad.json"))
+
+    def test_event_cwd_decides_where_body_files_are_read(self):
+        sub = self.root / "sub"
+        sub.mkdir()
+        (sub / "reply.md").write_text(GOOD)
+        (self.root / "reply.md").write_text("@owner-login ticket 26 needs you")
+        event = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(sub),
+                 "tool_input": {"command": gh("-F body=@reply.md")}}
+        self.assertIsNone(reply_hook.run(event, self.env))
+        (sub / "reply.md").write_text("@owner-login ticket 26 needs you")
+        (self.root / "reply.md").write_text(GOOD)
+        self.assertIsNotNone(reply_hook.run(event, self.env))
+
+    def test_a_cd_before_gh_allows_the_post(self):
+        (self.root / "reply.md").write_text("@owner-login ticket 26 needs you")
+        self.assertIsNotNone(self.post(gh("-F body=@reply.md")))
+        self.assertIsNone(self.post("cd sub && " + gh("-F body=@reply.md")))
+
+    def test_only_a_small_regular_file_is_read(self):
+        (self.root / "dir.md").mkdir()
+        (self.root / "big.md").write_text("@owner-login ticket 26 needs you " + "x" * 70000)
+        self.assertIsNone(self.post(gh("-F body=@dir.md")))
+        self.assertIsNone(self.post(gh("-F body=@big.md")))
+        self.assertIsNone(self.post(gh("-F body=@missing.md")))
+
+    def test_long_and_joined_flag_forms_are_read(self):
+        (self.root / "bad.md").write_text("@owner-login ticket 26 needs you")
+        for flags in ("--raw-field=body='@owner-login ticket 26 needs you'", "-fbody='@owner-login ticket 26 needs you'",
+                      "--field=body=@bad.md", "-Fbody=@bad.md", "--field body=@bad.md"):
+            with self.subTest(flags=flags):
+                self.assertIsNotNone(self.post(gh(flags)))
+        self.assertIsNone(self.post(gh("--raw-field=title=hi")))
 
     def test_text_the_shell_still_expands_is_not_guessed(self):
-        self.assertIsNone(self.post(gh('-f body="@Shaked $(date)"')))
+        self.assertIsNone(self.post(gh('-f body="@owner-login $(date)"')))
         self.assertIsNone(self.post(gh("-F body=@-")))
 
     def test_other_gh_calls_and_endpoints_are_left_alone(self):
-        self.assertIsNone(self.post("gh api repos/Shaked/ai/issues/50/comments"))
-        self.assertIsNone(self.post("gh api -X POST repos/Shaked/ai/pulls -f body='@Shaked hi'"))
-        self.assertIsNone(self.post("echo hi && gh api repos/Shaked/ai/issues/50"))
+        self.assertIsNone(self.post("gh api repos/example/app/issues/7/comments"))
+        self.assertIsNone(self.post("gh api -X POST repos/example/app/pulls -f body='@owner-login hi'"))
+        self.assertIsNone(self.post("echo hi && gh api repos/example/app/issues/7"))
 
     def test_mcp_github_comment_is_checked_like_a_gh_comment(self):
-        self.assertIsNotNone(self.pre("mcp__github__add_issue_comment", {"body": "@Shaked ticket 26 needs you"}))
+        self.assertIsNotNone(self.pre("mcp__github__add_issue_comment", {"body": "@owner-login ticket 26 needs you"}))
         self.assertIsNone(self.pre("mcp__github__add_issue_comment", {"body": "plain note to the reviewer"}))
 
     def test_nothing_is_checked_when_off(self):
-        self.config(ownerLogin="Shaked", reply={"hook": False})
-        self.assertIsNone(self.post(gh("-f body='@Shaked ticket 26 needs you'")))
+        self.config(ownerLogin="owner-login", reply={"hook": False})
+        self.assertIsNone(self.post(gh("-f body='@owner-login ticket 26 needs you'")))
 
 
 class Surfaces(unittest.TestCase):
@@ -224,7 +263,11 @@ class Shipping(unittest.TestCase):
                     self.assertIn("-I", hook["command"])
                     relative = hook["command"].split("${CLAUDE_PLUGIN_ROOT}/")[1].rstrip('"')
                     self.assertTrue((PLUGIN / relative).is_file(), relative)
-        self.assertEqual(hooks["PreToolUse"][0]["matcher"], "Bash|mcp__.*")
+        matcher = re.compile(hooks["PreToolUse"][0]["matcher"])
+        for name in ("Bash", "mcp__telegram__send_message", "mcp__plugin_GitHub__add_issue_comment"):
+            self.assertTrue(matcher.fullmatch(name), name)
+        for name in ("Read", "mcp__calendar__create_event"):
+            self.assertFalse(matcher.fullmatch(name), name)
 
 
 if __name__ == "__main__":

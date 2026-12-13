@@ -15,14 +15,14 @@ import shlex
 import sys
 
 HERE = Path(__file__).resolve().parent
-OFF = ("0", "off", "false", "no")
-HANDOFF = re.compile(r"(PUSHED|BLOCKED)\b")  # the last line a dispatched child sends the dispatcher
+HANDOFF = re.compile(r"(PUSHED [0-9a-f]{7,}|BLOCKED) ")  # the last line a dispatched child sends the dispatcher
 OPENING = ("what you need to do", "nothing needed from you.")
 COMMENT = re.compile(r"/(?:issues|pulls)/(?:\d+/(?:comments|reviews)|comments/\d+)$")
 HEREDOC = re.compile(r"\$\(\s*cat\s*<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*\n?\s*\)", re.S)
 BODY_FLAGS = ("-f", "-F", "--field", "--raw-field")
 TEXT_KEYS = ("text", "message", "content", "body")
 STOPS = ("&&", "||", ";", "|")
+MAX_BYTES = 64 * 1024
 
 
 def load_lint():
@@ -40,9 +40,7 @@ def host_config(root):
     return data if isinstance(data, dict) else {}
 
 
-def enabled(cfg, env):
-    if env.get("REPLY_HOOK", "").strip().lower() in OFF:
-        return False
+def enabled(cfg):
     reply = cfg.get("reply")
     return not (isinstance(reply, dict) and reply.get("hook") is False)
 
@@ -97,32 +95,44 @@ def bash_body(command, cwd):
     except ValueError:
         return None
     for i, word in enumerate(words[:-1]):
+        if word == "cd":
+            return None  # the folder the post runs in is unknown
         if word != "gh" or words[i + 1] != "api":
             continue
         end = next((j for j in range(i + 2, len(words)) if words[j] in STOPS), len(words))
         args = words[i + 2:end]
         if not any(COMMENT.search(a) for a in args):
             continue
-        for k, arg in enumerate(args[:-1]):
-            value = args[k + 1]
-            if arg in BODY_FLAGS and value.startswith("body="):
-                body = value[5:]
-                if body.startswith("@") and arg in ("-F", "--field"):  # only typed fields read a file
+        for k, arg in enumerate(args):
+            field = body_field(arg, args[k + 1] if k + 1 < len(args) else "")
+            if field:
+                flag, body = field
+                if body.startswith("@") and flag in ("-F", "--field"):  # only typed fields read a file
                     return read_text(cwd / body[1:]) if body != "@-" else None
                 body = bodies.get(body, body)
                 return None if unseen(body) else body
-            if arg == "--input" and value != "-":
+            if arg == "--input" and k + 1 < len(args) and args[k + 1] != "-":
                 try:
-                    body = json.loads((cwd / value).read_text()).get("body")
-                except (OSError, ValueError, AttributeError):
+                    body = json.loads(read_text(cwd / args[k + 1]) or "").get("body")
+                except (ValueError, AttributeError):
                     return None
                 return body if isinstance(body, str) and not unseen(body) else None
     return None
 
 
+def body_field(arg, value):
+    """(flag, text after `body=`) when arg and the next word set the body field, in any spelling, else None."""
+    if arg in BODY_FLAGS:
+        return (arg, value[5:]) if value.startswith("body=") else None
+    flag, _, rest = arg.partition("=") if arg.startswith("--") else (arg[:2], "", arg[2:])
+    if flag in BODY_FLAGS and rest.startswith("body="):
+        return flag, rest[5:]
+    return None
+
+
 def read_text(path):
     try:
-        return path.read_text()
+        return path.read_text() if path.is_file() and path.stat().st_size <= MAX_BYTES else None
     except (OSError, UnicodeDecodeError):
         return None
 
@@ -152,8 +162,9 @@ def verdict(lint, text, surface, root):
 
 def run(event, env):
     root = Path(env.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or ".")
+    cwd = Path(event.get("cwd") or root)
     cfg = host_config(root)
-    if not enabled(cfg, env):
+    if not enabled(cfg):
         return None
     lint, kind = load_lint(), event.get("hook_event_name")
     if kind == "Stop":
@@ -167,7 +178,7 @@ def run(event, env):
         why = "Reply check failed. Rewrite your last message in the templated-responses shape, then send it:\n"
         return {"decision": "block", "reason": why + "\n".join(f"- {p}" for p in problems)}
     if kind == "PreToolUse":
-        found = tool_text(event, cfg, root)
+        found = tool_text(event, cfg, cwd)
         problems = verdict(lint, *found, root) if found else []
         if problems:
             why = f"Not posted: the {found[1]} text fails the templated-responses shape. Fix, then post again:\n"
