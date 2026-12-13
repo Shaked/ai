@@ -65,7 +65,7 @@ One task per session. First prompt: the host's `childPrompt`, else [child prompt
 ## 6. [Review, merge, close](references/review-and-merge.md)
 
 A read-only validator reviews the exact head; each push needs a new review. Merge one pull request per call of `<skill dir>/scripts/merge-at-sha.sh`, which
-stops on a moved head or an open thread. Then run the production check ([review and merge](references/review-and-merge.md)), fill the host's
+stops on a moved head or an open thread. Then run the production check, fill the host's
 `reply.handoffTemplate`, pass `reply.lint`, post, close the issue as completed and remove the row.
 
 ## 7. Owner questions

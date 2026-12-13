@@ -354,7 +354,8 @@ class NeverList(unittest.TestCase):
     def test_child_prompt_never_list_keeps_its_lines(self):
         text = (self.SKILL / "templates/child-prompt.md").read_text()
         for phrase in ("Never run destructive SQL", "dismiss a code scanning alert", "a flag audience",
-                       "print, write or commit a secret", "Never bump a dependency"):
+                       "print, write or commit a secret", "Never bump a dependency",
+                       "raise any limit", "dated hold"):
             self.assertIn(phrase, text)
 
 
