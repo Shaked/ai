@@ -4,7 +4,7 @@ Skip lines: [SKILL.md](../SKILL.md). A dry run reads the state or run list, neve
 
 ## When each kind is sent
 
-`needs-you` is sent only when `needs_you.py` prints `send <ask>`. A `handoff` line is the handoff comment's TL;DR first line.
+`needs-you` is sent only when `needs_you.py` prints `send <ask>`. A `handoff` line is the handoff comment's TL;DR line, else its first what-happened line.
 
 ## The needs-you decision
 
