@@ -1,0 +1,15 @@
+{
+  "extraKnownMarketplaces": {
+    "shaked-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "Shaked/ai"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "shaked-stack@shaked-plugins": true,
+    "dispatcher-board@shaked-plugins": true,
+    "templated-responses@shaked-plugins": true
+  }
+}

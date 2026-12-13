@@ -111,7 +111,7 @@ class StackConfigTest(unittest.TestCase):
         code, out = run("render-rule", "--path", self.path)
         self.assertEqual(code, 0)
         self.assertIn("Claude Code", out.splitlines()[0])
-        lines = [l for l in out.splitlines() if ": " in l and not l.startswith(("#", "Skills"))]
+        lines = [l for l in out.splitlines() if ": " in l and not l.startswith(("#", "Skills", "If a stack member"))]
         self.assertEqual(lines, [
             "child: haiku, effort high. After the same step fails twice: sonnet, same effort.",
             "consult: opus, effort high.",

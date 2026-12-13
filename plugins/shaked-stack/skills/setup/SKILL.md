@@ -7,7 +7,7 @@ description: >
 
 # Stack setup
 
-Sets up the stack in the host repository. `<skill dir>` is this file's folder. Each step's heading links to its instructions.
+Sets up the stack in the host repository. `<skill dir>` is this file's folder.
 
 Run only when the owner asks in this session. Never widen a permission, except installing the reviewed `permissions` member after the owner says yes,
 in that turn, to the exact rules shown. Never set an audience, never edit the owner's global instructions.

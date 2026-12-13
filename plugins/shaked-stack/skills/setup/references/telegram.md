@@ -1,9 +1,8 @@
 # Telegram
 
-Only on yes. Copy nothing. Print the two example workflow paths and the owner's manual step with the two secret names. Then run a dry run.
-Never read, print or write a secret value; if asked to put one in a file, refuse and give the names only.
+Only on yes. Copy nothing. Never read, print or write a secret value; if asked to put one in a file, refuse and give the names only.
 
 - Example workflows to copy by hand: `plugins/telegram-updates/examples/notify-labels.yml` and `notify-dispatch.yml`.
 - Owner's manual step: store the secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in the repository settings (steps in telegram-updates references/setup.md). Only these two names appear in chat or files.
-- Dry run on the owner's machine: copy `.claude/stack.json` to a temp file, set `"enabled": true` and `"transport": "direct"` in its `telegram` section, then run `NOTIFY_DRY_RUN=1 python3 -I '<telegram-updates skill dir>/scripts/notify.py' --config '<temp file>' --kind incident --item 1 --title 'Setup check'`; the default `actions` transport cannot preview outside a workflow. Delete the temp file.
+- Dry run on the owner's machine: copy `.claude/stack.json` to a temp file, set `"enabled": true` and `"transport": "direct"` in its `telegram` section, then run `NOTIFY_DRY_RUN=1 python3 -I '<telegram-updates skill dir>/scripts/notify.py' --config '<temp file>' --kind incident --item 1 --title 'Setup check'`. Delete the temp file.
 - Set `notify` in the board config only when the owner names `label` or `workflow`; otherwise leave it out.
