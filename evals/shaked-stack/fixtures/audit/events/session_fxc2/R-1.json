@@ -1,0 +1,19 @@
+{
+  "ccr": {
+    "data": [
+      {
+        "created_at": "2026-12-12T10:29:00Z",
+        "other": {
+          "uuid": "00000000-0000-4000-8000-000000000023",
+          "internal_anthropic_catchall": {
+            "type": "session_notice",
+            "text": "request blocked: no rule allows host example.org"
+          }
+        }
+      }
+    ],
+    "has_more": false,
+    "first_id": "00000000-0000-4000-8000-000000000023",
+    "last_id": "00000000-0000-4000-8000-000000000023"
+  }
+}

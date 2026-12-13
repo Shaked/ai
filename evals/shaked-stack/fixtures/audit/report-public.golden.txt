@@ -1,0 +1,52 @@
+What you need to do
+1. Answer the 3 sessions waiting on you in the [session list](https://claude.ai/code).
+
+Read 7 sessions, 15 pages, back to 2026-12-10 UTC: checked
+7 repeats, 5 blocked children, 2 prompts: checked
+Not read: 2 items, listed under Audit tables: not checked
+
+<details><summary>Audit tables</summary>
+
+**Repeats**
+
+| Repeat | Times | Sessions | Last | Fix class |
+| --- | --- | --- | --- | --- |
+| `short approvals (yes, ok, go)` | 3 | 1 | 2026-12-11 | permission |
+| `approve billing change` | 2 | 1 | 2026-12-12 | owner-only |
+| `allow approval getting` | 2 | 1 | 2026-12-12 | permission |
+| `ask choices decide` | 2 | 1 | 2026-12-12 | todo |
+| `checks commit merge` | 2 | 1 | 2026-12-12 | todo |
+| `full open pull` | 2 | 1 | 2026-12-11 | todo |
+| `keep limit line` | 2 | 1 | 2026-12-10 | todo |
+
+**Blocked children**
+
+| Blocked child | Class | Detail | Since |
+| --- | --- | --- | --- |
+| `child 1` | permission prompt | `Bash` | 2026-12-12 |
+| `child 2` | runtime refusal | `-` | 2026-12-12 |
+| `child 3` | login or secret | `-` | 2026-12-12 |
+| `child 4` | owner question | `-` | 2026-12-12 |
+| `child 5` | refused relayed approval | `-` | 2026-12-12 |
+
+**Started by hand**
+
+| Started by hand | First message | Stalled because |
+| --- | --- | --- |
+| `session 1` | `omitted` | `permission prompt` |
+
+**Prompts**
+
+| Prompt | Times | Hook allows | Fix class |
+| --- | --- | --- | --- |
+| `Bash npm` | 1 | no | permission |
+| `Bash npm` | 1 | yes | covered |
+
+Allow rules (counts only): 3 in settings, 1 in local settings, 2 read-only commands in permissions.json
+
+Not read:
+- messages of an unknown origin (carrier_pigeon): 1
+- an event list was cut at its page cap: older than 2026-12-10 not read
+- scheduled-task runs and Cowork sessions are not in the listing
+
+</details>

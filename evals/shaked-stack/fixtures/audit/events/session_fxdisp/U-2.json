@@ -1,0 +1,93 @@
+{
+  "ccr": {
+    "data": [
+      {
+        "created_at": "2026-12-10T09:00:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000014",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Run the full test suite before you open the pull request, every time."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-10T09:10:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000015",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Please wait for the checks to pass, then merge the pull request at that exact commit."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-10T09:20:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000016",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "yes"
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-10T09:30:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000017",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Do not ask me about reversible choices, just decide and say what you decided."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-10T09:40:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000018",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Allow git log without an approval prompt, I keep getting the same prompt for it."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      },
+      {
+        "created_at": "2026-12-10T09:50:00.000Z",
+        "user": {
+          "uuid": "00000000-0000-4000-8000-000000000019",
+          "internal_anthropic_catchall": {
+            "message": {
+              "role": "user",
+              "content": "Never touch the billing settings, any payment change is mine to approve."
+            },
+            "parent_tool_use_id": null,
+            "text_not_typed": false
+          }
+        }
+      }
+    ],
+    "has_more": true,
+    "first_id": "00000000-0000-4000-8000-000000000014",
+    "last_id": "00000000-0000-4000-8000-000000000019"
+  }
+}

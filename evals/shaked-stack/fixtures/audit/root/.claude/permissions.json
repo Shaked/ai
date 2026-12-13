@@ -1,0 +1,6 @@
+{
+  "commands": [
+    "npm run build",
+    "git status"
+  ]
+}

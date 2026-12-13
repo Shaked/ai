@@ -1,0 +1,22 @@
+{
+  "ccr": {
+    "data": [
+      {
+        "created_at": "2026-12-12T09:59:00Z",
+        "result": {
+          "uuid": "00000000-0000-4000-8000-000000000025",
+          "internal_anthropic_catchall": {
+            "is_error": true,
+            "subtype": "success",
+            "result": "401 Unauthorized: login required for the staging API.",
+            "permission_denials": [],
+            "terminal_reason": "completed"
+          }
+        }
+      }
+    ],
+    "has_more": false,
+    "first_id": "00000000-0000-4000-8000-000000000025",
+    "last_id": "00000000-0000-4000-8000-000000000025"
+  }
+}
