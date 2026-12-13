@@ -1,4 +1,4 @@
-"""Stack config: init | set | check | requires | render-rule | session. Stdlib only, no network. Run with python3 -I."""
+"""Stack config: init | set | check | requires | render-rule | session | start-dispatcher | agents-md. Stdlib only, no network. Run with python3 -I."""
 
 import argparse
 import glob
@@ -45,6 +45,13 @@ READ_ERR = "ERR:config unreadable"
 STACK_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "stack.json")
 REPO, MARKET, IGNORE = "Shaked/ai", "shaked-plugins", ".claude/worktrees/"
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "cloud-plugins.sh")
+START = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "start-dispatcher.md")
+BOARD_SCRIPTS = ("poll.sh", "board-edit.py", "merge-at-sha.sh")
+REPO_NAME = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+SKILL_DIR = re.compile(r"^/[A-Za-z0-9._/+~-]*$")
+BLANKS = re.compile(r"(?:[ \t]*\r?\n)*")
+FIRST_LINE = "Requires the stack and its required skills."
+QUIET = ("set", "start-dispatcher", "agents-md")  # a command word anywhere: argparse must not echo a typed word
 HOOK_COMMAND = 'bash "$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh"'
 HOOK = {"matcher": "startup|resume", "hooks": [{"type": "command", "command": HOOK_COMMAND, "timeout": 180}]}
 
@@ -508,6 +515,118 @@ def session(args):
     return 0
 
 
+def start_dispatcher(args):
+    """Print the paste-ready prompt and the tools to pre-approve for that session. Creates and writes nothing."""
+    cfg = load(args.path)
+    if cfg is None:
+        return 1
+    if problems(cfg):
+        return fail("ERR:config invalid; run check")
+    board = read_json(args.board_config)
+    number = board.get("board") if isinstance(board, dict) else None
+    if type(number) is not int or number < 1:
+        return fail("ERR:start no board")
+    repo = cfg["repo"]
+    if board.get("repo") != repo or not REPO_NAME.match(repo):
+        return fail("ERR:start repo")
+    folder = args.board_skill_dir or ""
+    if not SKILL_DIR.match(folder) or not all(os.path.isfile(os.path.join(folder, "scripts", n)) for n in BOARD_SCRIPTS):
+        return fail("ERR:start skill dir")
+    try:
+        with open(START, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return fail("ERR:start template unreadable")
+    text = text.split("\n\n")[0] + "\n" if args.runtime == "codex" else text
+    text = text.replace("<repo>", repo).replace("<board>", str(number)).replace("<dir>", folder.rstrip("/"))
+    if IDLIKE.search(text):
+        return fail("ERR:start redacted")
+    print(text, end="")
+    return 0
+
+
+def word_count(data):
+    return sum(1 for token in data.split() if re.search(rb"[\x21-\x7e]", token))
+
+
+def grams(text):
+    words = re.findall(r"\w+", text.lower())
+    return {tuple(words[i:i + 5]) for i in range(len(words) - 4)}
+
+
+def blocks(text):
+    """(first line number, start, end) of each blank-line block; a fenced block is never split."""
+    out, start, first, fence, pos = [], None, 0, False, 0
+    for number, line in enumerate(text.splitlines(keepends=True), 1):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        if line.strip() or fence:
+            if start is None:
+                start, first = pos, number
+        elif start is not None:
+            out.append((first, start, pos))
+            start = None
+        pos += len(line)
+    if start is not None:
+        out.append((first, start, len(text)))
+    return out
+
+
+def corpus(host, rules):
+    """Words of the stack members' skills (checkout or cache layout beside this plugin) and the model rule files."""
+    here = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+    top, files = os.path.dirname(here), list(rules or ())
+    files += [os.path.join(host, r) for r in RULES.values()]
+    for name in ("shaked-stack", *(m["name"] for m in stack_members() if m.get("source") == REPO)):
+        # checkout: <plugins>/<name>/skills; cache: <market>/<name>/<version>/skills
+        for base in (os.path.join(glob.escape(top), glob.escape(name)), os.path.join(glob.escape(os.path.dirname(top)), glob.escape(name), "*")):
+            files += glob.glob(os.path.join(base, "skills", "**", "*.md"), recursive=True)
+    out = set()
+    for name in files:
+        try:
+            with open(name, encoding="utf-8") as f:
+                out |= grams(f.read())
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def agents_md(args):
+    """Report AGENTS.md paragraphs that repeat the stack's text; --trim prints the file without them. Never writes."""
+    try:
+        if not os.path.isfile(args.path):  # a directory, FIFO or device is never read
+            raise OSError
+        with open(args.path, "rb") as f:
+            raw = f.read()
+        text = raw.decode("utf-8-sig")
+    except (OSError, ValueError):
+        return fail("ERR:agents-md unreadable")
+    known, found = corpus(os.path.dirname(os.path.abspath(args.path)), args.rules), []
+    for line, start, end in blocks(text):
+        block = text[start:end]
+        have = grams(block)
+        same = len(have & known)
+        if len(block.split()) >= 8 and FIRST_LINE not in block and have and 100 * same >= 60 * len(have):
+            found.append((line, start, end, 100 * same // len(have)))
+    if not args.trim:
+        print(f"words {word_count(raw)}")
+        for line, _, _, share in found:
+            print(f"repeats line {line} ({share}%)")
+        return 0
+    out, last = "", 0
+    for _, start, end, _ in found:
+        out += text[last:start]
+        last = end
+        last = BLANKS.match(text, last).end()  # the blank lines after it go too
+        if last >= len(text):  # a removed tail: keep one newline after what stays
+            out = out.rstrip() + "\n" if out.strip() else ""
+    out += text[last:]
+    if IDLIKE.search(out):
+        return fail("ERR:agents-md redacted")
+    print(out, end="")
+    return 0
+
+
 def quiet_usage(message):
     print("ERR:usage; see --help", file=sys.stderr)  # argparse would echo the bad word
     sys.exit(2)
@@ -554,6 +673,17 @@ def main(argv=None):
     s.add_argument("--rule", help="model rule to rewrite after a role change; default per runtime")
     s.error = quiet_usage
     s.set_defaults(fn=set_key)
+    for name, fn in (("start-dispatcher", start_dispatcher), ("agents-md", agents_md)):
+        s = sub.add_parser(name)
+        s.add_argument("--path", default=".claude/stack.json" if name == "start-dispatcher" else "AGENTS.md")
+        if name == "start-dispatcher":
+            s.add_argument("--board-skill-dir", help="absolute folder of the dispatcher-board skill")
+            s.add_argument("--board-config", default=".claude/dispatcher-board.json")
+            s.add_argument("--runtime", choices=RUNTIMES, default="claude")
+        else:
+            s.add_argument("--rules", action="append", help="another file whose text the stack repeats; may be given again")
+            s.add_argument("--trim", action="store_true", help="print the file without the repeated paragraphs; never writes")
+        s.set_defaults(fn=fn)
     for name, fn in (("init", init), ("check", check), ("requires", requires), ("render-rule", render)):
         s = sub.add_parser(name)
         s.set_defaults(fn=fn)
@@ -571,8 +701,9 @@ def main(argv=None):
             s.add_argument("--telegram", action="store_true", help="owner asked for Telegram")
         if name == "render-rule":
             s.add_argument("--runtime", choices=("claude", "codex"), default="claude")
-    if words[:1] == ["set"]:
-        p.error = quiet_usage
+    if any(w in QUIET for w in words):
+        for q in (p, *sub.choices.values()):
+            q.error = quiet_usage
     args = p.parse_args(words)
     return args.fn(args)
 
