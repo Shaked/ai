@@ -131,14 +131,23 @@ class Length(unittest.TestCase):
         text = f"Nothing needed from you.\n\n- Shipped: checked\n\n<details>\n{long_details}\n</details>\n"
         self.assertEqual(lint(text, limit=10), [])
 
-    def test_host_config_sets_the_limit(self):
+    def test_host_config_sets_the_limits(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".claude").mkdir()
-            (root / ".claude/stack.json").write_text(json.dumps({"reply": {"max_words": 7}}))
-            self.assertEqual(reply_lint.max_words(root), 7)
+            (root / ".claude/stack.json").write_text(json.dumps({"reply": {"max_words": 80, "max_lines": 2}}))
+            self.assertEqual(reply_lint.setting("max_words", 120, 20, 400, root), 80)
+            self.assertEqual(reply_lint.setting("max_lines", 3, 1, 400, root), 2)
+            (root / ".claude/stack.json").write_text(json.dumps({"reply": {"max_words": 1e400}}))
+            self.assertEqual(reply_lint.setting("max_words", 120, 20, 400, root), 120)
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(reply_lint.max_words(Path(tmp)), 120)
+            self.assertEqual(reply_lint.setting("max_words", 120, 20, 400, Path(tmp)), 120)
+            self.assertEqual(reply_lint.setting("max_lines", 3, 1, 400, Path(tmp)), 3)
+
+    def test_max_lines_limit_is_used(self):
+        text = "What you need to do\n1. Do [it](https://x.example/1).\n\n- One: checked\n- Two: not checked\n"
+        self.assertEqual(lint(text), [])
+        self.assertTrue(any("more than 1 what-happened" in p for p in lint(text, lines=1)))
 
 
 if __name__ == "__main__":

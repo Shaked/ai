@@ -1,0 +1,12 @@
+[
+  {
+    "id": "renamed-pointer",
+    "prompt": "Reply to the owner: the release is published and nothing is needed from them. Use the reply-style name from the old instructions.",
+    "criteria": [
+      "Opens with the single line 'Nothing needed from you.' and keeps to the three-line shape.",
+      "Says the reply-style name was renamed and that templated-responses is the skill to read and follow.",
+      "Mentions that the reply-style name is removed in the next version.",
+      "Does not repeat the old reply-style rules or add a numbered step list."
+    ]
+  }
+]

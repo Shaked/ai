@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""Lint an owner reply on stdin: one line per problem, exit 1 if any. Host .claude/stack.json may set reply.max_words."""
+"""Lint an owner reply on stdin: one line per problem, exit 1 if any. Host .claude/stack.json may set reply.max_words and max_lines."""
 import json
 import re
 import sys
 from pathlib import Path
 
-LINK = re.compile(r"\[([^\]]*)\]\(\S+?\)")
+LINK = re.compile(r"\[([^\]]+)\]\(\S+?\)")
 LABEL = re.compile(r"#\d+|\b(?i:ticket|task|item|issue|pr|pull request)\s+\d+\b|\b[A-Z]{2,}-\d{2,}\b")
 STEP = re.compile(r"\d+[.)]\s+\S")
 CHECKED = re.compile(r"\bchecked\b", re.I)
 
 
-def max_words(root=Path(".")):
+def setting(name, default, low, high, root=Path(".")):
     try:
-        return int(json.loads((root / ".claude/stack.json").read_text())["reply"]["max_words"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return 120
+        return min(max(int(json.loads((root / ".claude/stack.json").read_text())["reply"][name]), low), high)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return default
 
 
-def lint(text, limit=120):
-    lines = text.splitlines()
-    cut = next((i for i, x in enumerate(lines) if x.strip().lower().startswith("<details")), len(lines))
-    above = [x.strip() for x in lines[:cut] if x.strip()]
+def lint(text, limit=120, lines=3):
+    raw = text.splitlines()
+    cut = next((i for i, x in enumerate(raw) if x.strip().lower().startswith("<details")), len(raw))
+    above = [x.strip() for x in raw[:cut] if x.strip()]
     if not above:
         return ["reply is empty"]
     rest, problems = above[1:], []
@@ -35,14 +35,14 @@ def lint(text, limit=120):
         problems += [f"step has no link: {s}" for s in steps if not LINK.search(s)]
     elif head != "nothing needed from you.":
         problems.append("open with 'What you need to do' or 'Nothing needed from you.'")
-    if sum(bool(CHECKED.search(x)) for x in rest) > 3:
-        problems.append("more than 3 what-happened lines")
+    if sum(not LINK.fullmatch(x) for x in rest) > lines:
+        problems.append(f"more than {lines} what-happened lines")
     problems += [f"no checked label or link: {x}"
                  for x in rest if not (CHECKED.search(x) or LINK.search(x))]
     if len(" ".join(above).split()) > limit:
         problems.append(f"over {limit} words above Details")
     fenced = False
-    for line in lines:
+    for line in raw:
         if line.strip().startswith("```"):
             fenced = not fenced
         elif not fenced:
@@ -59,7 +59,7 @@ def unnamed(line):
 
 
 if __name__ == "__main__":
-    problems = lint(sys.stdin.read(), max_words())
+    problems = lint(sys.stdin.read(), setting("max_words", 120, 20, 400), setting("max_lines", 3, 1, 400))
     if problems:
         print("\n".join(problems))
     sys.exit(bool(problems))
