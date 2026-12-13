@@ -65,8 +65,14 @@ def load_suites(root=ROOT):
                 if kind == "skills" and f"name: {name}" not in header.splitlines():
                     raise ValueError(f"{file}: skill name must match the directory")
                 if kind == "skills":
-                    for link in dict.fromkeys(re.findall(r"^#+ .*\]\((references/[\w.-]+\.md)\)", body, re.M)):
-                        instructions += f"\n\n{(file.parent / link).read_text()}"
+                    links = dict.fromkeys(re.findall(r"^#+ .*?\]\((references/[\w.-]+\.md)\)", body, re.M))
+                    for link in list(links):
+                        links.update(dict.fromkeys(f"references/{ref}" for ref in re.findall(r"\]\(([\w.-]+\.md)\)", (file.parent / link).read_text())))
+                    for link in links:
+                        path = (file.parent / link).resolve()
+                        if not path.is_relative_to(file.parent.resolve()) or not path.is_file():
+                            raise ValueError(f"{file}: broken reference link {link}")
+                        instructions += f"\n\n{path.read_text()}"
                 suite = Path(plugin.name, kind, f"{name}.json")
                 if not (evals / suite).is_file():
                     raise ValueError(f"Missing eval suite: evals/{suite}")
