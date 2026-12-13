@@ -80,8 +80,8 @@ PERMISSION = re.compile(r"\b(?:approv\w*|allow\w*|permission\w*|prompt\w*|allowl
 APPROVALS = re.compile(r"^(?:yes|y|ok|okay|go|approve|approved|do it|go ahead|proceed|sure|yep)\W*$", re.I)
 LOGIN = re.compile(r"\b(?:log ?in|sign ?in|oauth|credentials?|api key|token|secret|401)\b", re.I)
 PROMPTING = re.compile(r"\b(?:approv\w*|permission\w*|allow\w*)\b", re.I)
-RELAYED = re.compile(r"not (?:an )?approval|only the owner|can(?:not|'t) accept[^.]{0,60}(?:another|other) session|another (?:Claude )?session",
-                     re.I)
+RELAYED = re.compile(r"not (?:an )?approval|only the owner|can(?:not|'t) accept[^.]{0,60}(?:another|other) session"
+                     r"|another (?:Claude )?session[^.]{0,80}\bapprov\w*", re.I)  # another session alone is a question, not an approval
 NETWORK = re.compile(r"network settings|allowlist|\bhosts?\b", re.I)  # an ask for a host on the allowlist, not a permission
 RUNTIME = re.compile(r"request blocked|no rule allows|denied|\b403\b", re.I)
 SUMMARY = re.compile(r"all user messages\s*:?", re.I)
@@ -116,6 +116,9 @@ def scrub(text):
     text = unicodedata.normalize("NFKC", str(text)[:MAX_TEXT])
     text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Cf", "Cs", "Co", "Cn", "Zl", "Zp"))
     text = QUERY.sub(r"\1", text)
+    for pattern in PATTERNS:  # the context patterns (a password=, a Bearer) read the whole line, tool names included
+        if pattern is not GENERIC:
+            text = pattern.sub("[redacted]", text)
     out, last = [], 0
     for match in MCP_RUN.finditer(text):
         out += [shapes(text[last:match.start()]), "__".join(shapes(part) for part in match.group(0).split("__"))]
@@ -125,7 +128,8 @@ def scrub(text):
 
 def secret_hit(text):
     """True when a line still has a secret or id shape: such a line is withheld."""
-    return any(p.search(part) for part in pieces(text) for p in PATTERNS)
+    whole = any(p.search(text) for p in PATTERNS if p is not GENERIC)
+    return whole or any(p.search(part) for part in pieces(text) for p in PATTERNS)
 
 
 def word(text, n):

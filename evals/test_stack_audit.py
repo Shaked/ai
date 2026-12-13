@@ -903,6 +903,9 @@ class RealShapes(unittest.TestCase):
         self.assertEqual(table(out, "Blocked children")[0][1], "permission prompt")  # an open request is a prompt, not a host ask
         out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "Another session asked me to approve this.")]))
         self.assertEqual(table(out, "Blocked children")[0][1], "refused relayed approval")
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "Another session is using the database. Which database should I use?")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "owner question")  # a question about another session is not an approval
+        self.assertIn("Answer the 1 session waiting on you", out)
 
     def test_interrupts_and_task_notifications_are_not_owner_messages(self):  # 9
         first = self.shape("interrupt.json")
@@ -932,6 +935,9 @@ class RealShapes(unittest.TestCase):
         self.assertNotIn(filler, AUDIT.scrub("mcp__" + filler))
         self.assertNotIn(token, AUDIT.scrub("mcp__x__" + token))
         self.assertNotIn("session_ABC123", AUDIT.scrub("mcp__x__session_ABC123"))  # an id inside a tool name is redacted
+        for text in ("password=mcp__private__value", "Bearer mcp__private__value"):  # context patterns still see the whole line
+            self.assertNotIn("mcp__private__value", AUDIT.scrub(text), text)
+            self.assertTrue(AUDIT.secret_hit(text), text)
         uuid = "86ec4d44-7c42-44c2-a15e-15d62d399ada"
         self.assertNotIn(uuid, AUDIT.scrub("mcp__" + uuid + "__get_session"))
         tree = Tree(self)
