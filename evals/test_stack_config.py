@@ -59,6 +59,10 @@ class StackConfigTest(unittest.TestCase):
         self.assertIn("ERR:config reply", run("check", "--path", self.path)[1])
         self.edit(lambda c: c.update(reply={"max_words": 500}))
         self.assertIn("ERR:config reply", run("check", "--path", self.path)[1])
+        self.edit(lambda c: c.update(reply={"hook": False, "max_lines": 2}))
+        self.assertEqual(run("check", "--path", self.path)[0], 0)
+        self.edit(lambda c: c.update(reply={"hook": 0}))
+        self.assertIn("ERR:config reply", run("check", "--path", self.path)[1])
 
     def test_check_refuses_missing_tier_and_bad_value(self):
         self.init()
