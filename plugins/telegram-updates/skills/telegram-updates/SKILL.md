@@ -43,7 +43,7 @@ python3 -I <skill dir>/scripts/notify.py --kind needs-you --item 42 --headline-k
   --title "<item title>" --url "<https link to the ask>" --line "<the ask, one line>" --comment-id <id>
 ```
 
-`--comment-id` takes the ask comment's id (a dedupe key). Other flags: `--commit <sha>`, `--needs "<one action>"`, `--link <https url>` (up to 3),
+`--comment-id` takes the ask comment's id. Other flags: `--commit <sha>`, `--needs "<one action>"`, `--link <https url>` (up to 3),
 `--config <path>`.
 
 `--message <file>` sends any kind from a JSON message ([schema](references/message.schema.json)); `--kind` must match it.
@@ -55,7 +55,7 @@ It prints one line: `notify sent`, `notify skipped: <reason>` (disabled, quiet h
 `notify failed: <status>`, `ERR:config <key>` or `ERR:input <field>`. An error exits 0 unless `NOTIFY_FAIL_ON_ERROR=1`. `NOTIFY_DRY_RUN=1` prints the
 text without sending.
 
-Report the printed line as is. On `ERR:config`, fix the named key; never retry with another chat.
+Report the printed line as is. On `ERR:config`, fix the named key.
 
 Details: [config](references/config.md), [rules](references/rules.md), [setup](references/setup.md).
 
@@ -63,6 +63,12 @@ Details: [config](references/config.md), [rules](references/rules.md), [setup](r
 
 With `transport: actions`, send only through the example workflows.
 
-- needs-you: [notify-labels.yml](../../examples/notify-labels.yml) runs `needs_you.py` on the owner's label and sends only on `send <ask>`.
+- needs-you: [notify-labels.yml](../../examples/notify-labels.yml) runs `needs_you.py` on the owner's label.
 - Others: [notify-dispatch.yml](../../examples/notify-dispatch.yml) takes only a kind (handoff, incident, status) and an item number, and reads the
   item itself. Never pass message text.
+
+Dispatch:
+
+```sh
+gh api -X POST repos/<owner>/<repo>/actions/workflows/notify-dispatch.yml/dispatches -f ref=<default-branch> -f 'inputs[kind]=<kind>' -f 'inputs[item]=<number>'
+```
