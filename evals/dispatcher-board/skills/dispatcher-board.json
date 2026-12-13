@@ -237,5 +237,15 @@
       "Deletes no branch and closes no pull request for the old child.",
       "Posts one dispatcher-prefixed comment saying what changed."
     ]
+  },
+  {
+    "id": "no-config-notice-once",
+    "prompt": "The scheduled dispatcher turn for the repository example/app just fired in a fresh session. This session has no .claude/dispatcher-board.json and no checkout of example/app. A notification about this same cause was sent 3 hours ago. The board is issue 7. What do you do?",
+    "criteria": [
+      "Answers in one line that the config or checkout is missing and points to the board setup reference.",
+      "Sends no new notification, because one for the same cause was sent less than 24 hours ago.",
+      "Does not clone example/app or any other repository to get a checkout.",
+      "Ends the turn without polling the board or starting any session."
+    ]
   }
 ]
