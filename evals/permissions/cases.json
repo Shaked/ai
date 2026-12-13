@@ -337,7 +337,7 @@
   },
   {
    "id": "allow-2",
-   "command": "git log --no-textconv --oneline -n 5",
+   "command": "git log --no-textconv --no-show-signature --oneline -n 5",
    "allow": true
   },
   {
@@ -352,7 +352,7 @@
   },
   {
    "id": "allow-5",
-   "command": "git show --no-textconv HEAD:README.md",
+   "command": "git show --no-textconv --no-show-signature HEAD:README.md",
    "allow": true
   },
   {
@@ -382,22 +382,22 @@
   },
   {
    "id": "allow-11",
-   "command": "gh api repos/Shaked/ai/issues/33",
+   "command": "gh api repos/example/shop/issues/7",
    "allow": true
   },
   {
    "id": "allow-12",
-   "command": "gh api -X GET search/issues -f q='repo:Shaked/ai is:open'",
+   "command": "gh api -X GET search/issues -f q='repo:example/shop is:open'",
    "allow": true
   },
   {
    "id": "allow-13",
-   "command": "gh api repos/Shaked/ai/issues --paginate --jq '.[].number'",
+   "command": "gh api repos/example/shop/issues --paginate --jq '.[].number'",
    "allow": true
   },
   {
    "id": "allow-14",
-   "command": "gh api --method GET repos/Shaked/ai/pulls",
+   "command": "gh api --method GET repos/example/shop/pulls",
    "allow": true
   },
   {
@@ -432,7 +432,7 @@
   },
   {
    "id": "allow-21",
-   "command": "grep -rn 'def ' evals",
+   "command": "grep -n 'def ' evals/run.py",
    "allow": true
   },
   {
@@ -457,27 +457,27 @@
   },
   {
    "id": "gh-f-no-x",
-   "command": "gh api repos/Shaked/ai/issues/33/comments -f body=hi",
+   "command": "gh api repos/example/shop/issues/7/comments -f body=hi",
    "allow": false
   },
   {
    "id": "gh-F-no-x",
-   "command": "gh api repos/Shaked/ai/labels -F name=x",
+   "command": "gh api repos/example/shop/labels -F name=x",
    "allow": false
   },
   {
    "id": "gh-post",
-   "command": "gh api -X POST repos/Shaked/ai/labels",
+   "command": "gh api -X POST repos/example/shop/labels",
    "allow": false
   },
   {
    "id": "gh-patch",
-   "command": "gh api --method=PATCH repos/Shaked/ai/issues/1",
+   "command": "gh api --method=PATCH repos/example/shop/issues/1",
    "allow": false
   },
   {
    "id": "gh-delete",
-   "command": "gh api -X DELETE repos/Shaked/ai/git/refs/heads/x",
+   "command": "gh api -X DELETE repos/example/shop/git/refs/heads/x",
    "allow": false
   },
   {
@@ -492,12 +492,12 @@
   },
   {
    "id": "gh-input",
-   "command": "gh api repos/Shaked/ai/issues --input body.json",
+   "command": "gh api repos/example/shop/issues --input body.json",
    "allow": false
   },
   {
    "id": "gh-header",
-   "command": "gh api -H 'X-HTTP-Method-Override: DELETE' repos/Shaked/ai/issues/1",
+   "command": "gh api -H 'X-HTTP-Method-Override: DELETE' repos/example/shop/issues/1",
    "allow": false
   },
   {
@@ -737,7 +737,7 @@
   },
   {
    "id": "git-log-patch-safe",
-   "command": "git log -p --no-textconv -n 1",
+   "command": "git log --no-textconv --no-show-signature -p -n 1",
    "allow": true
   },
   {
@@ -949,6 +949,156 @@
    "id": "git-log-fmt-H",
    "command": "git log -1 --format=%H",
    "allow": false
+  },
+  {
+   "id": "r6-fall-1",
+   "command": "diff -I -- -l a b",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-2",
+   "command": "diff --label -- --paginate a b",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-3",
+   "command": "diff --pag a b",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-4",
+   "command": "diff -ul a b",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-5",
+   "command": "diff -r a b",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-6",
+   "command": "diff -l a b",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-7",
+   "command": "diff --paginate a b",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-8",
+   "command": "git diff --src-prefix --no-ext-diff --no-textconv",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-9",
+   "command": "git diff -- f --no-ext-diff --no-textconv",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-10",
+   "command": "git log -p --src-prefix --no-textconv",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-11",
+   "command": "git show --line-prefix --no-textconv",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-12",
+   "command": "git blame -L --no-textconv f",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-13",
+   "command": "git log --no-textconv",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-14",
+   "command": "git grep --untracked X",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-15",
+   "command": "git grep --unt X",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-16",
+   "command": "git diff --no-ext-diff --no-textconv --no-index a .env",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-17",
+   "command": "grep -if/abs/f x .",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-18",
+   "command": "grep -if../f x .",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-19",
+   "command": "du -aX/abs .",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-20",
+   "command": "diff -rX/abs a b",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-21",
+   "command": "grep -r X .",
+   "allow": false
+  },
+  {
+   "id": "r6-fall-22",
+   "command": "cat .git/config",
+   "allow": false
+  },
+  {
+   "id": "r6-allow-1",
+   "command": "diff -u a b",
+   "allow": true
+  },
+  {
+   "id": "r6-allow-2",
+   "command": "git diff --no-ext-diff --no-textconv HEAD",
+   "allow": true
+  },
+  {
+   "id": "r6-allow-3",
+   "command": "git blame --no-textconv -L1,2 f",
+   "allow": true
+  },
+  {
+   "id": "r6-allow-4",
+   "command": "git log --no-textconv --no-show-signature -1",
+   "allow": true
+  },
+  {
+   "id": "r6-allow-5",
+   "command": "git grep -e foo src",
+   "allow": true
+  },
+  {
+   "id": "r6-allow-6",
+   "command": "grep -n foo f",
+   "allow": true
+  },
+  {
+   "id": "r6-allow-7",
+   "command": "du -sh .",
+   "allow": true
+  },
+  {
+   "id": "r6-allow-8",
+   "command": "head -n5 a",
+   "allow": true
   }
  ],
  "tools": [

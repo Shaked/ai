@@ -10,20 +10,22 @@ import sys
 CONFIG = ".claude/permissions.json"
 BASH_KEYS = {"command", "description", "timeout", "run_in_background"}
 SENSITIVE = (".env", ".ssh", ".aws", ".gnupg", ".netrc", ".npmrc", ".pypirc", "credential", "secret", "token",
-             "id_rsa", "id_ed25519", ".pem", ".key", "/etc/", "/proc/")
+             "id_rsa", "id_ed25519", ".pem", ".key", "/etc/", "/proc/", ".git/config")
 GIT_READ = {"status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "ls-tree", "rev-list", "describe",
             "shortlog", "merge-base", "grep", "diff-tree"}
 # configured helpers run unless these flags are present (diff.external, textconv drivers)
-GIT_NEEDS = {"diff": ("--no-ext-diff", "--no-textconv"), "show": ("--no-textconv",), "blame": ("--no-textconv",),
-             "log": ("--no-textconv",)}
+# and they must come first, so they cannot sit after -- or be taken as another option's value
+GIT_NEEDS = {"diff": ("--no-ext-diff", "--no-textconv"), "show": ("--no-textconv", "--no-show-signature"),
+             "blame": ("--no-textconv",), "log": ("--no-textconv", "--no-show-signature")}
+GIT_SUB = {"grep": ("--untracked", "--no-index"), "diff": ("--no-index",)}
 GIT_OPTS = ("--output", "--ext-diff", "--textconv", "--open-files-in-pager", "--exec-path", "--upload-pack",
             "--show-signature")
 FIND_BAD = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls", "-files0-from"}
 GH_FLAGS = {"--paginate", "--slurp", "-i", "--include"}
 # command -> (short option letters, long option names) that must not appear
 FILES = {"ls": ("", ()), "cat": ("", ()), "head": ("", ()), "tail": ("fF", ("--follow",)), "wc": ("", ("--files0-from",)),
-         "stat": ("", ()), "pwd": ("", ()), "du": ("", ("--files0-from",)), "diff": ("", ()), "basename": ("", ()),
-         "dirname": ("", ()), "realpath": ("", ()), "grep": ("", ()),
+         "stat": ("", ()), "pwd": ("", ()), "du": ("", ("--files0-from",)), "diff": ("lr", ("--paginate", "--recursive")), "basename": ("", ()),
+         "dirname": ("", ()), "realpath": ("", ()), "grep": ("rRd", ("--recursive", "--dereference-recursive", "--directories")),
          "find": ("", ())}
 CODEX = (("git", "status"), ("git", "rev-parse"), ("git", "ls-files"), ("ls",), ("pwd",))
 
@@ -76,8 +78,10 @@ def split_shell(text):
 
 
 def outside(arg):
-    """True for a path outside the project: absolute or with a .. part, also after an = or stuck to a short option."""
-    parts = (arg, arg.partition("=")[2], arg[2:] if arg[:1] == "-" and arg[1:2] != "-" else "")
+    """True for a path outside the project: absolute or with a .. part, also after an = or inside a short-option cluster."""
+    parts = [arg, arg.partition("=")[2]]
+    if arg[:1] == "-" and arg[1:2] != "-":
+        parts += [arg[k:] for k in range(1, len(arg))]
     return any(p.startswith("/") or ".." in p.split("/") for p in parts)
 
 
@@ -88,8 +92,6 @@ def sensitive(arg):
 
 def bad_option(args, shorts, longs):
     for arg in args:
-        if arg == "--":
-            return False
         if arg.startswith("--"):
             name = arg.split("=")[0]
             if len(name) >= 3 and any(long.startswith(name) for long in longs):
@@ -104,7 +106,8 @@ def git_ok(args):
         return False
     sub, rest = args[0], args[1:]
     if sub in GIT_READ:
-        return all(flag in rest for flag in GIT_NEEDS.get(sub, ())) and not bad_option(rest, "O", GIT_OPTS)
+        need = GIT_NEEDS.get(sub, ())
+        return set(rest[:len(need)]) == set(need) and not bad_option(rest, "O", GIT_OPTS + GIT_SUB.get(sub, ()))
     if sub == "branch":
         return all(a in ("-a", "-r", "-v", "-vv", "--list", "--show-current", "--all", "--remotes") for a in rest)
     if sub == "remote":

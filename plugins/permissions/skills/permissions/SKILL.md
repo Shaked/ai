@@ -20,8 +20,8 @@ A `PreToolUse` hook allows a read-only call or says nothing, so the normal promp
 
 ## Shell
 
-One simple command, no operator, expansion or glob: git reads (`diff`, `log`, `show`, `blame` need `--no-textconv`; `diff` also
-`--no-ext-diff`), `gh api` GET (`-f` or `-F` need an explicit `-X GET`; never `graphql`),
+One simple command, no operator, expansion or glob: git reads (`diff`, `log`, `show`, `blame` need `--no-textconv` first; `diff` also `--no-ext-diff`;
+`log` and `show` also `--no-show-signature`), `gh api` GET (`-f` or `-F` need an explicit `-X GET`; never `graphql`),
 `ls cat head tail wc stat du diff find grep`, and `commands`.
 Secret-like paths, absolute paths and `..` fall through, as do extra Bash inputs such as `_host`.
 A symlink inside the project that points outside it is read through; the read-only role or the sandbox is the boundary.
