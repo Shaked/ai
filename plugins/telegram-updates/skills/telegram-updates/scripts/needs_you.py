@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Decide whether an issue or PR needs the owner now. Run as `python3 -I needs_you.py`. Stdlib only.
+"""Decide whether an issue or PR needs the owner now. Stdlib only; run as `python3 -I needs_you.py`.
 
-Prints one line, `send <ask text>` or `skip <reason>`, and always exits 0. Only GET requests, only to
-api.github.com. The token is read from the variable named by --token-env and is never printed.
-Every text read from GitHub is data: it is cleaned and cut here, and scrubbed again by notify.py.
+Prints `send <ask text>` or `skip <reason>`, always exit 0. Only GET to api.github.com; the token is never printed.
+GitHub text is data.
 """
 
 import argparse
@@ -28,17 +27,23 @@ PAGES = 5
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 INVISIBLE = re.compile(r"[­؜᠎​-‏‪-‮⁠-⁩﻿]")
 REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
+OWNER_ONLY = {
+    "secret or login": re.compile(r"\b(?:secrets?|passwords?|passphrases?|credentials?|oauth|2fa|(?:api|access|auth|bot|deploy|github) tokens?|(?:api|deploy|ssh|signing|private|secret|access|stripe) keys?|(?:log|sign) ?in to)\b", re.I),
+    "spending money": re.compile(r"[$€£]|\b(?:pay|paid|payments?|spend|spending|budget|invoices?|billing|purchase|buy|fees?|refunds?|subscriptions?|money|dollars?|euros?|usd|eur|gbp|per month|monthly|prices?|pricing)\b", re.I),
+    "deleting data": re.compile(r"\b(?:delete|remove|drop|purge|wipe|erase|truncate|destroy)\b[^.?!\n]{0,40}\b(?:data|database|tables?|records?|rows?|backups?|history|customers?|users?|accounts?|files|archives?)\b", re.I),
+    "product behaviour": re.compile(r"\b(?:checkout|regions?|wording|behaviou?r|launch|rollout|sale|onboarding|user-facing|(?:ui|user|marketing) copy|pricing plans?)\b", re.I),
+}
 
 
 def text(value):
-    """A str with lone surrogates, control and invisible characters removed (newlines kept)."""
+    """A str without lone surrogates, control or invisible characters (newlines kept)."""
     value = value if isinstance(value, str) else ""
     value = value.encode("utf-8", "ignore").decode().replace("\r\n", "\n").replace("\r", "\n")
     return CONTROL.sub(" ", INVISIBLE.sub("", unicodedata.normalize("NFKC", value)))
 
 
 def clean(s):
-    # Only the start matters (the result is cut to 120); bounding it keeps the patterns linear on hostile text.
+    # Bounded so the patterns stay linear.
     s = re.sub(r"!?\[([^\]\n]{0,300})\]\([^)\n]{0,500}\)", r"\1", text(s)[:2000].replace("\n", " "))
     s = re.sub(r"\*\*|__|`", "", s)
     s = re.sub(r"^[\s>*#-]+", "", s)
@@ -69,26 +74,35 @@ def is_empty(lines):
     return not lines or bool(re.fullmatch(r"nothing\.?", clean(" ".join(lines)), re.I))
 
 
-def ask_text(body):
+def ask_text(body, full=False):
+    """The ask as shown, cut to 120; full=True gives the whole ask for the owner-only check."""
     blocked, decided, tldr = section(body, "Blocked on you"), section(body, "What is decided"), section(body, "TL;DR")
     line = (decided or [None])[0] or (tldr or [None])[0] or first_line(body)
     if blocked and not is_empty(blocked):
-        return cut(clean(line or blocked[0])) or None
+        return (clean(" ".join(blocked + (decided or []))) if full else cut(clean(line or blocked[0]))) or None
     if tldr and re.match(r"\d+\s+questions?\s+for\s+you", clean(tldr[0]), re.I):
+        if full:
+            return clean(" ".join((decided or []) + tldr)) or None
         return cut(clean((decided or [None])[0] or tldr[0])) or None
     if first_line(body).strip().endswith("?"):
-        return cut(clean(first_line(body))) or None
+        return (clean(first_line(body)) if full else cut(clean(first_line(body)))) or None
     return None
 
 
-def pr_body_ask(body):
+def pr_body_ask(body, full=False):
     first = first_line(body).strip()
     if first.lower().startswith("owner decision:"):
-        return cut(clean(first[len("owner decision:"):])) or "Owner decision"
+        rest = clean(first[len("owner decision:"):])
+        return (rest or "Owner decision") if full else (cut(rest) or "Owner decision")
     blocked = section(body, "Blocked on you")
     if blocked and not is_empty(blocked):
-        return cut(clean((section(body, "What is decided") or [None])[0] or blocked[0])) or None
+        pick = (section(body, "What is decided") or [None])[0] or blocked[0]
+        return clean(" ".join(blocked + [pick])) if full else (cut(clean(pick)) or None)
     return None
+
+
+def owner_only_class(ask):
+    return next((name for name, pattern in OWNER_ONLY.items() if pattern.search(ask)), None)
 
 
 def when(value):
@@ -105,7 +119,7 @@ def login(node):
 
 
 def trusted_author(name, owner):
-    """Hardening over the live rule: with an owner set, only the owner or an app may write an agent comment."""
+    """With an owner set, only the owner or an app may write an agent comment."""
     return not owner or name.lower() == owner.lower() or name.lower().endswith("[bot]")
 
 
@@ -118,11 +132,12 @@ def find_ask(item, comments, owner):
     for c in comments:
         found = ask_text(c["body"]) if is_agent(c, owner) else None
         if found:
-            ask = {"text": found, "url": c["url"], "at": c["at"]}
+            ask = {"text": found, "basis": ask_text(c["body"], full=True), "url": c["url"], "at": c["at"]}
     if isinstance(item.get("pull_request"), dict) and trusted_author(login(item.get("user")), owner):
         found, at = pr_body_ask(item.get("body")), when(item.get("created_at"))
         if found and at is not None and (ask is None or at > ask["at"]):
-            ask = {"text": found, "url": str(item.get("html_url") or ""), "at": at}
+            ask = {"text": found, "basis": pr_body_ask(item.get("body"), full=True),
+                   "url": str(item.get("html_url") or ""), "at": at}
     return ask
 
 
@@ -144,13 +159,13 @@ def label_name(event):
 
 
 def was_announced(events, ask, comments, owner, settle, label):
-    # With an owner set, only the owner's label events ran the workflow (its owner-only `if:`); a missing actor is not the owner.
+    # With an owner set, only the owner's label events count.
     labeled = sorted(e["at"] for e in events if e["event"] == "labeled" and same(label_name(e), label)
                      and e["at"] > ask["at"] and (not owner or same(login(e.get("actor")), owner)))
     for i, start in enumerate(labeled[:-1]):
         due = start + settle
         if labeled[i + 1] <= due:
-            continue  # the next label event cancelled this job before it sent
+            continue  # a later label event cancelled this job
         stopped = any(start < e["at"] <= due and (e["event"] in ("closed", "merged")
                       or (e["event"] == "unlabeled" and same(label_name(e), label))) for e in events)
         if not stopped and not is_cleared(ask, [c for c in comments if c["at"] <= due], owner):
@@ -186,6 +201,8 @@ def needs_you(item, timeline, owner, settle_seconds, labels):
     ask = find_ask(item, comments, owner)
     if not ask:
         return skip("no open ask")
+    if not owner_only_class(ask["basis"]):
+        return skip("not owner-only")
     if is_cleared(ask, comments, owner):
         return skip("answered")
     if was_announced(events, ask, comments, owner, settle_seconds, labels["needsYou"]):
@@ -232,7 +249,7 @@ def read_item(repo, item, token, fetch=get):
 
 
 def settings(path):
-    """Labels, settle seconds and owner login from the config; raises ValueError when unusable."""
+    """Labels, settle seconds and owner from the config; ValueError when unusable."""
     data = json.loads(Path(path).read_text()) if Path(path).is_file() else {}
     tg = data.get("telegram", {}) if isinstance(data, dict) else None
     labels = tg.get("labels", {}) if isinstance(tg, dict) else None
