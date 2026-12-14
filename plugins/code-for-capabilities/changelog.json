@@ -1,0 +1,10 @@
+{
+  "plugin": "code-for-capabilities",
+  "versions": [
+    {
+      "version": "0.1.0",
+      "summary": "Changelog starts at this version.",
+      "hosts": "nothing to do"
+    }
+  ]
+}

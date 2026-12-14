@@ -1,4 +1,4 @@
-"""Stack config: init | set | check | requires | render-rule | session | start-dispatcher | agents-md. Stdlib only, no network. Run with python3 -I."""
+"""Stack config: init | set | check | update | requires | render-rule | session | start-dispatcher | agents-md. Stdlib only, no network. Run with python3 -I."""
 
 import argparse
 import glob
@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
-OPTIONAL = ("reply", "members")
+OPTIONAL = ("reply", "members", "stackVersion")
 ALIASES = {"telegram-updates": "owner-updates"}  # removed with the shim in 0.3.0
 RUNTIMES = ("claude", "codex")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -54,7 +54,7 @@ SKILL_DIR = re.compile(r"^/[A-Za-z0-9._/+~-]*$")
 BLANKS = re.compile(r"(?:[ \t]*\r?\n)*")
 FIRST_LINE = "Requires the stack and its required skills."
 VIRTUAL = ("/proc", "/sys")  # their files report as regular files but are not text
-QUIET = ("set", "start-dispatcher", "agents-md")  # a command word anywhere: argparse must not echo a typed word
+QUIET = ("set", "update", "start-dispatcher", "agents-md")  # a command word anywhere: argparse must not echo a typed word
 HOOK_COMMAND = 'bash "$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh"'
 HOOK = {"matcher": "startup|resume", "hooks": [{"type": "command", "command": HOOK_COMMAND, "timeout": 180}]}
 
@@ -64,6 +64,7 @@ def defaults(args):
         "repo": args.repo, "ownerLogin": args.owner_login, "ownerName": args.owner_name,
         "footer": args.footer, "roles": {r: dict(v) for r, v in ROLES.items()},
         "tiers": {k: dict(v) for k, v in TIERS.items()}, "telegram": {"enabled": bool(args.telegram)},
+        "stackVersion": member_versions(),
     }
 
 
@@ -180,6 +181,8 @@ def problems(cfg):
     tele = cfg.get("telegram")
     if "telegram" in cfg and (not isinstance(tele, dict) or not isinstance(tele.get("enabled"), bool)):
         out.append("telegram")
+    if "stackVersion" in cfg and not stack_version_ok(cfg["stackVersion"]):
+        out.append("stackVersion")
     if any(IDLIKE.search(v) for v in strings(cfg)):
         out.append("id-shaped value")
     roles, tiers = cfg.get("roles"), cfg.get("tiers")
@@ -243,6 +246,11 @@ def check(args):
         print(line, file=sys.stderr)
     if not bad and not lines:
         print("ok")
+        line, err = behind(cfg)
+        if err:
+            return fail(err)
+        if line:
+            print(line)
     return 1 if bad or lines else 0
 
 
@@ -295,7 +303,7 @@ def write_file(path, data):
     """Replace path (a symlink is followed) with data (bytes) through a private temp file beside it, keeping its mode."""
     path, tmp = os.path.realpath(path), None
     try:
-        mode = os.stat(path).st_mode & 0o7777
+        mode = os.stat(path).st_mode & 0o7777 if os.path.exists(path) else 0o644  # a new file: the usual mode
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".stack-")
         with os.fdopen(fd, "wb") as f:
             f.write(data)
@@ -557,6 +565,184 @@ def start_dispatcher(args):
     return 0
 
 
+SEMVER = re.compile(r"^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$")
+DELETE_PATH = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$")
+CHANGELOG, CHANGELOG_KEYS, NOTHING = "changelog.json", ("version", "summary", "hosts", "delete"), "nothing to do"
+HERE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))  # this plugin's folder
+
+
+def stack_version_ok(value):
+    return isinstance(value, dict) and all(
+        isinstance(k, str) and WORD.match(k) and isinstance(v, str) and SEMVER.match(v) for k, v in value.items())
+
+
+def semver(text):
+    return tuple(int(part) for part in SEMVER.match(text).groups())
+
+
+def safe_path(path):
+    """A path under the host folder: plain names only, no empty, dot or dot-dot part."""
+    return bool(DELETE_PATH.match(path)) and all(part not in (".", "..") for part in path.split("/"))
+
+
+def plugin_base(name):
+    """Folder of a stack member's plugin: its checkout beside this plugin, else its newest cache version."""
+    if name == "shaked-stack":
+        return HERE
+    beside = os.path.join(os.path.dirname(HERE), name)
+    if os.path.isdir(beside):
+        return beside
+    cache = os.path.dirname(os.path.dirname(HERE))
+    found = [d for d in glob.glob(os.path.join(glob.escape(cache), glob.escape(name), "*")) if os.path.isdir(d)]
+    return max(found, key=lambda d: version_key(os.path.basename(d)), default=None)
+
+
+def member_versions():
+    """Version per stack member from its manifest. A member with no readable manifest is left out."""
+    names = ["shaked-stack", *(m["name"] for m in stack_members() if m.get("source") == REPO)]
+    out = {}
+    for name in names:
+        base = plugin_base(name)
+        data = read_json(os.path.join(base, ".claude-plugin", "plugin.json")) if base else None
+        version = data.get("version") if isinstance(data, dict) else None
+        if isinstance(version, str) and SEMVER.match(version):
+            out[name] = version
+    return out
+
+
+def changelog(name):
+    """A member's changelog.json as (version, hosts, delete) rows, oldest first; None when missing or not valid."""
+    base = plugin_base(name)
+    data = read_json(os.path.join(base, CHANGELOG)) if base else None
+    rows = data.get("versions") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return None
+    out = []
+    for row in rows:
+        if not isinstance(row, dict) or any(k not in CHANGELOG_KEYS for k in row) or not isinstance(row.get("summary", ""), str):
+            return None
+        version, hosts, delete = row.get("version"), row.get("hosts"), row.get("delete", [])
+        if not isinstance(version, str) or not SEMVER.match(version) or not isinstance(hosts, str) or not hosts.strip():
+            return None
+        if not isinstance(delete, list) or not all(isinstance(p, str) and safe_path(p) for p in delete):
+            return None
+        if out and semver(version) <= semver(out[-1][0]):
+            return None
+        out.append((version, hosts.strip(), delete))
+    return out
+
+
+def recorded(cfg):
+    """stackVersion as the config records it; anything that is not a version is ignored."""
+    raw = cfg.get("stackVersion")
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str) and SEMVER.match(v)}
+
+
+def steps(cfg):
+    """Changelog rows after the version each member recorded, up to its current one: (name, version, hosts, delete).
+    Returns (rows, None), or (None, error line)."""
+    have, now, rows = recorded(cfg), member_versions(), []
+    for name, current in now.items():
+        entries = changelog(name)
+        if entries is None:
+            return None, f"ERR:changelog {name}"
+        if name in have:
+            floor = semver(have[name])
+        else:  # never recorded: the host has the version where the changelog starts
+            floor = semver(entries[0][0]) if entries else semver(current)
+        rows += [(name, v, hosts, delete) for v, hosts, delete in entries if floor < semver(v) <= semver(current)]
+    return rows, None
+
+
+def behind(cfg):
+    """(one line when the host is behind, error line or None)."""
+    rows, err = steps(cfg)
+    if err or not rows:
+        return None, err
+    waiting = sum(1 for row in rows if row[2] != NOTHING)
+    count = f"behind {len(rows)} version{'' if len(rows) == 1 else 's'}, "
+    return count + (f"{waiting} step{'' if waiting == 1 else 's'} waiting" if waiting else "none waiting"), None
+
+
+def migrate(cfg):
+    """Scripted, idempotent: an old string role becomes {tier, effort, fallback} from its defaults. Returns the roles changed."""
+    roles, tiers = cfg.get("roles"), cfg.get("tiers")
+    if not isinstance(roles, dict) or not isinstance(tiers, dict):
+        return []
+    done = []
+    for role, spec in roles.items():
+        if role in ROLES and isinstance(spec, str):
+            tier = spec if spec in tiers else ROLES[role]["tier"]
+            roles[role] = {**ROLES[role], "tier": tier}
+            done.append(role)
+    return done
+
+
+def plain(text):
+    return re.sub(r"[\x00-\x1f\x7f\x85]", " ", text)
+
+
+def read_bytes_or_none(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def update(args):
+    """Migrate the config, re-render session and the model rule, then record stackVersion. Dry run changes nothing."""
+    cfg = load(args.path)
+    if cfg is None:
+        return 1
+    before = read_bytes_or_none(args.path)
+    if before is None:
+        return fail(READ_ERR)
+    migrated = migrate(cfg)
+    bad = problems({k: v for k, v in cfg.items() if k != "stackVersion"})  # the recorded versions are replaced below
+    if bad:
+        report(bad)
+        return 1
+    rows, err = steps(cfg)
+    if err:
+        return fail(err)
+    now = member_versions()
+    if "shaked-stack" not in now:
+        return fail("ERR:versions unreadable")
+    cfg["stackVersion"] = now
+    config = (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(args.path)))
+    rule_path, rule = os.path.join(root, RULES[args.runtime]), rule_text(cfg, args.runtime).encode("utf-8")
+    old_rule = read_bytes_or_none(rule_path)
+    lines = [f"migrated roles.{role}" for role in migrated]
+    for name, version, hosts, _ in rows:
+        lines += [f"{name} {version}", f"Hosts: {plain(hosts)}"]
+    lines += [f"Hosts: delete {p}" for _, _, _, delete in rows for p in delete if os.path.lexists(os.path.join(root, p))]
+    changed = bool(migrated or rows or config != before or rule != old_rule)
+    if args.dry_run:
+        print("dry run: nothing written")
+        print("\n".join(lines) if lines else "nothing to change")
+        return 0
+    if session(argparse.Namespace(root=root, runtime=args.runtime)) != 0:
+        return 1
+    if rule != old_rule:
+        try:
+            os.makedirs(os.path.dirname(rule_path), exist_ok=True)
+        except OSError:
+            return fail("ERR:rule not writable")
+        if not write_file(rule_path, rule):
+            return fail("ERR:rule not writable")
+        print("wrote model rule")
+    if config != before and not write_file(args.path, config):  # the config goes last: a failed run is run again
+        return fail("ERR:config not writable")
+    if config != before:
+        print("wrote stack config")
+    print("\n".join(lines) if lines else "up to date" if not changed else "updated")
+    return 0
+
+
 def word_count(data):
     return sum(1 for token in data.split() if re.search(rb"[\x21-\x7e]", token))
 
@@ -736,6 +922,11 @@ def main(argv=None):
             s.add_argument("--rules", action="append", help="another file whose text the stack repeats; may be given again")
             s.add_argument("--trim", action="store_true", help="print the file without the repeated paragraphs; never writes")
         s.set_defaults(fn=fn)
+    s = sub.add_parser("update")
+    s.add_argument("--path", default=".claude/stack.json")
+    s.add_argument("--runtime", choices=RUNTIMES, default="claude")
+    s.add_argument("--dry-run", action="store_true", help="print the steps; change nothing")
+    s.set_defaults(fn=update)
     for name, fn in (("init", init), ("check", check), ("requires", requires), ("render-rule", render)):
         s = sub.add_parser(name)
         s.set_defaults(fn=fn)

@@ -1,0 +1,15 @@
+{
+  "plugin": "shaked-stack",
+  "versions": [
+    {
+      "version": "0.4.0",
+      "summary": "Changelog starts at this version.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.5.0",
+      "summary": "setup update applies config migrations, records stackVersion, and check prints a behind line.",
+      "hosts": "run `setup update` once to record stackVersion in .claude/stack.json."
+    }
+  ]
+}

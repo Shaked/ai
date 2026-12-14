@@ -12,6 +12,7 @@ Written by `stack-config.py init` and `set`. These keys:
 | tiers | tier to `{claude, codex}`; both keys are required |
 | telegram | `{"enabled": false}`; `init --telegram` writes `{"enabled": true}` |
 | members | optional members chosen, from the plugin's `stack.json` |
+| stackVersion | version per member (object) |
 | reply | optional `max_words`, `max_lines` (positive ints), `hook` (false: off) |
 
 Defaults: [model-roles.md](model-roles.md). `init` never writes a secret or an env name. UTF-8.

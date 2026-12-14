@@ -57,7 +57,7 @@ class PointerTest(unittest.TestCase):
     def test_shim_is_a_pointer(self):
         shim = ROOT / "plugins/telegram-updates"
         files = sorted(p.relative_to(shim).as_posix() for p in shim.rglob("*") if p.is_file())
-        self.assertEqual(files, [".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "skills/telegram-updates/SKILL.md"])
+        self.assertEqual(files, [".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "changelog.json", "skills/telegram-updates/SKILL.md"])
         self.assertIn("owner-updates", (shim / "skills/telegram-updates/SKILL.md").read_text())
 
     def test_each_pointer_is_a_required_skill(self):

@@ -1,0 +1,10 @@
+{
+  "plugin": "dispatcher-board",
+  "versions": [
+    {
+      "version": "0.5.0",
+      "summary": "Changelog starts at this version.",
+      "hosts": "nothing to do"
+    }
+  ]
+}
