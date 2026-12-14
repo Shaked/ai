@@ -43,7 +43,9 @@ def part(*parts):
 
 # Secret and id shapes are built from parts, so the repository's own hygiene checks never match this source.
 GENERIC = re.compile(r"[A-Za-z0-9+/_=-]{32,}")  # any long run of token characters
-MCP_RUN = re.compile(r"\bmcp__[A-Za-z0-9_-]{1,80}")  # an MCP tool name, mcp__<server>__<tool>: each part is checked on its own
+MCP_RUN = re.compile(r"\bmcp__[A-Za-z0-9_-]{1,80}(?![A-Za-z0-9_+/=@-]|\.\w)")  # an MCP tool name, mcp__<server>__<tool>, that ends at a
+# non-token character; each part is checked on its own. Two parts of 31 characters or fewer joined by __ after mcp__ cannot be told
+# from a tool name, so they stay visible.
 PATTERNS = (
     re.compile(part("gh", r"[pousr]_[A-Za-z0-9]{10,}")),
     re.compile(part("github", r"_pat_\w{10,}")),
@@ -81,7 +83,7 @@ APPROVALS = re.compile(r"^(?:yes|y|ok|okay|go|approve|approved|do it|go ahead|pr
 LOGIN = re.compile(r"\b(?:log ?in|sign ?in|oauth|credentials?|api key|token|secret|401)\b", re.I)
 PROMPTING = re.compile(r"\b(?:approv\w*|permission\w*|allow\w*)\b", re.I)
 RELAYED = re.compile(r"not (?:an )?approval|only the owner|can(?:not|'t) accept[^.]{0,60}(?:another|other) session"
-                     r"|another (?:Claude )?session[^.]{0,80}\bapprov\w*", re.I)  # another session alone is a question, not an approval
+                     r"|another (?:Claude )?session[^.]{0,80}\bapprov\w*|another (?:Claude )?session, not (?:from )?you", re.I)  # another session alone is a question
 NETWORK = re.compile(r"network settings|allowlist|\bhosts?\b", re.I)  # an ask for a host on the allowlist, not a permission
 RUNTIME = re.compile(r"request blocked|no rule allows|denied|\b403\b", re.I)
 SUMMARY = re.compile(r"all user messages\s*:?", re.I)
@@ -666,7 +668,7 @@ def calls(args):
                                    "save": os.path.join(path, "events", r["id"], series + "-1.json"), "pages": count}))
         ask = {"session_id": r["id"]}
         stalled_child = bool(r["parent"]) and stalled(r)  # a child dispatcher that is stalled also gets its results and its last words
-        if why in ("pinned", "hand-started") or (why == "dispatcher" and not r["parent"]):  # owner_messages skips child sessions
+        if why == "hand-started" or (why in ("pinned", "dispatcher") and not r["parent"]):  # owner_messages skips child sessions
             add("U", "list_events", dict(ask, kinds=USER_KINDS, limit=100), 2 if why == "hand-started" else DEEP_PAGES)
         if why in ("pinned", "dispatcher"):
             g_pages = pages.get(r["id"], {}).get("G", [])
@@ -708,7 +710,7 @@ def gather(rows, pages, start, notes):
                         dropped += 1
                     else:
                         evs.setdefault((sid, series), []).append(ev)
-            if got[-1][2] and (oldest is None or oldest >= start):
+            if series not in ("A", "B") and got[-1][2] and (oldest is None or oldest >= start):  # A and B read a fixed few events by design
                 cuts.append(oldest)
     return evs, cuts, dropped, files
 
@@ -730,7 +732,7 @@ def summary_event(ev, anchors):
     kind, _, uuid, fields = ev
     if fields.get("isCompactSummary") or (uuid is not None and uuid in anchors):
         return True
-    return kind == "user" and contents(fields)[0].lstrip().startswith(CONTINUED)
+    return kind == "user" and bool(fields.get("isSynthetic")) and contents(fields)[0].lstrip().startswith(CONTINUED)
 
 
 def owner_messages(rows, evs, notes):
@@ -865,8 +867,10 @@ def report(args):
         repo = doc["repo"]
     if "--questions" in opts:
         return ask(repo, sum(1 for r in repeats if r[4] == "todo"), sum(1 for p in prompts if p[2] == "no"))
-    for oldest in cuts:
-        bump(notes, "!an event list was cut at its page cap: " + ("older than %s UTC not read" % minute(oldest) if oldest else "date unknown"))
+    if cuts:  # one line for all the cuts, with the latest one
+        known = [c for c in cuts if c]
+        latest = "older than %s UTC not read" % minute(max(known)) if known else "date unknown"
+        bump(notes, "!%d event %s cut; the latest cut: %s" % (len(cuts), "list was" if len(cuts) == 1 else "lists were", latest))
     if dropped:
         bump(notes, "events before the window were skipped", dropped)
     unread = [k[1:] if k.startswith("!") else "%s: %d" % (k, v) for k, v in notes.items()]

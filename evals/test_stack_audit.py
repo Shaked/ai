@@ -407,7 +407,7 @@ class Report(unittest.TestCase):
         tree.page("own", "U", [tree.say("2026-12-12T08:00:00Z", "Newest one.")], more=True, number=1)
         tree.page("own", "U", [tree.say("2026-12-11T08:00:00Z", "Oldest one."), tree.say("2026-12-11T09:00:00Z", "Another.")], more=True, number=2)
         out = tree.out()
-        self.assertIn("an event list was cut at its page cap: older than 2026-12-11 08:00 UTC not read", out)
+        self.assertIn("1 event list was cut; the latest cut: older than 2026-12-11 08:00 UTC not read", out)
         self.assertIn("back to 2026-12-11 UTC: checked", out)
         tree.page("own", "U", [], more=True, number=2)
         tree.page("own", "U", [], more=True, number=1)
@@ -862,6 +862,10 @@ class RealShapes(unittest.TestCase):
             "isSynthetic": True, "message": {"role": "user", "content": "Recap follows."}}}}, {})
         self.assertTrue(AUDIT.summary_event(plain, {summary[2]}))  # by its anchor
         self.assertFalse(AUDIT.summary_event(plain, set()))  # and not by anything else
+        pasted = AUDIT.event({"created_at": "2026-12-12T07:00:00Z", "user": {"uuid": "00000000-0000-4000-8000-0000000000f1",
+                              "internal_anthropic_catchall": {"message": {"role": "user", "content": "This session is being continued from a previous conversation. I pasted this recap myself."}}}}, {})
+        texts, _ = AUDIT.owner_messages({"session_own": {"parent": None}}, {("session_own", "U"): [pasted]}, {})
+        self.assertEqual(len(texts), 1)  # an owner's pasted recap, not synthetic, is an owner message
 
     def test_a_session_missing_from_the_listing_keeps_its_messages(self):  # 5
         tree = Tree(self)
@@ -880,6 +884,14 @@ class RealShapes(unittest.TestCase):
         found = [json.loads(l) for l in tree.calls()[1].splitlines() if "session_mid" in l]
         self.assertEqual(sorted(Path(c["save"]).name for c in found), ["A-1.json", "G-1.json", "R-1.json"])
         self.assertNotIn(["user"], [c["args"].get("kinds") for c in found])  # a child's messages are the dispatcher's
+        pinned = [json.loads(l) for l in tree.calls("--pin", "session_mid")[1].splitlines() if "session_mid" in l]
+        self.assertNotIn(["user"], [c["args"].get("kinds") for c in pinned])  # a pinned child has no user pages either
+
+    def test_a_b_page_with_more_is_not_a_cut(self):  # 1 (the fixed B read of three events)
+        tree = Tree(self)
+        tree.session("own")
+        tree.page("own", "B", [tree.say("2026-12-12T01:00:00Z", "Keep the note short.")], more=True, number=1)
+        self.assertNotIn("cut", tree.out())
 
     def test_a_need_on_a_completed_or_archived_session_is_stale(self):  # 7
         tree = Tree(self)
@@ -905,6 +917,10 @@ class RealShapes(unittest.TestCase):
         self.assertEqual(table(out, "Blocked children")[0][1], "refused relayed approval")
         out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "Another session is using the database. Which database should I use?")]))
         self.assertEqual(table(out, "Blocked children")[0][1], "owner question")  # a question about another session is not an approval
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "It came from another session, not from you, so I did not act on it.")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "refused relayed approval")
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "Which session should I use, the other one or the one from you?")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "owner question")
         self.assertIn("Answer the 1 session waiting on you", out)
 
     def test_interrupts_and_task_notifications_are_not_owner_messages(self):  # 9
@@ -938,8 +954,11 @@ class RealShapes(unittest.TestCase):
         for text in ("password=mcp__private__value", "Bearer mcp__private__value"):  # context patterns still see the whole line
             self.assertNotIn("mcp__private__value", AUDIT.scrub(text), text)
             self.assertTrue(AUDIT.secret_hit(text), text)
-        uuid = "86ec4d44-7c42-44c2-a15e-15d62d399ada"
+        uuid = "00000000-0000-4000-8000-0000000000ab"
         self.assertNotIn(uuid, AUDIT.scrub("mcp__" + uuid + "__get_session"))
+        forty = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0"  # 40 characters
+        for text in ("mcp__" + "b__" * 20 + forty, "mcp__srv__" + forty):  # a name cut at 80 characters, and a short one
+            self.assertNotIn(forty, AUDIT.scrub(text), text[:20])
         tree = Tree(self)
         tree.session("own")
         tree.session("kid", parent="own", bucket="BLOCKED")

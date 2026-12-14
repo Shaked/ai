@@ -46,7 +46,7 @@ Allow rules (counts only): 3 in settings, 1 in local settings, 2 read-only comma
 
 Not read:
 - messages of an unknown origin (carrier_pigeon): 1
-- an event list was cut at its page cap: older than 2026-12-10 09:00 UTC not read
+- 1 event list was cut; the latest cut: older than 2026-12-10 09:00 UTC not read
 - scheduled-task runs and Cowork sessions are not in the listing
 
 </details>
