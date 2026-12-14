@@ -720,7 +720,9 @@ def update(args):
     for name, version, hosts, _ in rows:
         lines += [f"{name} {version}", f"Hosts: {plain(hosts)}"]
     lines += [f"Hosts: delete {p}" for _, _, _, delete in rows for p in delete if os.path.lexists(os.path.join(root, p))]
-    changed = bool(migrated or rows or config != before or rule != old_rule)
+    lines += [plain(f"Hosts: on the owner's yes remove {l.split()[1]}@{MARKET} from .claude/settings.json")
+              for l in drift(cfg, args.path) if l.endswith("enabled, not chosen")]  # an owner step, printed as data; never removed here
+    changed = bool(lines or config != before or rule != old_rule)
     if args.dry_run:
         pending = (["would write stack config"] if config != before else []) + (["would write model rule"] if rule != old_rule else [])
         print("dry run: nothing written")

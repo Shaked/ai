@@ -104,6 +104,30 @@ class UpdateTest(unittest.TestCase):
         self.assertFalse((self.root / ".claude").joinpath("rules").exists())
         self.assertFalse((self.root / ".claude/settings.json").exists())
 
+    def test_codex_update_writes_only_the_codex_rule(self):
+        code, out = self.update("--runtime", "codex")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.root / ".agents/stack-models.md").is_file())
+        self.assertFalse((self.root / ".claude/settings.json").exists())
+        self.assertFalse((self.root / ".claude/rules/stack-models.md").exists())
+
+    def test_enabled_not_chosen_is_an_owner_step_and_never_removed(self):
+        cfg = self.cfg()
+        cfg["members"] = []
+        self.write_cfg(cfg)
+        settings = self.root / ".claude/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps({"enabledPlugins": {"metrics@shaked-plugins": True}}))
+        step = "Hosts: on the owner's yes remove metrics@shaked-plugins from .claude/settings.json"
+        code, out = self.update("--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn(step, out)
+        self.assertNotIn("nothing to change", out)
+        code, out = self.update()
+        self.assertEqual(code, 0, out)
+        self.assertIn(step, out)
+        self.assertIs(json.loads(settings.read_text())["enabledPlugins"]["metrics@shaked-plugins"], True)
+
     def test_dry_run_reports_a_missing_model_rule_as_pending(self):
         code, out = self.update("--dry-run")
         self.assertEqual(code, 0, out)
