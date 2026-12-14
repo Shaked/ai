@@ -104,6 +104,13 @@ class UpdateTest(unittest.TestCase):
         self.assertFalse((self.root / ".claude").joinpath("rules").exists())
         self.assertFalse((self.root / ".claude/settings.json").exists())
 
+    def test_dry_run_reports_a_missing_model_rule_as_pending(self):
+        code, out = self.update("--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("would write model rule", out)
+        self.assertNotIn("nothing to change", out)
+        self.assertFalse((self.root / ".claude/rules/stack-models.md").exists())
+
     def test_update_refuses_a_bad_key_and_writes_nothing(self):
         cfg = self.cfg()
         cfg["extra"] = 1

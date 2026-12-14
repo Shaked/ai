@@ -722,8 +722,9 @@ def update(args):
     lines += [f"Hosts: delete {p}" for _, _, _, delete in rows for p in delete if os.path.lexists(os.path.join(root, p))]
     changed = bool(migrated or rows or config != before or rule != old_rule)
     if args.dry_run:
+        pending = (["would write stack config"] if config != before else []) + (["would write model rule"] if rule != old_rule else [])
         print("dry run: nothing written")
-        print("\n".join(lines) if lines else "nothing to change")
+        print("\n".join(pending + lines) if changed else "nothing to change")
         return 0
     if session(argparse.Namespace(root=root, runtime=args.runtime)) != 0:
         return 1
