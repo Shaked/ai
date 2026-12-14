@@ -8,9 +8,9 @@ Touch only the files needed. Never edit the board, issue {board}, or run cleanup
 
 1. Run build, unit tests, docs and {precommit_command}; fix what fails.
 2. {changelog_rule}
-3. Merge origin/main before each push. Never rebase.
+3. Before each push, read new review comments and merge origin/main. Never rebase.
 4. Push with `git push -u origin {branch}`. Never force-push.
-5. Open the PR with `gh api -X POST repos/{repo}/pulls`: PR template headings, a "Not checked" list, a "Rollback" line. Write "Part of #{issue}", never "Closes".
+5. Open the PR with `gh api -X POST repos/{repo}/pulls`: PR template headings, the counts {pr_counts} prints, a "Not checked" list, a "Rollback" line. Write "Part of #{issue}", never "Closes".
 6. Read the checks once, unsubscribe from the pull request and end the session.
 7. Answer each review thread your fix resolves; resolve only those.
 

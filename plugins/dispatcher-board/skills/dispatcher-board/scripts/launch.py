@@ -114,6 +114,13 @@ def never_list(extra):
     return " ".join(["Never " + b[0].lower() + b[1:] for b in bullets] + extra)
 
 
+def pr_counts_command(branch):
+    """The command that prints the branch's size, relative to the working directory when the skill lives there."""
+    path = (SKILL / "scripts/pr-counts.py").resolve()
+    relative = os.path.relpath(path)
+    return f"`python3 -I {path.as_posix() if relative.startswith('..') else relative} {branch}`"
+
+
 def fill(text, values):
     missing = []
 
@@ -222,7 +229,7 @@ def main(argv):
         "extra_checks": " ".join(c.rstrip(".") + "." for c in checks if isinstance(c, str)),
         "accepted_red": ", ".join(reds) or "none", "build_checklist": (SKILL / "references/build-checklist.md").read_text().strip(),
         "clone_path": os.getcwd(), "pr": pr_number, "sha": head, "never_list": never_list(extra),
-        "extra_never": " ".join(extra),
+        "extra_never": " ".join(extra), "pr_counts": pr_counts_command(branch),
     }
     prompt = cfg.get("childPrompt") if role == "child" else None
     if not isinstance(prompt, str) or not prompt:
