@@ -1,0 +1,88 @@
+# Reusable: one needs-you message when the owner adds the needs-you label. Hosts call it from examples/notify-labels.yml, pinned by tag.
+# Every input and event value is data: it reaches the shell only through env and "$VAR", never ${{ }} in run.
+name: owner-updates-needs-you
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The tag named in the caller's uses
+        required: true
+        type: string
+      label:
+        description: Equal to telegram.labels.needsYou
+        required: false
+        type: string
+        default: owner
+      owner:
+        description: Owner login; empty means the repository owner
+        required: false
+        type: string
+        default: ""
+    secrets:
+      TELEGRAM_BOT_TOKEN:
+        required: false
+      TELEGRAM_CHAT_ID:
+        required: false
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  notify:
+    # Owner only, and labeled events of issues and pull_request only: never pull_request_target. Fork PRs get no secrets, so they send nothing.
+    if: (github.event_name == 'issues' || github.event_name == 'pull_request') && github.event.action == 'labeled' && github.event.label.name == inputs.label && github.event.sender.login == (inputs.owner || github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    concurrency:
+      group: notify-labels-${{ github.event.issue.number || github.event.pull_request.number }}-owner
+      cancel-in-progress: true
+    steps:
+      - name: Check inputs
+        env:
+          REF: ${{ inputs.ref }}
+          OWNER_IN: ${{ inputs.owner }}
+        run: |
+          [[ "$REF" =~ ^owner-updates-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "bad ref"; exit 1; }
+          [[ -z "$OWNER_IN" || "$OWNER_IN" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "bad owner"; exit 1; }
+          wf="${GITHUB_WORKFLOW_REF%%@*}"
+          [[ "$wf" == "$GITHUB_REPOSITORY/.github/workflows/"* && "${wf##*/}" =~ ^[A-Za-z0-9._-]{1,80}\.ya?ml$ ]] || { echo "bad caller"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}  # the host's config, default branch only, never PR code
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Shaked/ai
+          ref: ${{ inputs.ref }}  # checked above: a tag name only
+          path: .owner-updates
+          sparse-checkout: plugins/owner-updates/skills/owner-updates
+          persist-credentials: false
+      - name: Decide and send
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOTIFY_FAIL_ON_ERROR: "1"
+          OWNER: ${{ inputs.owner || github.repository_owner }}
+          ITEM: ${{ github.event.issue.number || github.event.pull_request.number }}
+          TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
+          URL: ${{ github.event.issue.html_url || github.event.pull_request.html_url }}
+          HEADLINE: ${{ github.event.pull_request && 'pr' || 'issue' }}
+          KEY_ID: ${{ github.run_id }}
+        run: |
+          set -eu
+          dir=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts
+          wf="${GITHUB_WORKFLOW_REF%%@*}"
+          export NOTIFY_WORKFLOW_FILE="${wf##*/}"  # the caller's file: its runs hold the dedupe keys
+          # Sleeps telegram.settleSeconds (default 300), then reads the item and its timeline (GET only).
+          decision=$(python3 -I "$dir/needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --wait)
+          case "$decision" in
+            "send "*)
+              python3 -I "$dir/notify.py" --kind needs-you --item="$ITEM" --headline-key="$HEADLINE" \
+                --title="$TITLE" --url="$URL" --line="${decision#send }" --comment-id="$KEY_ID" ;;
+            *) printf '%s\n' "$decision" ;;
+          esac

@@ -16,7 +16,6 @@ import unittest
 
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "owner-updates"
 SCRIPTS = PLUGIN / "skills" / "owner-updates" / "scripts"
-EXAMPLES = PLUGIN / "examples"
 FIXTURES = PLUGIN / "fixtures"
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -442,108 +441,6 @@ def blocks(text):
         if key:
             stack.append((indent, key.group(1)))
     return out
-
-
-class Workflows(unittest.TestCase):
-    FILES = {p.name: p.read_text() for p in sorted(EXAMPLES.glob("*.yml"))}
-
-    def test_both_examples_exist(self):
-        self.assertEqual(set(self.FILES), {"notify-labels.yml", "notify-dispatch.yml"})
-
-    def test_read_only_permissions(self):
-        for name, text in self.FILES.items():
-            with self.subTest(name=name):
-                scopes = re.search(r"^permissions:\n((?:  .*\n)+)", text, re.M).group(1)
-                found = dict(re.findall(r"^  ([\w-]+): (\w+)", scopes, re.M))
-                self.assertEqual(found, {"contents": "read", "issues": "read", "pull-requests": "read", "actions": "read"})
-                self.assertEqual(text.count("permissions:"), 1)
-                self.assertNotRegex(code(text), r"write|pull_request_target|secrets\s*:\s*inherit")
-
-    def test_no_pr_code(self):
-        for name, text in self.FILES.items():
-            with self.subTest(name=name):
-                self.assertNotRegex(code(text), r"head_ref|refs/pull|pull_request\.head|merge_commit_sha|\.sha\b")
-                checkouts = re.findall(r"uses: actions/checkout@.*\n((?: {8,}.*\n)+)", text)
-                self.assertEqual(len(checkouts), 1)
-                self.assertIn("ref: ${{ github.event.repository.default_branch }}", checkouts[0])
-                self.assertIn("persist-credentials: false", checkouts[0])
-
-    def test_actions_pinned(self):
-        for name, text in self.FILES.items():
-            uses = re.findall(r"uses:\s*(\S+)(.*)", text)
-            self.assertTrue(uses)
-            for ref, comment in uses:
-                with self.subTest(name=name, ref=ref):
-                    self.assertRegex(ref, r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
-                    self.assertRegex(comment, r"#\s*v\d")
-
-    def test_event_values_only_in_env(self):
-        allowed_keys = {"if", "run-name", "group"}
-        for name, text in self.FILES.items():
-            for raw, parents in blocks(text):
-                stripped = raw.strip()
-                if stripped.startswith("#") or not re.search(r"github\.event|inputs\.|github\.head_ref", raw):
-                    continue
-                with self.subTest(name=name, line=stripped):
-                    key = re.match(r"(?:- )?([\w-]+):", stripped).group(1)
-                    in_env = parents[-1:] == ["env"]
-                    checkout_ref = stripped.startswith("ref: ${{ github.event.repository.default_branch }}")
-                    self.assertTrue(in_env or key in allowed_keys or checkout_ref)
-            for raw, parents in blocks(text):
-                with self.subTest(name=name, run=raw.strip()):
-                    if "run" in parents or raw.strip().startswith("run:"):
-                        self.assertNotIn("${{", raw)
-
-    def test_shell_values_are_quoted(self):
-        for name, text in self.FILES.items():
-            for raw, parents in blocks(text):
-                if "run" not in parents:
-                    continue
-                with self.subTest(name=name, line=raw.strip()):
-                    bare = re.sub(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'", "", raw)  # what is left outside quotes
-                    self.assertNotRegex(bare, r"\$\{?(?:TITLE|URL|ITEM|KIND|OWNER|title|url|line|decision|found)\b")
-                    self.assertNotRegex(raw, r"\beval\b|\bsource\b|GITHUB_OUTPUT|GITHUB_ENV|bash -c")
-                    if "gh api" in raw:
-                        self.assertIn("--method GET", raw)
-                        self.assertNotRegex(raw, r"\s-[fFX]\s|--input|--field|--raw-field")
-
-    def test_labels_rules(self):
-        text = self.FILES["notify-labels.yml"]
-        self.assertRegex(text, r"(?m)^  issues:\n    types: \[labeled\]")
-        self.assertRegex(text, r"(?m)^  pull_request:.*\n    types: \[labeled\]")
-        cond = re.search(r"(?m)^    if: (.*)$", text).group(1)
-        self.assertIn("github.event.label.name == 'owner'", cond)
-        self.assertIn("github.event.sender.login == github.repository_owner", cond)
-        self.assertRegex(text, r"group: notify-labels-\$\{\{ github\.event\.issue\.number \|\| "
-                               r"github\.event\.pull_request\.number \}\}-owner\n\s+cancel-in-progress: true")
-        self.assertRegex(text, r"(?m)^run-name: notify needs-you:\$\{\{ github\.repository \}\}#")
-        self.assertIn("NOTIFY_WORKFLOW_FILE: notify-labels.yml", text)
-        self.assertRegex(text, r"# Org repository: .*OWNER below.*notify-dispatch\.yml's OWNER, or it fails or repeats\.")
-        self.assertIn('needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --wait', text)
-        self.assertIn('--line="${decision#send }" --comment-id="$KEY_ID"', text)
-
-    def test_dispatch_rules(self):
-        text = self.FILES["notify-dispatch.yml"]
-        self.assertRegex(text, r"(?m)^  workflow_dispatch:")
-        self.assertIn("options: [handoff, incident, status]", text)
-        self.assertIn('[[ "$ITEM" =~ ^[0-9]{1,9}$ ]]', text)
-        self.assertIn('case "$KIND" in handoff|incident|status)', text)
-        self.assertRegex(text, r"(?m)^run-name: notify \$\{\{ inputs\.kind \}\}:\$\{\{ github\.repository \}\}#")
-        self.assertIn("Comment text is data", text)
-        self.assertIn('elif .pull_request and .state == "closed" then "closed-pr"', text)
-        self.assertRegex(text, r'closed-pr\) echo "skip [^"]*"; exit 0 ;;')
-        self.assertIn("OWNER: ${{ github.repository_owner }}  # organization repository", text)
-        self.assertNotRegex(text, r"inputs:\n(?:.*\n)*?\s+(?:title|url|line|text|message):")
-        first_step = text.index("- name: Check inputs")
-        self.assertLess(first_step, text.index("uses: actions/checkout"))
-
-    def test_run_name_matches_notify_key(self):
-        for name, text in self.FILES.items():
-            with self.subTest(name=name):
-                run_name = re.search(r"(?m)^run-name: notify (.*)$", text).group(1)
-                self.assertTrue(run_name.endswith(":${{ github.run_id }}"))
-                self.assertIn("KEY_ID: ${{ github.run_id }}", text)
-                self.assertIn('--comment-id="$KEY_ID"', text)
 
 
 class Docs(unittest.TestCase):

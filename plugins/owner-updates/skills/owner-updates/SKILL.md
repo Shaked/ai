@@ -63,9 +63,9 @@ Details: [config](references/config.md), [rules](references/rules.md), [setup](r
 
 With `transport: actions`, send only through the example workflows.
 
-- needs-you: [notify-labels.yml](../../examples/notify-labels.yml) runs `needs_you.py` on the owner's label.
-- Others: [notify-dispatch.yml](../../examples/notify-dispatch.yml) takes only a kind (handoff, incident, status) and an item number, and reads the
-  item itself. Never pass message text.
+- needs-you: [notify-labels.yml](../../examples/notify-labels.yml) calls `owner-updates-needs-you.yml` on the owner's label.
+- Others: [notify-dispatch.yml](../../examples/notify-dispatch.yml) calls `owner-updates-send.yml` with only a kind (handoff, incident, status)
+  and an item number; it reads the item itself. Never pass message text.
 
 Dispatch:
 
