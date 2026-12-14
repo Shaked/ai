@@ -56,7 +56,8 @@ class UpdateTest(unittest.TestCase):
     def test_init_records_every_member_version_and_check_is_quiet(self):
         recorded = self.cfg()["stackVersion"]
         self.assertEqual(recorded["shaked-stack"], "0.5.0")
-        self.assertEqual(recorded["dispatcher-board"], "0.5.0")
+        manifest = json.loads((ROOT / "plugins/dispatcher-board/.claude-plugin/plugin.json").read_text())
+        self.assertEqual(recorded["dispatcher-board"], manifest["version"])
         self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
 
     def test_old_host_is_refused_by_check_then_migrated_by_update(self):
