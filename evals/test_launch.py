@@ -337,6 +337,17 @@ class NeverListRendered(LaunchCase):
         self.assertTrue(out.endswith("--- prompt ---\nPush a commit to main directly.\n"), out[-80:])
 
 
+class PrCountsCommand(LaunchCase):
+    """The child is told the command that prints its branch's size; the path is filled, never left as a placeholder."""
+
+    def test_bundled_child_prompt_names_the_pr_counts_command(self):
+        self.config.pop("childPrompt")
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertRegex(out, r"the counts `python3 -I [^`]*scripts/pr-counts\.py claude/task-26` prints")
+        self.assertNotIn("{pr_counts}", out)
+
+
 class ReadOnly(LaunchCase):
     def test_script_has_no_write_methods(self):
         text = LAUNCH.read_text()
