@@ -73,9 +73,12 @@ class Tree:
         self.rows, self.n, self.case = [], 0, case
         (self.dir / "root/.claude").mkdir(parents=True)
 
-    def session(self, sid, title="Title", bucket="WORKING", updated="2026-12-12T10:00:00Z", parent=None, needs=None, conn="connected"):
+    def session(self, sid, title="Title", bucket="WORKING", updated="2026-12-12T10:00:00Z", parent=None, needs=None, conn="connected",
+                status=None):
         row = {"id": "session_" + sid, "title": title, "status_bucket": "SESSION_STATUS_BUCKET_" + bucket, "updated_at": updated,
                "connection_status": conn}
+        if status:
+            row["session_status"] = "SESSION_STATUS_" + status
         if parent:
             row["parent_session_id"] = "session_" + parent
         if needs:
@@ -167,7 +170,7 @@ class Calls(unittest.TestCase):
         found = [json.loads(l) for l in lines[:-1]]
         self.assertEqual(len({c["args"]["session_id"] for c in found}), 3)
         caps = {(c["args"]["session_id"], Path(c["save"]).name): c["pages"] for c in found}
-        self.assertEqual(caps[("session_fxdisp", "U-1.json")], 5)
+        self.assertEqual(caps[("session_fxdisp", "U-1.json")], 40)  # the deep cap for a dispatcher
         _, out, _ = run("calls", REL, "--days", "3", "--now", NOW)
         hand = [json.loads(l) for l in out.splitlines() if l.startswith("{") and json.loads(l)["why"] == "hand-started"]
         self.assertEqual([c["pages"] for c in hand], [2, 1])
@@ -180,10 +183,16 @@ class Calls(unittest.TestCase):
         code, out, _ = tree.calls()
         tools = [json.loads(l)["tool"] for l in out.splitlines() if "session_disp" in l]
         self.assertEqual(tools, ["list_events", "get_session"])
+        tree.write("events/session_disp/G-1.json", json.dumps({"ccr": {"external_metadata": {"context_usage": {}}}}))
+        _, out, _ = tree.calls()
+        found = [json.loads(l) for l in out.splitlines() if "session_disp" in l]
+        self.assertEqual([c["tool"] for c in found], ["list_events"])  # a session that never compacted: no B and no G again
         tree.write("events/session_disp/G-1.json", json.dumps({"ccr": {"external_metadata": {"context_usage": {"after_boundary": "fxb1"}}}}))
         _, out, _ = tree.calls()
         found = [json.loads(l) for l in out.splitlines() if "session_disp" in l]
-        self.assertEqual([(c["tool"], c["args"].get("event_uuid")) for c in found], [("list_events", None), ("get_event", "fxb1")])
+        self.assertEqual([(c["tool"], c["args"].get("after_id"), c["args"].get("kinds")) for c in found],
+                         [("list_events", None, ["user"]), ("list_events", "fxb1", ["user"])])
+        self.assertEqual(found[1]["args"]["limit"], 3)
 
 
 class Report(unittest.TestCase):
@@ -368,7 +377,8 @@ class Report(unittest.TestCase):
                 tree.page("kid", series, make(tree), number=number)
             return table(tree.out(), "Blocked children")[0][1]
         prompt = ("R", lambda tr: [tr.ask(t, "r1")])
-        login = ("R", lambda tr: [tr.result(t, "401 Unauthorized")])
+        login = ("R", lambda tr: [tr.item("other", t, text="401 Unauthorized")])  # a notice; result prose is not checked for login
+        self.assertEqual(child(prompt, ("R", lambda tr: [tr.result(t, "401 Unauthorized")])), "permission prompt")
         question = ("A", lambda tr: [tr.assistant(t, tool="AskUserQuestion")])
         relay = ("R", lambda tr: [tr.result(t, "only the owner can approve")])
         refusal = ("R", lambda tr: [tr.item("other", t, text="request blocked")])
@@ -397,7 +407,7 @@ class Report(unittest.TestCase):
         tree.page("own", "U", [tree.say("2026-12-12T08:00:00Z", "Newest one.")], more=True, number=1)
         tree.page("own", "U", [tree.say("2026-12-11T08:00:00Z", "Oldest one."), tree.say("2026-12-11T09:00:00Z", "Another.")], more=True, number=2)
         out = tree.out()
-        self.assertIn("an event list was cut at its page cap: older than 2026-12-11 not read", out)
+        self.assertIn("1 event list was cut; the latest cut: older than 2026-12-11 08:00 UTC not read", out)
         self.assertIn("back to 2026-12-11 UTC: checked", out)
         tree.page("own", "U", [], more=True, number=2)
         tree.page("own", "U", [], more=True, number=1)
@@ -521,8 +531,7 @@ class Report(unittest.TestCase):
             for line in out.splitlines():
                 self.assertIsNone(BUDGET.SECRET.search(line), line)
                 self.assertIsNone(BUDGET.MODEL_ID.search(line), line)
-                for pattern in AUDIT.PATTERNS:
-                    self.assertIsNone(pattern.search(line), (pattern.pattern, line))
+                self.assertFalse(AUDIT.secret_hit(line), line)  # every shape; an MCP tool name is the one exception
             self.assertIn("[redacted]", out) if not extra else self.assertNotIn("Please keep", out)
         code, out, _ = tree.calls("--self", "session_own")
         for secret in secrets:
@@ -809,6 +818,166 @@ class Report(unittest.TestCase):
         tree = Tree(self)
         tree.write("root/.claude/settings.json", "{broken")
         self.assertIn("0 in settings, 0 in local settings, 0 read-only commands", tree.out())
+
+
+class RealShapes(unittest.TestCase):
+    """One check per defect from the real-session smoke run, on events in the real shape (fixtures under shapes/)."""
+    T = "2026-12-12T09:00:00Z"
+    SENTENCE = "Always run the full test suite before you open a pull request."
+
+    def shape(self, name):
+        return json.loads((FX / "shapes" / name).read_text())
+
+    def blocked(self, setup, needs=None):
+        tree = Tree(self)
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED", needs=needs)
+        setup(tree)
+        return tree.out()
+
+    def test_bare_other_events_are_read_and_mcp_auth_is_not_a_login(self):  # 1
+        out = self.blocked(lambda tr: tr.page("kid", "R", [self.shape("other-notice.json")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "runtime refusal")
+        self.assertNotIn("unknown kind", out)
+        out = self.blocked(lambda tr: tr.page("kid", "R", [self.shape("other-mcp-auth.json")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "other")
+        self.assertNotIn("unknown kind", out)
+
+    def test_a_cancelled_prompt_is_closed(self):  # 2
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.ask(self.T, "req_fx7"), self.shape("other-cancel.json")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "other")
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.ask(self.T, "req_fx7")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "permission prompt")
+
+    def test_the_compaction_summary_is_owner_context(self):  # 3
+        boundary, summary = AUDIT.event(self.shape("compact-boundary.json"), {}), AUDIT.event(self.shape("compact-summary.json"), {})
+        self.assertEqual((boundary[0], summary[2]), ("system", "00000000-0000-4000-8000-0000000000a1"))
+        rows, notes = {"session_own": {"parent": None}}, {}
+        texts, lists = AUDIT.owner_messages(rows, {("session_own", "U"): [summary]}, notes)
+        self.assertEqual(texts, [])  # synthetic: not an owner message
+        self.assertIn(self.SENTENCE, [t for _, _, t in lists])  # but the summary is read
+        texts, lists = AUDIT.owner_messages(rows, {("session_own", "B"): [boundary, summary]}, notes)
+        self.assertIn(self.SENTENCE, [t for _, _, t in lists])
+        plain = AUDIT.event({"created_at": "2026-12-12T07:00:00Z", "user": {"uuid": summary[2], "internal_anthropic_catchall": {
+            "isSynthetic": True, "message": {"role": "user", "content": "Recap follows."}}}}, {})
+        self.assertTrue(AUDIT.summary_event(plain, {summary[2]}))  # by its anchor
+        self.assertFalse(AUDIT.summary_event(plain, set()))  # and not by anything else
+        pasted = AUDIT.event({"created_at": "2026-12-12T07:00:00Z", "user": {"uuid": "00000000-0000-4000-8000-0000000000f1",
+                              "internal_anthropic_catchall": {"message": {"role": "user", "content": "This session is being continued from a previous conversation. I pasted this recap myself."}}}}, {})
+        texts, _ = AUDIT.owner_messages({"session_own": {"parent": None}}, {("session_own", "U"): [pasted]}, {})
+        self.assertEqual(len(texts), 1)  # an owner's pasted recap, not synthetic, is an owner message
+
+    def test_a_session_missing_from_the_listing_keeps_its_messages(self):  # 5
+        tree = Tree(self)
+        tree.session("own")  # listing page 1 has no row for the session below
+        tree.write("events/session_fxunl/G-1.json", (FX / "shapes" / "get-session.json").read_text())
+        tree.page("fxunl", "U", [tree.say("2026-12-12T01:00:00Z", self.SENTENCE), tree.say("2026-12-12T02:00:00Z", self.SENTENCE)])
+        out = tree.out()
+        self.assertEqual(len(repeats(out)), 1)
+        self.assertNotIn("sessions with event pages that are not in the listing", out)
+
+    def test_a_stalled_child_dispatcher_gets_its_results_and_last_words(self):  # 6
+        tree = Tree(self)
+        tree.session("top")
+        tree.session("mid", parent="top", bucket="BLOCKED", needs="Waiting for approval")
+        tree.session("leaf", parent="mid")
+        found = [json.loads(l) for l in tree.calls()[1].splitlines() if "session_mid" in l]
+        self.assertEqual(sorted(Path(c["save"]).name for c in found), ["A-1.json", "G-1.json", "R-1.json"])
+        self.assertNotIn(["user"], [c["args"].get("kinds") for c in found])  # a child's messages are the dispatcher's
+        pinned = [json.loads(l) for l in tree.calls("--pin", "session_mid")[1].splitlines() if "session_mid" in l]
+        self.assertNotIn(["user"], [c["args"].get("kinds") for c in pinned])  # a pinned child has no user pages either
+
+    def test_a_b_page_with_more_is_not_a_cut(self):  # 1 (the fixed B read of three events)
+        tree = Tree(self)
+        tree.session("own")
+        tree.page("own", "B", [tree.say("2026-12-12T01:00:00Z", "Keep the note short.")], more=True, number=1)
+        self.assertNotIn("cut", tree.out())
+
+    def test_a_need_on_a_completed_or_archived_session_is_stale(self):  # 7
+        tree = Tree(self)
+        tree.session("disp")
+        tree.session("done", title="Done child", parent="disp", bucket="COMPLETED", needs="Waiting for approval")
+        tree.session("arch", title="Archived child", parent="disp", bucket="WORKING", needs="Waiting for approval", status="ARCHIVED")
+        tree.session("live", title="Live child", parent="disp", bucket="WORKING", needs="Waiting for approval")
+        self.assertEqual([r[0] for r in table(tree.out(), "Blocked children")], ["Live child"])
+
+    def test_prose_is_not_a_login_and_an_allowlist_ask_is_a_network_class(self):  # 8
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "The credentials file was refused by the cross-session request.")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "other")
+        out = self.blocked(lambda tr: None, needs="Allow example.org in the cloud environment network settings")
+        self.assertEqual(table(out, "Blocked children")[0][1], "network")
+        out = self.blocked(lambda tr: None, needs="Allow git log for the staging team")
+        self.assertEqual(table(out, "Blocked children")[0][1], "permission prompt")
+        out = self.blocked(lambda tr: None, needs="Allow example.org in the cloud environment network settings")
+        self.assertIn("Answer the 1 session waiting on you", out)  # an allowlist change is still the owner's to approve
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.ask(self.T, "r2", command="ssh deploy")]),
+                           needs="Approve the Bash prompt to ssh to the build host")
+        self.assertEqual(table(out, "Blocked children")[0][1], "permission prompt")  # an open request is a prompt, not a host ask
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "Another session asked me to approve this.")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "refused relayed approval")
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "Another session is using the database. Which database should I use?")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "owner question")  # a question about another session is not an approval
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "It came from another session, not from you, so I did not act on it.")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "refused relayed approval")
+        out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "Which session should I use, the other one or the one from you?")]))
+        self.assertEqual(table(out, "Blocked children")[0][1], "owner question")
+        self.assertIn("Answer the 1 session waiting on you", out)
+
+    def test_interrupts_and_task_notifications_are_not_owner_messages(self):  # 9
+        first = self.shape("interrupt.json")
+        second = json.loads(json.dumps(first))
+        second["user"]["uuid"], second["created_at"] = "00000000-0000-4000-8000-0000000000c2", "2026-12-12T10:08:00Z"
+        tree = Tree(self)
+        tree.session("own")
+        tree.page("own", "U", [first, second])
+        self.assertEqual(repeats(tree.out()), [])
+        for origin in ("task-notification", "peer"):
+            with self.subTest(origin):
+                tree = Tree(self)
+                tree.owner([self.SENTENCE, self.SENTENCE], inbound_origin=origin)
+                self.assertEqual(repeats(tree.out()), [])
+
+    def test_mcp_tool_names_are_shown_and_a_real_token_in_one_is_not(self):  # 10
+        name = "mcp__claude-code-remote__get_session"  # 36 characters: the tool name cell keeps 40
+        tree = Tree(self)
+        tree.session("own")
+        tree.session("kid", parent="own", bucket="BLOCKED")
+        tree.page("kid", "R", [tree.ask(self.T, "r1", tool=name, command="npm ci")])
+        self.assertEqual(table(tree.out(), "Prompts")[0][0], name + " npm ci")
+        self.assertEqual(table(tree.out("--public"), "Prompts")[0][0], name + " npm")
+        token = "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1"
+        filler = "Zq9" * 14  # a long run after mcp__ with no second separator is not a tool name
+        self.assertIn(name, AUDIT.scrub(name))
+        self.assertNotIn(filler, AUDIT.scrub("mcp__" + filler))
+        self.assertNotIn(token, AUDIT.scrub("mcp__x__" + token))
+        self.assertNotIn("session_ABC123", AUDIT.scrub("mcp__x__session_ABC123"))  # an id inside a tool name is redacted
+        for text in ("password=mcp__private__value", "Bearer mcp__private__value"):  # context patterns still see the whole line
+            self.assertNotIn("mcp__private__value", AUDIT.scrub(text), text)
+            self.assertTrue(AUDIT.secret_hit(text), text)
+        uuid = "00000000-0000-4000-8000-0000000000ab"
+        self.assertNotIn(uuid, AUDIT.scrub("mcp__" + uuid + "__get_session"))
+        forty = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0"  # 40 characters
+        for text in ("mcp__" + "b__" * 20 + forty, "mcp__srv__" + forty):  # a name cut at 80 characters, and a short one
+            self.assertNotIn(forty, AUDIT.scrub(text), text[:20])
+        tree = Tree(self)
+        tree.session("own")
+        tree.session("kid", parent="own", bucket="BLOCKED")
+        tree.page("kid", "R", [tree.ask(self.T, "r1", tool="mcp__x__" + token, command="npm ci")])
+        out = tree.out()
+        self.assertNotIn(token, out)
+        self.assertIn("[redacted]", out)
+
+    def test_the_deep_page_cap_and_the_minute_of_the_cut(self):  # 11
+        tree = Tree(self)
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED")
+        found = [json.loads(l) for l in tree.calls("--self", "session_disp")[1].splitlines() if "session_disp" in l]
+        self.assertEqual([(c["tool"], c["pages"]) for c in found if c["args"].get("kinds") == ["user"]], [("list_events", 40)])
+        tree = Tree(self)
+        tree.session("own")
+        tree.page("own", "U", [tree.say("2026-12-12T08:31:00Z", "Newest one.")], more=True, number=1)
+        tree.page("own", "U", [tree.say("2026-12-11T08:17:00Z", "Oldest one.")], more=True, number=2)
+        self.assertIn("older than 2026-12-11 08:17 UTC not read", tree.out())
 
 
 class Usage(unittest.TestCase):

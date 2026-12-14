@@ -26,10 +26,15 @@ USER_KINDS, RESULT_KINDS = ["user"], ["result", "control_request", "control_resp
 EVENT_KINDS = {"user", "assistant", "result", "control_request", "control_response", "system", "other", "keep_alive",
                "stream_event", "tool_progress", "tool_use_summary", "rate_limit_event", "env_manager_log"}
 SYSTEM_TAGS = ("<system-reminder>", "<command-", "<local-command", "<task-notification>", "<webhook-payload>", "<wake",
-               "<child-session-event")
+               "<child-session-event", "[Request interrupted")
 OWNER_ORIGINS = {"user", "human", "owner", "typed", "web", "app", "cli", "mobile", "claude_ai"}
 OTHER_ORIGINS = {"mcp_create_session", "mcp_send_message", "send_message", "scheduled", "schedule", "trigger", "webhook",
-                 "task_notification", "hook", "system", "session_start", "cross_session"}
+                 "task_notification", "task-notification", "peer", "hook", "system", "session_start", "cross_session"}
+QUIET_TYPES = ("queued_notification", "mcp_auth_required", "autocompact_state", "prompt_suggestion", "control_cancel_request",
+               "permission_response")  # real "other" types: none of them is a notice about a problem
+CLOSERS = ("permission_response", "control_response", "control_cancel_request")  # each closes a can_use_tool request
+DEEP_PAGES = 40  # event pages read for pinned and dispatcher sessions; the others keep their cap
+CONTINUED = "This session is being continued from a previous conversation"  # opens a compaction summary
 
 
 def part(*parts):
@@ -37,6 +42,10 @@ def part(*parts):
 
 
 # Secret and id shapes are built from parts, so the repository's own hygiene checks never match this source.
+GENERIC = re.compile(r"[A-Za-z0-9+/_=-]{32,}")  # any long run of token characters
+MCP_RUN = re.compile(r"\bmcp__[A-Za-z0-9_-]{1,80}(?![A-Za-z0-9_+/=@-]|\.\w)")  # an MCP tool name, mcp__<server>__<tool>, that ends at a
+# non-token character; each part is checked on its own. Two parts of 31 characters or fewer joined by __ after mcp__ cannot be told
+# from a tool name, so they stay visible.
 PATTERNS = (
     re.compile(part("gh", r"[pousr]_[A-Za-z0-9]{10,}")),
     re.compile(part("github", r"_pat_\w{10,}")),
@@ -54,7 +63,7 @@ PATTERNS = (
     re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}\.[\w.-]{1,63}"),
     re.compile(part("cl", r"aude-(?:\d|[a-z]+-\d)[\w.\[\]-]*"), re.I),
     re.compile(part("g", r"pt-\d[\w.-]*"), re.I),
-    re.compile(r"[A-Za-z0-9+/_=-]{32,}"),
+    GENERIC,
 )
 QUERY = re.compile(r"(https?://[^\s?#`)\]]{1,300})\?\S*")
 LABEL = r"#\d+|\b(?i:ticket|task|item|issue|pr|pull request)\s+\d+\b|\b[A-Z]{2,}-\d{2,}\b"
@@ -73,7 +82,9 @@ PERMISSION = re.compile(r"\b(?:approv\w*|allow\w*|permission\w*|prompt\w*|allowl
 APPROVALS = re.compile(r"^(?:yes|y|ok|okay|go|approve|approved|do it|go ahead|proceed|sure|yep)\W*$", re.I)
 LOGIN = re.compile(r"\b(?:log ?in|sign ?in|oauth|credentials?|api key|token|secret|401)\b", re.I)
 PROMPTING = re.compile(r"\b(?:approv\w*|permission\w*|allow\w*)\b", re.I)
-RELAYED = re.compile(r"not (?:an )?approval|only the owner|can(?:not|'t) accept[^.]{0,60}(?:another|other) session", re.I)
+RELAYED = re.compile(r"not (?:an )?approval|only the owner|can(?:not|'t) accept[^.]{0,60}(?:another|other) session"
+                     r"|another (?:Claude )?session[^.]{0,80}\bapprov\w*|another (?:Claude )?session, not (?:from )?you", re.I)  # another session alone is a question
+NETWORK = re.compile(r"network settings|allowlist|\bhosts?\b", re.I)  # an ask for a host on the allowlist, not a permission
 RUNTIME = re.compile(r"request blocked|no rule allows|denied|\b403\b", re.I)
 SUMMARY = re.compile(r"all user messages\s*:?", re.I)
 CONSTANT = "!scheduled-task runs and Cowork sessions are not in the listing"
@@ -85,14 +96,42 @@ def bump(notes, key, n=1):
     notes[key] = notes.get(key, 0) + n
 
 
+def shapes(text):
+    """The text with every secret and id shape redacted."""
+    for pattern in PATTERNS:
+        text = pattern.sub("[redacted]", text)
+    return text
+
+
+def pieces(text):
+    """The text cut into plain runs and tool-name parts (split at the __ separators), so a name is checked part by part."""
+    last = 0
+    for match in MCP_RUN.finditer(text):
+        yield text[last:match.start()]
+        yield from match.group(0).split("__")
+        last = match.end()
+    yield text[last:]
+
+
 def scrub(text):
     """Redact secret and id shapes. Invisible characters go first, so a token split by one still matches."""
     text = unicodedata.normalize("NFKC", str(text)[:MAX_TEXT])
     text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Cf", "Cs", "Co", "Cn", "Zl", "Zp"))
     text = QUERY.sub(r"\1", text)
-    for pattern in PATTERNS:
-        text = pattern.sub("[redacted]", text)
-    return text
+    for pattern in PATTERNS:  # the context patterns (a password=, a Bearer) read the whole line, tool names included
+        if pattern is not GENERIC:
+            text = pattern.sub("[redacted]", text)
+    out, last = [], 0
+    for match in MCP_RUN.finditer(text):
+        out += [shapes(text[last:match.start()]), "__".join(shapes(part) for part in match.group(0).split("__"))]
+        last = match.end()
+    return "".join(out) + shapes(text[last:])
+
+
+def secret_hit(text):
+    """True when a line still has a secret or id shape: such a line is withheld."""
+    whole = any(p.search(text) for p in PATTERNS if p is not GENERIC)
+    return whole or any(p.search(part) for part in pieces(text) for p in PATTERNS)
 
 
 def word(text, n):
@@ -119,7 +158,7 @@ def code(text, n=CELL):
 
 
 def safe_line(line):
-    return "[line withheld]" if any(p.search(line) for p in PATTERNS) else line
+    return "[line withheld]" if secret_hit(line) else line
 
 
 def emit(lines):
@@ -149,6 +188,10 @@ def parse_ts(value):
 
 def day(when):
     return when.strftime("%Y-%m-%d")
+
+
+def minute(when):
+    return when.strftime("%Y-%m-%d %H:%M")
 
 
 def get_in(node, *keys):
@@ -240,6 +283,7 @@ def session_row(raw):
         "id": sid, "title": node.get("title") if isinstance(node.get("title"), str) else "",
         "parent": parent if isinstance(parent, str) and parent else ("?" if parent else None),
         "bucket": str(node.get("status_bucket") or "").lower().replace("session_status_bucket_", ""),
+        "status": str(node.get("session_status") or "").lower().replace("session_status_", ""),
         "conn": str(node.get("connection_status") or "").lower(),
         "needs": needs if isinstance(needs, str) else ("needs action" if needs is True else ""),
         "when": parse_ts(node.get("updated_at")) or parse_ts(node.get("created_at")),
@@ -275,11 +319,14 @@ def load(path, notes):
             if not ok:
                 continue
             series, number = found.group(1), int(found.group(2))
-            if series == "G":
+            if series == "G":  # get_session: the boundary (None when the session never compacted), and the row if the listing lacks it
                 boundary = get_in(doc, "ccr", "external_metadata", "context_usage", "after_boundary")
                 boundary = boundary or get_in(doc, "external_metadata", "context_usage", "after_boundary")
-                if isinstance(boundary, str) and EID.match(boundary):
-                    pages.setdefault(sid, {}).setdefault("G", []).append((number, [], False, boundary))
+                boundary = boundary if isinstance(boundary, str) and EID.match(boundary) else None
+                pages.setdefault(sid, {}).setdefault("G", []).append((number, [], False, boundary))
+                row = session_row(doc) if sid not in rows and isinstance(doc, dict) else None
+                if row and row["id"] == sid:
+                    rows[sid] = row
                 continue
             got = page_items(doc)
             if got is None:
@@ -301,14 +348,19 @@ def event(item, notes):
     if when is None or len(kinds) != 1:
         bump(notes, "events with an unknown shape")
         return None
-    kind, fields = kinds[0], dict(item[kinds[0]])
+    kind = kinds[0]
+    if kind == "internal_anthropic_catchall":  # a bare "other" event: its fields are the catchall, and it has no uuid
+        kind, own = "other", item[kind]
+    else:
+        own = item[kind]
+    fields = dict(own)
     inner = fields.get("internal_anthropic_catchall")
     if isinstance(inner, dict):
         fields.update(inner)
     if kind not in EVENT_KINDS:
         bump(notes, "events of an unknown kind (" + word(kind, 20) + ")")
         return None
-    uuid = item[kind].get("uuid")
+    uuid = own.get("uuid")
     return kind, when, uuid if isinstance(uuid, str) else None, fields
 
 
@@ -454,13 +506,14 @@ def blocked_class(row, evs):
         if kind == "control_request" and request(fields):
             rid, tool, data = request(fields)
             asked[rid or uuid or str(len(asked))] = (tool, data)
-        elif kind == "control_response" or fields.get("type") in ("permission_response", "control_response"):
+        elif kind == "control_response" or fields.get("type") in CLOSERS:
             replied.add(answered(fields))
         elif kind == "result":
             results.append(fields)
             spoken.append(fields["result"][:MAX_TEXT] if isinstance(fields.get("result"), str) else "")
         elif kind in ("other", "system"):
-            notices.append(notice(fields))
+            if fields.get("type") not in QUIET_TYPES:
+                notices.append(notice(fields))
         elif kind == "assistant":
             uses += tools
             spoken.append(text)
@@ -468,9 +521,11 @@ def blocked_class(row, evs):
     reported = " ".join(notices)
     results_text = " ".join(f["result"][:MAX_TEXT] for f in results if isinstance(f.get("result"), str))
     seen = " ".join([row["needs"], results_text, reported])
-    if any("request_credential" in n for n in names) or LOGIN.search(seen):
+    if any("request_credential" in n for n in names) or LOGIN.search(" ".join([row["needs"], reported])):  # never result prose
         return "login or secret", "", ""
     open_requests = [v for k, v in asked.items() if k not in replied]
+    if not open_requests and NETWORK.search(row["needs"]):  # before the permission class, but an open request is a prompt first
+        return "network", "", ""
     if open_requests or PROMPTING.search(row["needs"]):
         return ("permission prompt",) + (tool_text(*open_requests[0]) if open_requests else ("", row["needs"]))
     if RELAYED.search(" ".join(spoken)):
@@ -490,7 +545,9 @@ def blocked_class(row, evs):
 
 
 def stalled(row):
-    return row["bucket"] in ("blocked", "failed") or row["conn"] == "disconnected" or bool(row["needs"])
+    """Blocked, failed or disconnected, or with an open need. A need on a completed or archived session is stale."""
+    open_need = bool(row["needs"]) and row["bucket"] != "completed" and row["status"] != "archived"
+    return row["bucket"] in ("blocked", "failed") or row["conn"] == "disconnected" or open_need
 
 
 def permission_module(notes):
@@ -575,7 +632,8 @@ def plan(rows, start, selves, cap):
     """[(why, row, series)]: what to read and how, newest session first. The rest are counted as skipped."""
     kids = {r["parent"] for r in rows.values() if r["parent"]}
     inside = sorted((r for r in rows.values() if r["when"] is None or r["when"] >= start), key=lambda r: (r["when"] or start, r["id"]), reverse=True)
-    pinned = [rows.get(s) or {"id": s, "title": "pinned session", "boundary": None, "bucket": "", "when": None} for s in selves]
+    unlisted = {"id": "", "title": "pinned session", "parent": None, "bucket": "", "status": "", "conn": "", "needs": "", "when": None, "boundary": None}
+    pinned = [rows.get(s) or dict(unlisted, id=s) for s in selves]
     out = []
     for r in inside:
         if r["id"] in selves:
@@ -609,17 +667,19 @@ def calls(args):
             out.append(json.dumps({"why": why, "title": scrub(clean(r["title"], 200))[:50], "tool": tool, "args": args,
                                    "save": os.path.join(path, "events", r["id"], series + "-1.json"), "pages": count}))
         ask = {"session_id": r["id"]}
-        if why in ("pinned", "dispatcher", "hand-started"):
-            add("U", "list_events", dict(ask, kinds=USER_KINDS, limit=100), 2 if why == "hand-started" else 5)
+        stalled_child = bool(r["parent"]) and stalled(r)  # a child dispatcher that is stalled also gets its results and its last words
+        if why == "hand-started" or (why in ("pinned", "dispatcher") and not r["parent"]):  # owner_messages skips child sessions
+            add("U", "list_events", dict(ask, kinds=USER_KINDS, limit=100), 2 if why == "hand-started" else DEEP_PAGES)
         if why in ("pinned", "dispatcher"):
-            boundary = r["boundary"] or next((p[3] for p in pages.get(r["id"], {}).get("G", [])), None)
+            g_pages = pages.get(r["id"], {}).get("G", [])
+            boundary = r["boundary"] or next((p[3] for p in g_pages if p[3]), None)
             if boundary:
-                add("B", "get_event", dict(ask, event_uuid=boundary), 1)
-            else:
-                add("G", "get_session", ask, 1)  # the row did not carry the compaction boundary: read it, then run calls again
-        else:
+                add("B", "list_events", dict(ask, after_id=boundary, kinds=USER_KINDS, limit=3), 1)
+            elif not g_pages:  # no boundary in the row, and no get_session page read yet: read it, then run calls again
+                add("G", "get_session", ask, 1)
+        if why not in ("pinned", "dispatcher") or stalled_child:
             add("R", "list_events", dict(ask, kinds=RESULT_KINDS, limit=100), 1)
-        if why in ("blocked", "failed"):
+        if why in ("blocked", "failed") or stalled_child:
             add("A", "list_events", dict(ask, kinds=["assistant"], limit=5), 1)
     if skipped:
         out.append("skipped %d" % skipped)
@@ -650,19 +710,39 @@ def gather(rows, pages, start, notes):
                         dropped += 1
                     else:
                         evs.setdefault((sid, series), []).append(ev)
-            if got[-1][2] and (oldest is None or oldest >= start):
+            if series not in ("A", "B") and got[-1][2] and (oldest is None or oldest >= start):  # A and B read a fixed few events by design
                 cuts.append(oldest)
     return evs, cuts, dropped, files
 
 
+def anchors_of(evs):
+    """The anchor uuids that compaction boundaries name: the summary event that follows each one carries that uuid."""
+    out = set()
+    for items in evs.values():
+        for _, _, _, fields in items:
+            meta = fields.get("compact_metadata")
+            anchor = get_in(meta, "preserved_segment", "anchor_uuid") if isinstance(meta, dict) else None
+            if isinstance(anchor, str):
+                out.add(anchor)
+    return out
+
+
+def summary_event(ev, anchors):
+    """A compaction summary: flagged as one, carrying an anchor uuid, or opening with the continuation sentence."""
+    kind, _, uuid, fields = ev
+    if fields.get("isCompactSummary") or (uuid is not None and uuid in anchors):
+        return True
+    return kind == "user" and bool(fields.get("isSynthetic")) and contents(fields)[0].lstrip().startswith(CONTINUED)
+
+
 def owner_messages(rows, evs, notes):
     """(owner texts, summary-list texts) as (time, session, text). Only sessions with no parent: a child's first prompt is the dispatcher's."""
-    texts, lists, listed = [], [], set()
+    texts, lists, listed, anchors = [], [], set(), anchors_of(evs)
     for (sid, series), items in sorted(evs.items()):
         if series not in ("U", "B") or sid not in rows or rows[sid]["parent"]:
             continue
         for ev in sorted(items, key=lambda e: e[1]):
-            if series == "U" and not ev[3].get("isCompactSummary"):
+            if series == "U" and not summary_event(ev, anchors):
                 text = owner_text(ev, notes)
                 if text is not None:
                     texts.append((ev[1], sid, scrub(text)))
@@ -787,14 +867,16 @@ def report(args):
         repo = doc["repo"]
     if "--questions" in opts:
         return ask(repo, sum(1 for r in repeats if r[4] == "todo"), sum(1 for p in prompts if p[2] == "no"))
-    for oldest in cuts:
-        bump(notes, "!an event list was cut at its page cap: " + ("older than %s not read" % day(oldest) if oldest else "date unknown"))
+    if cuts:  # one line for all the cuts, with the latest one
+        known = [c for c in cuts if c]
+        latest = "older than %s UTC not read" % minute(max(known)) if known else "date unknown"
+        bump(notes, "!%d event %s cut; the latest cut: %s" % (len(cuts), "list was" if len(cuts) == 1 else "lists were", latest))
     if dropped:
         bump(notes, "events before the window were skipped", dropped)
     unread = [k[1:] if k.startswith("!") else "%s: %d" % (k, v) for k, v in notes.items()]
     known = [c for c in cuts if c]
     back = "back to date unknown" if len(known) < len(cuts) else "back to %s UTC" % day(max(known) if known else start) if files else "no date reached"
-    waiting = sum(1 for _, c in blocked if c[0] in ("permission prompt", "owner question", "login or secret"))
+    waiting = sum(1 for _, c in blocked if c[0] in ("permission prompt", "owner question", "login or secret", "network"))
     reads = sum(1 for r in inside if any(k != "G" for k in pages.get(r["id"], {})))
     step = "1. Answer the %d session%s waiting on you in the [session list](https://claude.ai/code)." % (waiting, "" if waiting == 1 else "s")
     lines = ["What you need to do", step] if waiting else ["Nothing needed from you."]
