@@ -1,5 +1,6 @@
 {
   "name": "feature-flags",
+  "version": "0.1.0",
   "description": "Multi-value feature flags.",
   "skills": "./skills/",
   "author": {
