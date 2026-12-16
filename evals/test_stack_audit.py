@@ -901,6 +901,18 @@ class RealShapes(unittest.TestCase):
         tree.session("live", title="Live child", parent="disp", bucket="WORKING", needs="Waiting for approval")
         self.assertEqual([r[0] for r in table(tree.out(), "Blocked children")], ["Live child"])
 
+    def test_a_stale_need_on_a_disconnected_finished_child_is_not_a_question(self):  # 7b: the fallback uses the same open-need rule
+        tree = Tree(self)
+        tree.session("disp")
+        tree.session("done", title="Done child", parent="disp", bucket="COMPLETED", needs="Tag the release commit", conn="disconnected")
+        tree.session("arch", title="Archived child", parent="disp", bucket="WORKING", needs="Tag the release commit", conn="disconnected",
+                     status="ARCHIVED")
+        tree.session("live", title="Live child", parent="disp", bucket="BLOCKED", needs="Tag the release commit", conn="disconnected")
+        out = tree.out()
+        rows = {r[0]: r for r in table(out, "Blocked children")}
+        self.assertEqual((rows["Done child"][1], rows["Archived child"][1], rows["Live child"][1]), ("other", "other", "owner question"))
+        self.assertIn("Answer the 1 session waiting on you", out)
+
     def test_prose_is_not_a_login_and_an_allowlist_ask_is_a_network_class(self):  # 8
         out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "The credentials file was refused by the cross-session request.")]))
         self.assertEqual(table(out, "Blocked children")[0][1], "other")

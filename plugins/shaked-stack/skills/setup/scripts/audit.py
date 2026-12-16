@@ -542,7 +542,8 @@ def blocked_class(row, evs):
     if any(n == "AskUserQuestion" for n in names) or "## Blocked on you" in " ".join(spoken) \
             or (last and (last[0].startswith("BLOCKED") or last[0].rstrip().endswith("?"))):
         return "owner question", "", ""
-    return ("owner question", "", "") if row["needs"] else ("other", "", row["bucket"])  # an open need is the owner's
+    open_need = bool(row["needs"]) and row["bucket"] != "completed" and row["status"] != "archived"  # as in stalled()
+    return ("owner question", "", "") if open_need else ("other", "", row["bucket"])  # an open need is the owner's
 
 
 def stalled(row):
