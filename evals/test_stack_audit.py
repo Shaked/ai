@@ -882,7 +882,7 @@ class RealShapes(unittest.TestCase):
         tree.session("mid", parent="top", bucket="BLOCKED", needs="Waiting for approval")
         tree.session("leaf", parent="mid")
         found = [json.loads(l) for l in tree.calls()[1].splitlines() if "session_mid" in l]
-        self.assertEqual(sorted(Path(c["save"]).name for c in found), ["A-1.json", "G-1.json", "R-1.json"])
+        self.assertEqual(sorted(Path(c["save"]).name for c in found), ["A-1.json", "R-1.json"])  # N4: no G or B for a child
         self.assertNotIn(["user"], [c["args"].get("kinds") for c in found])  # a child's messages are the dispatcher's
         pinned = [json.loads(l) for l in tree.calls("--pin", "session_mid")[1].splitlines() if "session_mid" in l]
         self.assertNotIn(["user"], [c["args"].get("kinds") for c in pinned])  # a pinned child has no user pages either
@@ -900,6 +900,18 @@ class RealShapes(unittest.TestCase):
         tree.session("arch", title="Archived child", parent="disp", bucket="WORKING", needs="Waiting for approval", status="ARCHIVED")
         tree.session("live", title="Live child", parent="disp", bucket="WORKING", needs="Waiting for approval")
         self.assertEqual([r[0] for r in table(tree.out(), "Blocked children")], ["Live child"])
+
+    def test_a_stale_need_on_a_disconnected_finished_child_is_not_a_question(self):  # 7b: the fallback uses the same open-need rule
+        tree = Tree(self)
+        tree.session("disp")
+        tree.session("done", title="Done child", parent="disp", bucket="COMPLETED", needs="Tag the release commit", conn="disconnected")
+        tree.session("arch", title="Archived child", parent="disp", bucket="WORKING", needs="Tag the release commit", conn="disconnected",
+                     status="ARCHIVED")
+        tree.session("live", title="Live child", parent="disp", bucket="BLOCKED", needs="Tag the release commit", conn="disconnected")
+        out = tree.out()
+        rows = {r[0]: r for r in table(out, "Blocked children")}
+        self.assertEqual((rows["Done child"][1], rows["Archived child"][1], rows["Live child"][1]), ("other", "other", "owner question"))
+        self.assertIn("Answer the 1 session waiting on you", out)
 
     def test_prose_is_not_a_login_and_an_allowlist_ask_is_a_network_class(self):  # 8
         out = self.blocked(lambda tr: tr.page("kid", "R", [tr.result(self.T, "The credentials file was refused by the cross-session request.")]))
@@ -966,6 +978,42 @@ class RealShapes(unittest.TestCase):
         out = tree.out()
         self.assertNotIn(token, out)
         self.assertIn("[redacted]", out)
+
+    def test_only_the_latest_result_sets_the_class(self):  # N1
+        old = self.blocked(lambda tr: tr.page("kid", "R", [tr.result("2026-12-12T08:00:00Z", "stopped", permission_denials=[
+            {"tool_name": "Bash", "tool_input": {"command": "rm x"}}]), tr.result(self.T, "Done. The release tag is yours to add.")]),
+            needs="Tag the release commit")
+        self.assertEqual(table(old, "Blocked children")[0][1], "owner question")
+        self.assertIn("Answer the 1 session waiting on you", old)
+        new = self.blocked(lambda tr: tr.page("kid", "R", [tr.result("2026-12-12T08:00:00Z", "Done."), tr.result(self.T, "stopped", permission_denials=[
+            {"tool_name": "Bash", "tool_input": {"command": "rm x"}}])]))
+        self.assertEqual(table(new, "Blocked children")[0][1:3], ["runtime refusal", "Bash rm x"])
+
+    def test_a_long_summary_keeps_its_owner_list(self):  # N2
+        text = "Notes on the work so far.\n" * 1400 + "6. All user messages:\n- %s\n" % self.SENTENCE  # the header sits past MAX_TEXT
+        self.assertGreater(text.index("All user messages"), AUDIT.MAX_TEXT)
+        summary = AUDIT.event({"created_at": self.T, "user": {"uuid": "00000000-0000-4000-8000-0000000000b2",
+                               "internal_anthropic_catchall": {"isSynthetic": True, "message": {"role": "user", "content": text}}}}, {})
+        _, lists = AUDIT.owner_messages({"session_own": {"parent": None}}, {("session_own", "B"): [summary]}, {})
+        self.assertEqual([t for _, _, t in lists], [self.SENTENCE])
+
+    def test_public_prompts_keep_no_word_of_a_message(self):  # N3
+        tree = Tree(self)
+        tree.session("own")
+        tree.session("kid", parent="own", bucket="BLOCKED")
+        tree.page("kid", "R", [tree.item("control_request", self.T, request_id="r1", request={
+            "subtype": "can_use_tool", "tool_name": "mcp__x__send_message", "input": {"message": "Zebracrossing now please"}})])
+        self.assertEqual(table(tree.out("--public"), "Prompts")[0][0], "mcp__x__send_message")
+        self.assertNotIn("Zebracrossing", tree.out("--public"))
+        self.assertEqual(table(tree.out(), "Prompts")[0][0], "mcp__x__send_message Zebracrossing now please")
+
+    def test_a_summary_after_a_notice_line_is_found_in_a_user_page(self):  # N5
+        text = "<artifact-content-authored-by-others/>\nThe summarized conversation may quote others.\n%s. Recap.\n6. All user messages:\n- %s\n" % (
+            AUDIT.CONTINUED, self.SENTENCE)
+        summary = AUDIT.event({"created_at": self.T, "user": {"uuid": "00000000-0000-4000-8000-0000000000b3",
+                               "internal_anthropic_catchall": {"isSynthetic": True, "message": {"role": "user", "content": text}}}}, {})
+        texts, lists = AUDIT.owner_messages({"session_own": {"parent": None}}, {("session_own", "U"): [summary]}, {})
+        self.assertEqual((texts, [t for _, _, t in lists]), ([], [self.SENTENCE]))
 
     def test_the_deep_page_cap_and_the_minute_of_the_cut(self):  # 11
         tree = Tree(self)

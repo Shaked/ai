@@ -15,6 +15,7 @@ USAGE = (
 )
 MAX_FILE, MAX_FILES, MAX_TOTAL, MAX_ITEMS = 8 << 20, 600, 128 << 20, 1000
 MAX_TEXT, MAX_STATEMENTS, PER_MESSAGE, CELL, ROWS = 20000, 5000, 50, 80, 12
+MAX_SUMMARY = 200000  # a compaction summary is read whole: its owner-message list sits past MAX_TEXT
 UTC = datetime.timezone.utc
 REG, DIR = 0o100000, 0o040000
 SID = re.compile(r"^session_[A-Za-z0-9]{1,64}$")
@@ -364,23 +365,23 @@ def event(item, notes):
     return kind, when, uuid if isinstance(uuid, str) else None, fields
 
 
-def contents(fields):
-    """(text, tool uses, has a tool result) of an event's message."""
+def contents(fields, limit=MAX_TEXT):
+    """(text, tool uses, has a tool result) of an event's message, the text cut to limit characters."""
     message = fields.get("message")
     body = message.get("content") if isinstance(message, dict) else fields.get("content")
     texts, uses, result = [], [], False
     if isinstance(body, str):
-        texts.append(body[:MAX_TEXT])
+        texts.append(body[:limit])
     elif isinstance(body, list):
         for piece in body[:200]:
             kind = piece.get("type") if isinstance(piece, dict) else None
             if kind == "text" and isinstance(piece.get("text"), str):
-                texts.append(piece["text"][:MAX_TEXT])
+                texts.append(piece["text"][:limit])
             elif kind == "tool_use":
                 uses.append(piece)
             elif kind == "tool_result":
                 result = True
-    return "\n".join(texts)[:MAX_TEXT], uses, result
+    return "\n".join(texts)[:limit], uses, result
 
 
 def notice(fields):
@@ -519,7 +520,8 @@ def blocked_class(row, evs):
             spoken.append(text)
     names = [u.get("name") for u in uses if isinstance(u.get("name"), str)]
     reported = " ".join(notices)
-    results_text = " ".join(f["result"][:MAX_TEXT] for f in results if isinstance(f.get("result"), str))
+    latest = results[-1] if results else {}  # an older result was already answered: only the latest one counts
+    results_text = latest["result"][:MAX_TEXT] if isinstance(latest.get("result"), str) else ""
     seen = " ".join([row["needs"], results_text, reported])
     if any("request_credential" in n for n in names) or LOGIN.search(" ".join([row["needs"], reported])):  # never result prose
         return "login or secret", "", ""
@@ -530,10 +532,9 @@ def blocked_class(row, evs):
         return ("permission prompt",) + (tool_text(*open_requests[0]) if open_requests else ("", row["needs"]))
     if RELAYED.search(" ".join(spoken)):
         return "refused relayed approval", "", ""
-    for fields in results:
-        denial = fields.get("permission_denials")
-        if isinstance(denial, list) and denial and isinstance(denial[0], dict):
-            return ("runtime refusal",) + tool_text(denial[0].get("tool_name"), denial[0].get("tool_input"))
+    denial = latest.get("permission_denials")
+    if isinstance(denial, list) and denial and isinstance(denial[0], dict):
+        return ("runtime refusal",) + tool_text(denial[0].get("tool_name"), denial[0].get("tool_input"))
     found = RUNTIME.search(seen)
     if found:
         return "runtime refusal", "", seen[max(found.start() - 20, 0):][:60]
@@ -541,7 +542,8 @@ def blocked_class(row, evs):
     if any(n == "AskUserQuestion" for n in names) or "## Blocked on you" in " ".join(spoken) \
             or (last and (last[0].startswith("BLOCKED") or last[0].rstrip().endswith("?"))):
         return "owner question", "", ""
-    return "other", "", row["bucket"]
+    open_need = bool(row["needs"]) and row["bucket"] != "completed" and row["status"] != "archived"  # as in stalled()
+    return ("owner question", "", "") if open_need else ("other", "", row["bucket"])  # an open need is the owner's
 
 
 def stalled(row):
@@ -670,7 +672,7 @@ def calls(args):
         stalled_child = bool(r["parent"]) and stalled(r)  # a child dispatcher that is stalled also gets its results and its last words
         if why == "hand-started" or (why in ("pinned", "dispatcher") and not r["parent"]):  # owner_messages skips child sessions
             add("U", "list_events", dict(ask, kinds=USER_KINDS, limit=100), 2 if why == "hand-started" else DEEP_PAGES)
-        if why in ("pinned", "dispatcher"):
+        if why in ("pinned", "dispatcher") and not r["parent"]:  # a child's summary is its dispatcher's
             g_pages = pages.get(r["id"], {}).get("G", [])
             boundary = r["boundary"] or next((p[3] for p in g_pages if p[3]), None)
             if boundary:
@@ -732,7 +734,7 @@ def summary_event(ev, anchors):
     kind, _, uuid, fields = ev
     if fields.get("isCompactSummary") or (uuid is not None and uuid in anchors):
         return True
-    return kind == "user" and bool(fields.get("isSynthetic")) and contents(fields)[0].lstrip().startswith(CONTINUED)
+    return kind == "user" and bool(fields.get("isSynthetic")) and CONTINUED in contents(fields)[0][:400]  # a notice line may come first
 
 
 def owner_messages(rows, evs, notes):
@@ -747,7 +749,7 @@ def owner_messages(rows, evs, notes):
                 if text is not None:
                     texts.append((ev[1], sid, scrub(text)))
             else:
-                text = contents(ev[3])[0] or notice(ev[3])
+                text = contents(ev[3], MAX_SUMMARY)[0] or notice(ev[3])
                 key = (sid, ev[2] or (ev[1], text))  # the same summary event in the U and B listings is one message list
                 if key not in listed:
                     listed.add(key)
@@ -788,7 +790,10 @@ def prompts_of(evs, root, public, notes):
         for ev in items:
             got = request(ev[3]) if ev[0] == "control_request" else None
             if got and isinstance(got[1], str):
-                asked.append((tool_text(got[1], got[2]), got[1], got[2]))
+                shown = tool_text(got[1], got[2])
+                if public and not (isinstance(got[2], dict) and isinstance(got[2].get("command"), str)):
+                    shown = (shown[0], "")  # public: a first text input may be message text; only a command's first word is kept
+                asked.append((shown, got[1], got[2]))
     module, cfg = permission_module(notes) if asked else None, None
     if module:
         doc, ok = read_json(os.path.join(root, ".claude/permissions.json"), {}, {"files": 0, "bytes": 0})
