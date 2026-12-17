@@ -30,6 +30,11 @@
       "version": "0.7.0",
       "summary": "setup export renders an assistant's roles as read-only skill folders with scripts/assistant-read.py (GitHub GETs, no token, no writes); --zip for upload.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.7.1",
+      "summary": "audit calls and report read nothing dated after --now: events, rows and transcript lines after it are not counted, and a page cut is not dated after it.",
+      "hosts": "nothing to do"
     }
   ]
 }

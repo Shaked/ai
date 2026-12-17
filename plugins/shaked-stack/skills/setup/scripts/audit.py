@@ -318,8 +318,9 @@ def g_boundary(doc):
     return boundary if isinstance(boundary, str) and EID.match(boundary) else None
 
 
-def load(path, notes):
-    """Sessions and event pages saved under path: (rows, pages) with pages[id][series] = [(page, items, more)]."""
+def load(path, notes, now):
+    """Sessions and event pages saved under path: (rows, pages) with pages[id][series] = [(page, items, more)]. A row or a get_session
+    read dated after now is not seen, so it is left out."""
     budget, rows, pages = {"files": 0, "bytes": 0}, {}, {}
     for name in listing(path):
         if not SESSION_FILE.match(name):
@@ -332,7 +333,7 @@ def load(path, notes):
             row = session_row(raw) if isinstance(raw, dict) else None
             if row is None:
                 bump(notes, "session rows without a valid id")
-            else:
+            elif seen_at(row["when"], now):
                 add_row(rows, row)
     base = os.path.join(path, "events")
     for sid in listing(base) if is_dir(base) else []:
@@ -347,9 +348,11 @@ def load(path, notes):
                 continue
             series, number = found.group(1), int(found.group(2))
             if series == "G":  # get_session: the boundary (None when the session never compacted), and the row if the listing lacks it
+                row = session_row(doc) if isinstance(doc, dict) else None
+                if row and row["id"] == sid and not seen_at(row["when"], now):
+                    continue
                 pages.setdefault(sid, {}).setdefault("G", []).append((number, [], False, g_boundary(doc)))
-                row = session_row(doc) if sid not in rows and isinstance(doc, dict) else None
-                if row and row["id"] == sid:
+                if row and row["id"] == sid and sid not in rows:
                     rows[sid] = row
                 continue
             got = page_items(doc)
@@ -826,8 +829,9 @@ def transcript_lines(fd, notes, budget):
 
 
 def own_line(raw, start, now, notes, seen, events, harvest=None):
-    """A line's timestamp (None when it has none or is not JSON). A user line in the window that is not a side chain is an event, once per uuid.
-    Every line also goes to the harvest, which pairs this session's calls with their results."""
+    """A line's timestamp (None when it has none, is not JSON or is after now). A user line in the window that is not a side chain is an
+    event, once per uuid. A line dated after now is not read as an event. Every line goes to the harvest, which pairs this session's
+    calls with their results, so a call logged after now is not asked again; what the harvest holds is bounded where it is read."""
     if not raw.strip():
         return None
     try:
@@ -838,10 +842,10 @@ def own_line(raw, start, now, notes, seen, events, harvest=None):
     if not isinstance(item, dict):
         bump(notes, "transcript lines that are not valid JSON")
         return None
-    if harvest is not None:
-        harvest.feed(item)
     when = parse_ts(item.get("timestamp"))
-    if when is None:
+    if harvest is not None:  # every line feeds the harvest: a call logged after now is answered, so a rerun of calls does not ask again
+        harvest.feed(item)
+    if when is None or when > now:
         return None
     if item.get("type") == "user" and not item.get("isSidechain") and start <= when <= now:
         uid = item.get("uuid") if isinstance(item.get("uuid"), str) else None
@@ -966,17 +970,18 @@ def plan(rows, start, selves, cap, hide=frozenset()):
     return first, len(out) - len(keep)
 
 
-def harvest_rows(harvest, rows, notes):
-    """The rows of the listings and the get_session rows harvested from the transcript, one per session."""
+def harvest_rows(harvest, rows, notes, now):
+    """The rows of the listings and the get_session rows harvested from the transcript, one per session. A row dated after now is
+    not seen."""
     for (tool, sid, _, _, _), (_, got) in (harvest.best.items() if harvest else ()):
         if tool == "list_sessions":
             for raw in got["items"]:
                 row = session_row(raw) if isinstance(raw, dict) else None
                 if row is None:
                     bump(notes, "session rows without a valid id")
-                else:
+                elif seen_at(row["when"], now):
                     add_row(rows, row)
-        elif tool == "get_session" and got["row"] and got["row"]["id"] == sid and sid not in rows:
+        elif tool == "get_session" and got["row"] and got["row"]["id"] == sid and sid not in rows and seen_at(got["row"]["when"], now):
             rows[sid] = got["row"]
 
 
@@ -1018,6 +1023,17 @@ def oldest(items):
 def row_time(raw):
     row = session_row(raw) if isinstance(raw, dict) else None
     return row["when"] if row else None
+
+
+def seen_at(when, now):
+    """Whether a row, line or read dated when is seen by a replay at now: one dated after now is not. One with no date is."""
+    return when is None or when <= now
+
+
+def dated_after(item, now):
+    """Whether a listed event is dated after now. Such an event is skipped before event() reads it, so no note counts it."""
+    when = parse_ts(item.get("created_at")) if isinstance(item, dict) else None
+    return when is not None and when > now
 
 
 def fresh(got, updated):
@@ -1064,7 +1080,7 @@ def event_walk(harvest, sid, kinds, updated, cap, limit, start):
     return None
 
 
-def session_calls(why, r, saved_g, harvest, start):
+def session_calls(why, r, saved_g, harvest, start, now):
     """(tool, args) of the calls one session still needs: its event pages, then its boundary or its get_session."""
     sid, updated, out = r["id"], r["when"], []
     dispatch = why in ("pinned", "dispatcher") and not r["parent"]  # a child's messages and summary are its dispatcher's
@@ -1076,8 +1092,9 @@ def session_calls(why, r, saved_g, harvest, start):
     if why == "hand-started" or dispatch:
         want("list_events", event_walk(harvest, sid, USER_KINDS, updated, 2 if why == "hand-started" else DEEP_PAGES, 100, start))
     if dispatch:
-        got_g = harvest.lookup("get_session", sid) if harvest else None
-        boundary = r["boundary"] or (got_g["boundary"] if got_g else None) or next((p[3] for p in saved_g or [] if p[3]), None)
+        got_g = harvest.lookup("get_session", sid) if harvest else None  # answered even when dated after now, so it is not asked again
+        seen_g = got_g if got_g and seen_at(got_g["when"], now) else None  # but its boundary is read only up to now
+        boundary = r["boundary"] or (seen_g["boundary"] if seen_g else None) or next((p[3] for p in saved_g or [] if p[3]), None)
         if boundary:
             if not fresh(harvest.lookup("list_events", sid, USER_KINDS, None, boundary) if harvest else None, updated):
                 want("list_events", {"session_id": sid, "after_id": boundary, "kinds": list(USER_KINDS), "limit": 3})
@@ -1104,12 +1121,12 @@ def calls(args):
             sys.stderr.write("ERR:no transcript of this session\n")
             return 3
         harvest, hide = own[4], ({opts["--self"]} if "--self" in opts else set())
-    rows, saved = load(path, notes)
-    harvest_rows(harvest, rows, notes)
+    rows, saved = load(path, notes, span[0])
+    harvest_rows(harvest, rows, notes, span[0])
     first, skipped = plan(rows, span[1], list(dict.fromkeys(ids)), cap, hide)
     out = [json.dumps({"why": "listing", "title": "", "tool": "list_sessions", "args": a}) for a in listing_calls(harvest, span[0], span[1])]
     for why, r in first:
-        for tool, call_args in session_calls(why, r, saved.get(r["id"], {}).get("G"), harvest, span[1]):
+        for tool, call_args in session_calls(why, r, saved.get(r["id"], {}).get("G"), harvest, span[1], span[0]):
             out.append(json.dumps({"why": why, "title": scrub(clean(r["title"], 200))[:50], "tool": tool, "args": call_args}))
     if skipped:
         out.append("skipped %d" % skipped)
@@ -1119,8 +1136,9 @@ def calls(args):
 
 # ---- report ----
 
-def gather(rows, pages, start, notes):
-    """Events of every saved page inside the window: evs[(id, series)] = [event], plus (pages read, oldest-date cuts, dropped)."""
+def gather(rows, pages, start, notes, now):
+    """Events of every saved page inside the window: evs[(id, series)] = [event], plus (pages read, oldest-date cuts, dropped).
+    An event dated after now is not read: it is not counted, and it does not move the oldest date of its page."""
     evs, cuts, dropped, files = {}, [], 0, 0
     for sid in sorted(pages):
         for series, got in sorted(pages[sid].items()):
@@ -1131,6 +1149,8 @@ def gather(rows, pages, start, notes):
             for _, items, _, _ in got:
                 files += 1
                 for item in items:
+                    if dated_after(item, now):
+                        continue
                     ev = event(item, notes)
                     if ev is None or (ev[2] and (ev[0], ev[2]) in seen):
                         continue
@@ -1316,7 +1336,7 @@ def report(args):
         return usage()
     path, opts, notes = found[0], found[1], {}
     root, public, start, now = opts.get("--root", "."), "--public" in opts, span[1], span[0]
-    rows, pages = load(path, notes)
+    rows, pages = load(path, notes, now)
     self_id = opts.get("--self")
     own = own_transcript(opts["--transcript"], start, now, notes) if "--transcript" in opts else None
     if own is not None and not own[0]:
@@ -1324,7 +1344,7 @@ def report(args):
     elif own is not None and own[2] and own[2] > start:
         bump(notes, "!this session's transcript starts at %s UTC" % minute(own[2]))
     harvest = own[4] if own is not None else None
-    harvest_rows(harvest, rows, notes)
+    harvest_rows(harvest, rows, notes, now)
     harvest_pages(harvest, pages, notes)
     if not rows and not pages:
         bump(notes, "!no session listing was given (Codex has none): nothing about sessions was read")
@@ -1336,7 +1356,7 @@ def report(args):
     for sid in pages:
         if sid not in rows:
             bump(notes, "sessions with event pages that are not in the listing")
-    evs, cuts, dropped, files = gather(rows, pages, start, notes)
+    evs, cuts, dropped, files = gather(rows, pages, start, notes, now)
     if own_read:  # the transcript is this session's whole history: its saved U and B pages would count the same messages again
         for series in ("U", "B"):
             evs.pop((self_id, series), None)
