@@ -1249,8 +1249,8 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.6.1")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.6.1")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.6.2")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.6.2")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]

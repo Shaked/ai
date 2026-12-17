@@ -1503,6 +1503,127 @@ class Harvested(unittest.TestCase):
         self.assertIn("- baseline entries over the 30 entry cap: 1", out.splitlines())
 
 
+NOW_BOUND = "2026-12-12T12:00:00Z"  # the --now of these tests; LATER is after it
+LATER = "2026-12-13T09:00:00Z"
+REPEAT = "Always run the full test suite before you open a pull request."
+
+
+class NowBound(unittest.TestCase):
+    """--now is an upper bound for every read (issue 146): content dated after it is not counted anywhere, so a folder or transcript
+    with such content replays exactly as the same one without it."""
+
+    def run_on(self, folder, command, *extra, env=None):
+        code, out, err = run(command, folder, "--days", "3", "--now", NOW_BOUND, *extra, env=env)
+        self.assertEqual((code, err), (0, ""), err)
+        return out
+
+    def report(self, folder, *extra, env=None):
+        return self.run_on(folder, "report", "--root", folder / "root", *extra, env=env)
+
+    def folder(self, late):
+        """A saved folder: an owner with a repeated message, a dispatcher with a stalled child, a stalled session started by hand, and a
+        session with no child. With late, each also has content dated after NOW_BOUND, which must not show."""
+        tree = Tree(self)
+        tree.session("own")
+        tree.session("disp")
+        tree.session("kid", title="Kid", parent="disp", bucket="BLOCKED", needs="Waiting for approval", updated="2026-12-12T10:00:00Z")
+        tree.session("hand", title="Hand", bucket="BLOCKED", needs="Waiting for approval", updated="2026-12-12T10:00:00Z")
+        tree.session("lonely", title="Lonely", updated="2026-12-12T09:00:00Z")
+        tree.page("own", "U", [tree.say("2026-12-12T01:00:00Z", REPEAT), tree.say("2026-12-12T02:00:00Z", REPEAT)]
+                  + ([tree.say(LATER, REPEAT), tree.say(LATER, REPEAT)] if late else []))
+        tree.page("hand", "U", [tree.say("2026-12-12T03:00:00Z", "Fix the failing build")]
+                  + ([tree.say(LATER, "Fix the failing build")] if late else []))
+        tree.page("hand", "R", [tree.ask("2026-12-12T11:30:00Z", "h1", command="npm test")])
+        tree.page("kid", "R", [tree.ask("2026-12-12T11:00:00Z", "r1")]
+                  + ([tree.item("control_response", LATER, request_id="r1")] if late else []))
+        if late:
+            tree.session("late", title="Lateteam", parent="disp", bucket="BLOCKED", needs="Waiting for approval", updated=LATER)
+            tree.session("lonelykid", title="Lonelykid", parent="lonely", bucket="BLOCKED", needs="Waiting for approval", updated=LATER)
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        tree.write("baseline.json", json.dumps([{"name": "wrap up", "task": "T1", "pattern": "full test suite"}]))
+        return tree.dir
+
+    def test_content_dated_after_now_is_not_counted_anywhere(self):  # issue 146, the Acceptance line
+        plain, late = self.folder(False), self.folder(True)
+        for extra in ((), ("--public",)):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.report(late, "--baseline", str(late / "baseline.json"), *extra),
+                                 self.report(plain, "--baseline", str(plain / "baseline.json"), *extra))
+        self.assertEqual(self.run_on(late, "calls"), self.run_on(plain, "calls"))
+        out = self.report(late, "--baseline", str(late / "baseline.json"))
+        for text in ("Lateteam", "Lonelykid", "2026-12-13"):
+            self.assertNotIn(text, out)
+        self.assertEqual((repeats(out)[0][1], repeats(out)[0][3]), ("2", "2026-12-12"))  # the two messages in the window, nothing after now
+        self.assertEqual(table(out, "Baseline"), [["wrap up", "T1", "2", "2026-12-12"]])
+        self.assertEqual([r[0] for r in table(out, "Blocked children")], ["Kid"])  # the late reply does not close the window's request
+
+    def test_a_page_cut_is_not_dated_after_now(self):
+        tree = Tree(self)
+        tree.session("own")
+        tree.page("own", "U", [tree.say(LATER, REPEAT), tree.say(LATER, "Something else")], more=True)
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        out = self.report(tree.dir)
+        self.assertIn("back to date unknown: checked", out)  # nothing in the window was read: the cut has no date
+        self.assertNotIn("2026-12-13", out)
+
+    def test_a_row_updated_after_now_is_not_seen_so_the_older_row_counts(self):
+        tree = Tree(self)
+        tree.session("own")
+        tree.session("kid", title="Kid", parent="own", bucket="BLOCKED", needs="Waiting for approval", updated="2026-12-12T10:00:00Z")
+        tree.session("kid", title="Kid", parent="own", bucket="WORKING", updated=LATER)
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        out = self.report(tree.dir)
+        self.assertEqual([r[0] for r in table(out, "Blocked children")], ["Kid"])
+
+    def test_transcript_lines_dated_after_now_are_not_read(self):
+        base = [owner_line(1, "2026-12-12T01:00:00Z", REPEAT), owner_line(2, "2026-12-12T02:00:00Z", REPEAT)]
+        late = [owner_line(3, LATER, REPEAT), owner_line(4, LATER, "A message after now")]
+        tree = Tree(self)
+        tree.session("self")
+        outs = []
+        for lines in (base, base + late):
+            home = Transcript.home(self, lines)
+            outs.append(self.report(tree.dir, "--self", "session_self", "--transcript", "auto", env=Transcript.env(self, home)))
+        self.assertEqual(outs[0], outs[1])
+        self.assertEqual((repeats(outs[1])[0][1], repeats(outs[1])[0][3]), ("2", "2026-12-12"))
+        only_later = self.report(tree.dir, "--self", "session_self", "--transcript", "auto",
+                                 env=Transcript.env(self, Transcript.home(self, late)))
+        empty = self.report(tree.dir, "--self", "session_self", "--transcript", "auto", env=Transcript.env(self, Transcript.home(self, [])))
+        self.assertEqual(only_later, empty)  # a transcript with only later lines starts nowhere: no start note
+
+    def test_a_result_dated_after_now_is_not_harvested(self):
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("disp")
+        tree.session("kid", title="Kid", parent="disp", bucket="BLOCKED", needs="Waiting for approval", updated="2026-12-12T10:00:00Z")
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        args = {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100}
+        ask = tree.ask("2026-12-12T11:00:00Z", "r1")
+
+        def kid_results(when):
+            home = Transcript.home(self, call_lines(1, when, "list_events", args, envelope([ask])))
+            out = self.run_on(tree.dir, "calls", "--self", "session_self", "--transcript", "auto", env=Transcript.env(self, home))
+            return [c for c in (json.loads(l) for l in out.splitlines() if l.startswith("{")) if c["args"] == args]
+
+        self.assertEqual(kid_results("2026-12-12T11:00:00Z"), [])  # read inside the window: not asked again
+        self.assertEqual(len(kid_results(LATER)), 1)  # dated after now: not read, so the call is still to make
+
+    def test_a_listed_row_dated_after_now_is_not_seen(self):
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("own")
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        listing = [listed("own", "2026-12-12T10:00:00Z")]  # the same row as the saved listing: only the late row differs
+        with_row = self.report(tree.dir, "--self", "session_self", "--transcript", "auto", env=Transcript.env(
+            self, Transcript.home(self, call_lines(2, "2026-12-12T11:00:00Z", "list_sessions", {"mine": True, "limit": 100},
+                                                   envelope(listing + [listed("latecomer", LATER)])))))
+        without = self.report(tree.dir, "--self", "session_self", "--transcript", "auto", env=Transcript.env(
+            self, Transcript.home(self, call_lines(2, "2026-12-12T11:00:00Z", "list_sessions", {"mine": True, "limit": 100},
+                                                   envelope(listing)))))
+        self.assertEqual(with_row, without)
+        self.assertNotIn("latecomer", with_row)
+
+
 class Usage(unittest.TestCase):
     SENTINEL = "SENTINELVALUE9"
 
