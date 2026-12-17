@@ -272,6 +272,8 @@ def page_items(doc):
     node = doc.get("ccr") if isinstance(doc, dict) and isinstance(doc.get("ccr"), dict) else doc
     if isinstance(node, dict) and isinstance(node.get("data"), list):
         return node["data"][:MAX_ITEMS], node.get("has_more") is True
+    if isinstance(node, dict) and "data" not in node and ("has_more" in node or "first_id" in node):  # an empty page leaves data out
+        return [], node.get("has_more") is True
     if isinstance(node, dict) and isinstance(node.get("event"), dict):
         return [node["event"]], False
     if isinstance(node, dict) and "created_at" in node:
@@ -872,6 +874,8 @@ def own_transcript(spec, start, now, notes):
             info = os.fstat(fd)
             if info.st_mode & 0o170000 != REG:
                 bump(notes, "transcript files that are not regular files")
+            elif info.st_nlink > 1:  # a hard link can name another session's transcript
+                bump(notes, "transcript files that are hard links (not read)")
             elif info.st_mtime >= start.timestamp():
                 found, files = found or main, files + 1
                 sink, dedupe = (events, seen) if main else ([], set())  # a subagent file is read for its lines, never for events
@@ -1049,9 +1053,9 @@ def event_walk(harvest, sid, kinds, updated, cap, limit, start):
     if not fresh(cur, updated):
         return base
     pages = 1
-    while cur["more"] and pages < cap:
+    while cur["more"] and pages < cap:  # an empty page (a filter that matched nothing) still has older pages: first_id is the whole page's
         older = oldest(cur["items"])
-        if older is None or older < start or cur["first"] is None:
+        if (cur["items"] and (older is None or older < start)) or cur["first"] is None:
             break
         nxt = harvest.lookup("list_events", sid, kinds, cur["first"])
         if nxt is None:

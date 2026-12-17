@@ -1437,6 +1437,49 @@ class Harvested(unittest.TestCase):
         self.assertIn("- transcript files behind a link or outside the projects folder (not read): 1", out.splitlines())
         self.assertEqual(repeats(out), [])  # the subagent's line is not read: one owner message in the main file, no repeat
 
+    def test_an_empty_page_is_stored_and_not_asked_again(self):  # round 2 item 1: the real empty page leaves data out
+        tree = self.tree()
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED")
+        empty = {"has_more": True, "first_id": "e1", "last_id": "e2"}
+        for name, page in (("no data key", empty), ("data []", dict(empty, data=[]))):
+            with self.subTest(name):
+                home = self.home(call_lines(1, "2026-12-12T11:00:00Z", "list_events",
+                                            {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100},
+                                            json.dumps({"ccr": page})))
+                code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+                self.assertEqual((code, err), (0, ""), err)
+                self.assertNotIn(AUDIT.RESULT_KINDS, [c["args"].get("kinds") for c in self.calls_of(out, "session_kid")])
+
+    def test_an_empty_page_with_more_still_pages_back(self):  # round 2 item 2: first_id is the whole page's
+        tree = self.tree()
+        tree.session("disp")
+        tree.session("kid", parent="disp")
+        first = tree.say("2026-12-12T08:00:00Z", "first page")
+        lines = call_lines(101, "2026-12-12T11:00:00Z", "list_events", {"session_id": "session_disp", "kinds": AUDIT.USER_KINDS, "limit": 100},
+                           envelope([first], True, "f1", "l1"))
+        lines += call_lines(102, "2026-12-12T11:00:00Z", "list_events",
+                            {"session_id": "session_disp", "kinds": AUDIT.USER_KINDS, "limit": 100, "before_id": "f1"},
+                            json.dumps({"ccr": {"has_more": True, "first_id": "f2", "last_id": "l2"}}))  # a filter matched nothing here
+        home = self.home(lines)
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertEqual(self.before_calls(out, "session_disp"), ["f2"])  # the walk goes on past the empty page
+
+    def test_a_hard_linked_transcript_is_not_read(self):  # round 2 item 3: a hard link names another transcript
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        folder.mkdir(parents=True)
+        (folder / (OTHER + ".jsonl")).write_bytes(owner_line(1, "2026-12-12T01:00:00Z", SAME))
+        os.link(folder / (OTHER + ".jsonl"), folder / (SESSION + ".jsonl"))
+        tree = self.tree()
+        self.assertEqual(tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))[0], 3)
+        linked = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, linked, True)
+        os.link(folder / (OTHER + ".jsonl"), linked / (SESSION + ".jsonl"))  # the same through PATH
+        self.assertEqual(tree.calls("--self", "session_self", "--transcript", str(linked / (SESSION + ".jsonl")), env=self.env(home))[0], 3)
+
     def test_a_symlinked_project_folder_is_not_read(self):  # review fix 1
         home = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, home, True)
