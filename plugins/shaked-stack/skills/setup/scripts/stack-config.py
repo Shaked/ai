@@ -11,7 +11,8 @@ import sys
 import tempfile
 
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
-OPTIONAL = ("reply", "members", "stackVersion")
+OPTIONAL = ("reply", "members", "stackVersion", "assistants")
+ASSISTANT_ROLES = ("poll", "status", "notify", "audit")  # never child, validator or merge
 ALIASES = {"telegram-updates": "owner-updates"}  # removed with the shim in 0.3.0
 RUNTIMES = ("claude", "codex")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -164,6 +165,21 @@ def member_name(name):
     return ALIASES.get(name, name) if isinstance(name, str) else name
 
 
+def assistant_name(name):
+    return isinstance(name, str) and len(name) <= 32 and WORD.fullmatch(name) is not None
+
+
+def assistant_roles(roles):
+    return isinstance(roles, list) and bool(roles) and all(isinstance(r, str) and r in ASSISTANT_ROLES for r in roles) and len(set(roles)) == len(roles)
+
+
+def assistant_problems(value):
+    """`assistants`: each name maps to unique roles; at most one assistant holds poll. Names and roles are never echoed."""
+    if not isinstance(value, dict) or not value or not all(assistant_name(n) and assistant_roles(r) for n, r in value.items()):
+        return ["assistants"]
+    return ["assistants poll"] if sum("poll" in r for r in value.values()) > 1 else []
+
+
 def problems(cfg):
     if not isinstance(cfg, dict):
         return ["config"]
@@ -183,6 +199,8 @@ def problems(cfg):
         out.append("telegram")
     if "stackVersion" in cfg and not stack_version_ok(cfg["stackVersion"]):
         out.append("stackVersion")
+    if "assistants" in cfg:
+        out += assistant_problems(cfg["assistants"])
     if any(IDLIKE.search(v) for v in strings(cfg)):
         out.append("id-shaped value")
     roles, tiers = cfg.get("roles"), cfg.get("tiers")
@@ -280,6 +298,21 @@ def apply_set(cfg, key, value):
         if isinstance(names, list):
             names = [member_name(n) for n in names]
         cfg["members"] = names if on and parts[1] in names else [*names, parts[1]] if on else [n for n in names if n != parts[1]]
+    elif len(parts) == 2 and parts[0] == "assistants":
+        name = parts[1]
+        if not assistant_name(name):
+            return "ERR:set unknown key", False
+        names = cfg.get("assistants", {})
+        if value == "off":
+            names = {k: v for k, v in names.items() if k != name}
+        elif assistant_roles(value.split(",")):
+            names = {**names, name: value.split(",")}
+        else:
+            return "ERR:set value", False
+        if names:
+            cfg["assistants"] = names
+        else:
+            cfg.pop("assistants", None)
     elif len(parts) == 3 and parts[0] == "roles" and parts[1] in ROLES and parts[2] in ("tier", "effort", "fallback"):
         spec, field = cfg["roles"][parts[1]], parts[2]
         if field == "fallback" and value == "none":
@@ -557,7 +590,11 @@ def start_dispatcher(args):
             text = f.read()
     except OSError:
         return fail("ERR:start template unreadable")
-    text = text.split("\n\n")[0] + "\n" if args.runtime == "codex" else text
+    paragraphs = text.split("\n\n")  # prompt, tool lines, polling line; the last one only when a poll holder exists
+    text = (paragraphs[0] if args.runtime == "codex" else "\n\n".join(paragraphs[:2])) + "\n"
+    holder = next((name for name, roles in cfg.get("assistants", {}).items() if "poll" in roles), None)
+    if holder:
+        text += "\n" + paragraphs[2].replace("<assistant>", holder)
     text = text.replace("<repo>", repo).replace("<board>", str(number)).replace("<dir>", folder.rstrip("/"))
     if IDLIKE.search(text):
         return fail("ERR:start redacted")

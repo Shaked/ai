@@ -17,8 +17,13 @@
       "hosts": "nothing to do"
     },
     {
-      "version": "0.5.2",
-      "summary": "audit calls reads the results of this session's own list calls from its transcript and pages through them; report reads them too; the Baseline table shows every entry.",
+      "version": "0.6.0",
+      "summary": "stack.json takes assistants: a name to roles (poll, status, notify, audit); set and start-dispatcher read them, and a poll holder replaces the check-ins.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.6.1",
+      "summary": "audit calls harvests this session's own list results from its transcript and pages through them; report reads them; the Baseline table shows every entry; transcript files behind a link are not read.",
       "hosts": "nothing to do"
     }
   ]
