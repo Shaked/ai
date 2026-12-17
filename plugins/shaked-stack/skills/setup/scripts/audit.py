@@ -96,6 +96,8 @@ BASELINE_MAX, GONE = 30, "0 (gone)"
 HARVEST = ("__list_events", "__get_session", "__list_sessions")  # the MCP calls whose results are read from the transcript
 SPILLED = re.compile(r"saved to:? (/\S+\.(?:txt|json))")  # a result too large for the transcript, kept in a file
 MAX_PENDING, LISTING_PAGES, FRESH = 10000, 10, datetime.timedelta(hours=1)
+ENVELOPE, OBJECT = re.compile(r'\{\s*"ccr"'), re.compile(r'\{\s*"')
+LISTING_SCOPE = json.dumps({"mine": True}, sort_keys=True)  # the scope of the audit's own listing, as its harvest key names it
 FLOOR = datetime.datetime(1, 1, 1, tzinfo=UTC)
 
 
@@ -689,7 +691,9 @@ class Harvest:
         kinds = tuple(sorted(k for k in kinds if isinstance(k, str))) if isinstance(kinds, list) else ()
         before = args.get("before_id") if isinstance(args.get("before_id"), str) else None
         after = args.get("after_id") if isinstance(args.get("after_id"), str) else None
-        if sid is None and tool != "list_sessions":
+        if tool == "list_sessions":  # a listing's scope (mine, children, filters) is part of its key; only paging args are not
+            sid = json.dumps({k: v for k, v in args.items() if k not in ("limit", "after_id", "before_id")}, sort_keys=True)[:2000]
+        if sid is None:
             return
         key = (tool, sid, kinds, before, after)
         self.seq += 1
@@ -724,13 +728,11 @@ class Harvest:
             text = self.spilled(found.group(1))
             if text is None:
                 return None
-        at = text.find('{"ccr"')
-        if at < 0:
-            at = text.find('{"')
-        if at < 0:
+        at = ENVELOPE.search(text) or OBJECT.search(text)  # pretty-printed JSON has whitespace after its brace
+        if at is None:
             return None
         try:
-            doc = json.JSONDecoder().raw_decode(text[at:])[0]
+            doc = json.JSONDecoder().raw_decode(text, at.start())[0]
         except (ValueError, RecursionError):
             return None
         return doc if isinstance(doc, dict) else None
@@ -1008,14 +1010,14 @@ def listing_calls(harvest, now, start):
     """The list_sessions calls still to make: page 1 unless one was harvested within an hour of now; then the next page while the
     last one has more and at least one row was updated in the window, 10 pages at most."""
     base = {"mine": True, "limit": 100}
-    head = harvest.lookup("list_sessions") if harvest else None
+    head = harvest.lookup("list_sessions", LISTING_SCOPE) if harvest else None
     if head is None or head["when"] is None or head["when"] < now - FRESH:
         return [base]
     cur, n = head, 1
     while cur["more"] and n < LISTING_PAGES and any((row_time(raw) or FLOOR) >= start for raw in cur["items"]):
         if cur["last"] is None:
             return []
-        nxt = harvest.lookup("list_sessions", after=cur["last"])
+        nxt = harvest.lookup("list_sessions", LISTING_SCOPE, after=cur["last"])
         if nxt is None:
             return [dict(base, after_id=cur["last"])]
         cur, n = nxt, n + 1

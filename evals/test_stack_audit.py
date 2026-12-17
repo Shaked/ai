@@ -1352,6 +1352,27 @@ class Harvested(unittest.TestCase):
         code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
         self.assertEqual(self.listing_calls(out), [], "ten pages is the cap")
 
+    def test_a_pretty_printed_result_is_harvested(self):  # review finding: whitespace after the brace
+        tree = self.tree()
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED")
+        body = json.dumps(json.loads(envelope([tree.ask("2026-12-12T11:00:00Z", "r2")])), indent=2)
+        home = self.home(call_lines(1, "2026-12-12T11:00:00Z", "list_events",
+                                    {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100}, body))
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertNotIn(AUDIT.RESULT_KINDS, [c["args"].get("kinds") for c in self.calls_of(out, "session_kid")])
+
+    def test_a_children_listing_is_not_the_audits_own_listing(self):  # review finding: the listing scope is part of the key
+        tree = self.tree()
+        children = ("2026-12-12T23:30:00Z", [listed("L1", "2026-12-12T10:00:00Z")], False)
+        lines = call_lines(300, children[0], "list_sessions", {"mine": True, "children": True, "limit": 100},
+                           envelope(children[1], children[2], "session_L1", "session_L1"))
+        home = self.home(lines)
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertEqual(self.listing_calls(out), [{"mine": True, "limit": 100}])  # the audit's own listing was not harvested
+
     def test_a_symlinked_project_folder_is_not_read(self):  # review fix 1
         home = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, home, True)
