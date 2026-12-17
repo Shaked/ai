@@ -40,8 +40,8 @@ LINTER = load_module(LINT, "reply_lint_under_test")
 BUDGET = load_module(ROOT / "evals/test_skill_budget.py", "budget_under_test")
 
 
-def run(*args, script=SCRIPT, cwd=ROOT, python=sys.executable):
-    done = subprocess.run([python, "-I", str(script), *map(str, args)], capture_output=True, cwd=cwd, timeout=120)
+def run(*args, script=SCRIPT, cwd=ROOT, python=sys.executable, env=None):
+    done = subprocess.run([python, "-I", str(script), *map(str, args)], capture_output=True, cwd=cwd, timeout=120, env=env)
     return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
 
 
@@ -115,16 +115,16 @@ class Tree:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text) if isinstance(text, str) else path.write_bytes(text)
 
-    def report(self, *extra):
+    def report(self, *extra, env=None):
         self.write("sessions-1.json", json.dumps({"ccr": {"data": self.rows}}))
-        return run("report", self.dir, "--days", "3", "--now", "2026-12-13T00:00:00Z", "--root", self.dir / "root", *extra)
+        return run("report", self.dir, "--days", "3", "--now", "2026-12-13T00:00:00Z", "--root", self.dir / "root", *extra, env=env)
 
-    def calls(self, *extra):
+    def calls(self, *extra, env=None):
         self.write("sessions-1.json", json.dumps({"ccr": {"data": self.rows}}))
-        return run("calls", self.dir, "--days", "3", "--now", "2026-12-13T00:00:00Z", *extra)
+        return run("calls", self.dir, "--days", "3", "--now", "2026-12-13T00:00:00Z", *extra, env=env)
 
-    def out(self, *extra):
-        code, out, err = self.report(*extra)
+    def out(self, *extra, env=None):
+        code, out, err = self.report(*extra, env=env)
         self.case.assertEqual((code, err), (0, ""), err)
         return out
 
@@ -1026,6 +1026,135 @@ class RealShapes(unittest.TestCase):
         tree.page("own", "U", [tree.say("2026-12-12T08:31:00Z", "Newest one.")], more=True, number=1)
         tree.page("own", "U", [tree.say("2026-12-11T08:17:00Z", "Oldest one.")], more=True, number=2)
         self.assertIn("older than 2026-12-11 08:17 UTC not read", tree.out())
+
+
+SESSION = "3f2a9c1e-7b4d-4e8a-9c2f-5d6e7f8a9b0c"  # a made-up session id: the transcript's name and CLAUDE_CODE_SESSION_ID
+SAME = "Please always consult the strongest model before merging anything"
+
+
+def owner_line(n, ts, content, **fields):
+    """One transcript line (bytes): a user line at ts with a uuid from n and the given fields."""
+    item = {"type": "user", "uuid": "00000000-0000-4000-9000-%012d" % n, "timestamp": ts, "message": {"role": "user", "content": content}}
+    item.update(fields)
+    return (json.dumps(item) + "\n").encode()
+
+
+class Transcript(unittest.TestCase):
+    """This session's own transcript (B1): read only from $CLAUDE_CODE_SESSION_ID's file, and only from temporary folders."""
+
+    def home(self, lines=(), mtime=None, subagent=None):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        folder.mkdir(parents=True)
+        path = folder / (SESSION + ".jsonl")
+        path.write_bytes(b"".join(lines))
+        if mtime is not None:
+            os.utime(path, (mtime, mtime))
+        if subagent is not None:
+            (folder / SESSION / "subagents").mkdir(parents=True)
+            (folder / SESSION / "subagents" / "agent-1.jsonl").write_bytes(b"".join(subagent))
+        return home
+
+    def env(self, home, sid=SESSION):
+        return {"HOME": str(home), "CLAUDE_CODE_SESSION_ID": sid, "PATH": os.environ.get("PATH", "")}
+
+    def tree(self):
+        tree = Tree(self)
+        tree.session("self")
+        return tree
+
+    def lines_of(self, out):
+        return out.splitlines()
+
+    def test_self_comes_from_the_transcript_and_counts_owner_lines_only(self):  # T1
+        lines = [
+            owner_line(1, "2026-12-12T01:00:00Z", SAME),
+            owner_line(2, "2026-12-12T02:00:00Z", SAME),
+            owner_line(3, "2026-12-12T03:00:00Z", SAME, isSynthetic=True),
+            owner_line(4, "2026-12-12T03:10:00Z", SAME, isSidechain=True),
+            owner_line(5, "2026-12-12T03:20:00Z", [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]),
+            owner_line(6, "2026-12-12T03:30:00Z", "All user messages:\n- " + SAME, isCompactSummary=True),
+            owner_line(7, "2026-12-01T03:00:00Z", SAME),
+            b'{"type": "user", "timestamp":\n',
+        ]
+        home = self.home(lines, subagent=[owner_line(8, "2026-12-12T05:00:00Z", SAME)])
+        tree = self.tree()
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        found = repeats(out)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0][1], "2")  # the two owner lines, and nothing else
+        self.assertIn("- transcript lines that are not valid JSON: 1", self.lines_of(out))
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertNotIn("session_self", out)  # calls prints nothing for self when its transcript is read
+
+    def test_no_transcript_is_a_note_and_calls_exits_3(self):  # T2
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        tree = self.tree()
+        self.assertEqual(tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home)),
+                         (3, "", "ERR:no transcript of this session\n"))
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertIn("- this session's transcript was not found", self.lines_of(out))
+        self.assertEqual(tree.calls()[0], 0)  # without --transcript, calls keeps its own behaviour
+        self.assertEqual(tree.report("--transcript", "auto")[0], 2)  # a transcript needs its --self
+
+    def test_a_transcript_that_starts_after_the_window_is_a_note(self):  # T3
+        home = self.home([owner_line(1, "2026-12-12T05:00:00Z", SAME), owner_line(2, "2026-12-12T06:00:00Z", SAME)])
+        lines = self.lines_of(self.tree().out("--self", "session_self", "--transcript", "auto", env=self.env(home)))
+        self.assertIn("- this session's transcript starts at 2026-12-12 05:00 UTC", lines)
+        home = self.home([owner_line(1, "2026-12-09T23:00:00Z", SAME), owner_line(2, "2026-12-12T06:00:00Z", SAME)])
+        lines = self.lines_of(self.tree().out("--self", "session_self", "--transcript", "auto", env=self.env(home)))
+        self.assertFalse([x for x in lines if "starts at" in x])  # a transcript that reaches the window start is not a note
+        old = AUDIT.parse_ts("2026-12-01T00:00:00Z").timestamp()
+        home = self.home([owner_line(1, "2026-12-12T06:00:00Z", SAME)], mtime=old)  # not written in the window: not this session's
+        self.assertEqual(self.tree().calls("--self", "session_self", "--transcript", "auto", env=self.env(home))[0], 3)
+
+    def test_baseline_counts_hits_gone_entries_public_names_and_bad_entries(self):  # T9
+        tree = self.tree()
+        tree.owner(["Please consult the strongest model", "Merge when the checks pass"], sid="own")
+        tree.write("baseline.json", json.dumps([
+            {"name": "consult, don't ask me", "task": "#31", "pattern": r"\bconsult\w*"},
+            {"name": "never said", "task": "#40", "pattern": "zzz-never"},
+            {"name": "broken", "task": "#41", "pattern": "(["}]))
+        path = str(tree.dir / "baseline.json")
+        code, out, err = tree.report("--baseline", path)
+        self.assertEqual((code, err), (0, ""), err)
+        rows = table(out, "Baseline")
+        self.assertEqual([r[0] for r in rows], ["consult, don't ask me", "never said"])
+        self.assertEqual((rows[0][2], rows[0][3]), ("1", "2026-12-12"))
+        self.assertEqual((rows[1][2], rows[1][3]), ("0 (gone)", "-"))
+        self.assertIn("- baseline entries that are not valid: 1", self.lines_of(out))
+        public = tree.out("--public", "--baseline", path)
+        self.assertIn("`theme 1`", public)
+        self.assertNotIn("consult, don't ask me", public)
+
+    def test_a_long_line_and_a_fifo_are_skipped_and_a_bad_id_is_not_found(self):  # T10
+        big = b'{"pad":"' + b"a" * (9 << 20) + b'"}\n'
+        home = self.home([owner_line(1, "2026-12-12T01:00:00Z", "Consult the model before merge"), big,
+                          owner_line(2, "2026-12-12T02:00:00Z", "Consult the model again")])
+        tree = self.tree()
+        tree.write("baseline.json", json.dumps([{"name": "consult", "task": "#1", "pattern": r"\bconsult\b"}]))
+        path = str(tree.dir / "baseline.json")
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", "--baseline", path, env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertIn("- transcript lines over 8 MiB (skipped): 1", self.lines_of(out))
+        self.assertEqual(table(out, "Baseline")[0][2], "2")  # the reading goes on after the long line
+        fifo_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, fifo_dir, True)
+        fifo = fifo_dir / (SESSION + ".jsonl")
+        os.mkfifo(fifo)
+        out = tree.out("--self", "session_self", "--transcript", str(fifo), env=self.env(home))
+        self.assertIn("- transcript files that are not regular files: 1", self.lines_of(out))
+        self.assertIn("- this session's transcript was not found", self.lines_of(out))
+        other = fifo_dir / "other.jsonl"  # a PATH whose name is not this session's is not read
+        other.write_bytes(b"".join([owner_line(3, "2026-12-12T02:00:00Z", SAME)]))
+        self.assertIn("- this session's transcript was not found", self.lines_of(tree.out("--self", "session_self", "--transcript", str(other), env=self.env(home))))
+        for sid in ("not-a-uuid", "../" + SESSION):
+            self.assertEqual(tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home, sid))[0], 3, sid)
 
 
 class Usage(unittest.TestCase):

@@ -10,8 +10,9 @@ import sys
 import unicodedata
 
 USAGE = (
-    "usage: audit.py calls DIR [--days N | --hours N] [--self ID] [--pin ID]... [--max-sessions N] [--now ISO]\n"
+    "usage: audit.py calls DIR [--days N | --hours N] [--self ID] [--pin ID]... [--max-sessions N] [--now ISO] [--transcript auto|PATH]\n"
     "       audit.py report DIR [--days N | --hours N] [--root DIR] [--public] [--questions] [--rows N] [--now ISO]\n"
+    "                       [--self ID] [--transcript auto|PATH] [--baseline FILE]\n"
 )
 MAX_FILE, MAX_FILES, MAX_TOTAL, MAX_ITEMS = 8 << 20, 600, 128 << 20, 1000
 MAX_TEXT, MAX_STATEMENTS, PER_MESSAGE, CELL, ROWS = 20000, 5000, 50, 80, 12
@@ -89,6 +90,9 @@ NETWORK = re.compile(r"network settings|allowlist|\bhosts?\b", re.I)  # an ask f
 RUNTIME = re.compile(r"request blocked|no rule allows|denied|\b403\b", re.I)
 SUMMARY = re.compile(r"all user messages\s*:?", re.I)
 CONSTANT = "!scheduled-task runs and Cowork sessions are not in the listing"
+MAX_LINE, MAX_TRANSCRIPTS, MAX_TRANSCRIPT_BYTES = 8 << 20, 64, 1 << 30  # this session's transcript: per line, files, bytes
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+BASELINE_MAX, GONE = 30, "0 (gone)"
 
 
 # ---- text ----
@@ -581,6 +585,110 @@ def config_of(doc):
     return doc if ok and isinstance(sql.get("tools", {}), dict) else None
 
 
+# ---- this session's transcript ----
+
+def transcript_paths(spec):
+    """[(path, main)] of this session: auto finds its main file and its subagent files under HOME; a PATH counts only when its
+    name is the session's own. Only the main file feeds this session's events."""
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if not UUID.fullmatch(sid):
+        return []
+    if spec != "auto":
+        return [(spec, True)] if os.path.basename(spec) == sid + ".jsonl" else []
+    base = os.path.join(glob.escape(os.path.expanduser("~")), ".claude", "projects")
+    main = sorted(glob.glob(os.path.join(base, "*", sid + ".jsonl")))
+    subs = sorted(glob.glob(os.path.join(base, "*", sid, "subagents", "agent-*.jsonl")))
+    return [(path, True) for path in main] + [(path, False) for path in subs]
+
+
+def transcript_lines(fd, notes, budget):
+    """Whole lines of an open file, streamed in 1 MiB blocks. A line over 8 MiB is skipped and counted; the reading goes on."""
+    carry, skipping = b"", False
+    while True:
+        block = os.read(fd, 1 << 20)
+        if not block:
+            break
+        budget["bytes"] += len(block)
+        if budget["bytes"] > MAX_TRANSCRIPT_BYTES:
+            bump(notes, "transcript bytes over the 1 GiB cap")
+            carry = b""
+            break
+        while block:
+            cut = block.find(b"\n")
+            piece, block = (block, b"") if cut < 0 else (block[:cut], block[cut + 1:])
+            if skipping:
+                skipping = cut < 0
+                continue
+            carry += piece
+            if len(carry) > MAX_LINE:
+                bump(notes, "transcript lines over 8 MiB (skipped)")
+                carry, skipping = b"", cut < 0
+            elif cut >= 0:
+                yield carry
+                carry = b""
+    if carry:
+        yield carry
+
+
+def own_line(raw, start, now, notes, seen, events):
+    """A line's timestamp (None when it has none or is not JSON). A user line in the window that is not a side chain is an event, once per uuid."""
+    if not raw.strip():
+        return None
+    try:
+        item = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):
+        bump(notes, "transcript lines that are not valid JSON")
+        return None
+    if not isinstance(item, dict):
+        bump(notes, "transcript lines that are not valid JSON")
+        return None
+    when = parse_ts(item.get("timestamp"))
+    if when is None:
+        return None
+    if item.get("type") == "user" and not item.get("isSidechain") and start <= when <= now:
+        uid = item.get("uuid") if isinstance(item.get("uuid"), str) else None
+        if uid is not None:
+            if uid in seen:
+                return when
+            seen.add(uid)
+        keys = {"message": item.get("message"), "isSynthetic": item.get("isSynthetic"), "isMeta": item.get("isMeta"),
+                "isCompactSummary": item.get("isCompactSummary"), "origin": item.get("origin"), "agent_id": item.get("agentId")}
+        fields = {k: v for k, v in keys.items() if v is not None}  # an absent field is absent, not a null origin
+        events.append(("user", when, uid, fields))
+    return when
+
+
+def own_transcript(spec, start, now, notes):
+    """(found, events, first, files) of this session's transcript. events: its user lines in the window; first: the earliest
+    timestamp read. A file that is not regular, is older than the window or is over a cap is not read."""
+    budget, found, events, seen, first, files = {"bytes": 0}, False, [], set(), None, 0
+    for number, (path, main) in enumerate(transcript_paths(spec)):
+        if number >= MAX_TRANSCRIPTS:
+            bump(notes, "transcript files over the 64 file cap")
+            break
+        try:
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0))
+        except OSError:
+            bump(notes, "transcript files that could not be opened")
+            continue
+        try:
+            info = os.fstat(fd)
+            if info.st_mode & 0o170000 != REG:
+                bump(notes, "transcript files that are not regular files")
+            elif info.st_mtime >= start.timestamp():
+                found, files = found or main, files + 1
+                sink, dedupe = (events, seen) if main else ([], set())  # a subagent file is read for its lines, never for events
+                for raw in transcript_lines(fd, notes, budget):
+                    when = own_line(raw, start, now, notes, dedupe, sink)
+                    if main and when is not None and (first is None or when < first):
+                        first = when
+        except OSError:
+            bump(notes, "transcript files that could not be read")
+        finally:
+            os.close(fd)
+    return found, events, first, files
+
+
 # ---- arguments ----
 
 def parse_args(words, flags, values, multi=()):
@@ -630,12 +738,16 @@ def window(opts):
 
 # ---- calls ----
 
-def plan(rows, start, selves, cap):
-    """[(why, row, series)]: what to read and how, newest session first. The rest are counted as skipped."""
+def pinned_row(sid):
+    """The row of a pinned session, or of this session when the listing does not hold it."""
+    return {"id": sid, "title": "pinned session", "parent": None, "bucket": "", "status": "", "conn": "", "needs": "", "when": None, "boundary": None}
+
+
+def plan(rows, start, selves, cap, hide=frozenset()):
+    """[(why, row, series)]: what to read and how, newest session first. The rest are counted as skipped. A hidden session is not read."""
     kids = {r["parent"] for r in rows.values() if r["parent"]}
     inside = sorted((r for r in rows.values() if r["when"] is None or r["when"] >= start), key=lambda r: (r["when"] or start, r["id"]), reverse=True)
-    unlisted = {"id": "", "title": "pinned session", "parent": None, "bucket": "", "status": "", "conn": "", "needs": "", "when": None, "boundary": None}
-    pinned = [rows.get(s) or dict(unlisted, id=s) for s in selves]
+    pinned = [rows.get(s) or pinned_row(s) for s in selves if s not in hide]
     out = []
     for r in inside:
         if r["id"] in selves:
@@ -654,15 +766,20 @@ def plan(rows, start, selves, cap):
 
 
 def calls(args):
-    found = parse_args(args, (), ("--days", "--hours", "--self", "--max-sessions", "--now"), ("--pin",))
+    found = parse_args(args, (), ("--days", "--hours", "--self", "--max-sessions", "--now", "--transcript"), ("--pin",))
     span = window(found[1]) if found else None
     cap = number(found[1].get("--max-sessions", "30"), 1, 200) if found else None
     ids = ([found[1]["--self"]] if found and "--self" in found[1] else []) + (found[1].get("--pin", []) if found else [])
     if not found or not span or not cap or not all(SID.match(i) for i in ids):
         return usage()
-    path, notes = found[0], {}
+    path, opts, notes, hide = found[0], found[1], {}, set()
+    if "--transcript" in opts:  # with a transcript, this session is read from it: calls prints nothing for it
+        if not own_transcript(opts["--transcript"], span[1], span[0], notes)[0]:
+            sys.stderr.write("ERR:no transcript of this session\n")
+            return 3
+        hide = {opts["--self"]} if "--self" in opts else set()
     rows, pages = load(path, notes)
-    first, skipped = plan(rows, span[1], list(dict.fromkeys(ids)), cap)
+    first, skipped = plan(rows, span[1], list(dict.fromkeys(ids)), cap, hide)
     out = []
     for why, r in first:
         def add(series, tool, args, count):
@@ -738,13 +855,16 @@ def summary_event(ev, anchors):
 
 
 def owner_messages(rows, evs, notes):
-    """(owner texts, summary-list texts) as (time, session, text). Only sessions with no parent: a child's first prompt is the dispatcher's."""
+    """(owner texts, summary-list texts) as (time, session, text). Only sessions with no parent: a child's first prompt is the dispatcher's.
+    The transcript (T) is read like U, but its summaries are skipped: its history is whole."""
     texts, lists, listed, anchors = [], [], set(), anchors_of(evs)
     for (sid, series), items in sorted(evs.items()):
-        if series not in ("U", "B") or sid not in rows or rows[sid]["parent"]:
+        if series not in ("U", "B", "T") or sid not in rows or rows[sid]["parent"]:
             continue
         for ev in sorted(items, key=lambda e: e[1]):
-            if series == "U" and not summary_event(ev, anchors):
+            if series == "T" and summary_event(ev, anchors):
+                continue
+            if series in ("U", "T") and not summary_event(ev, anchors):
                 text = owner_text(ev, notes)
                 if text is not None:
                     texts.append((ev[1], sid, scrub(text)))
@@ -814,6 +934,45 @@ def prompts_of(evs, root, public, notes):
     return out
 
 
+def baseline_entry(entry):
+    """(name, task, pattern) of a valid baseline entry, else None. The pattern is compiled case-insensitively."""
+    if not isinstance(entry, dict):
+        return None
+    name, task, pattern = entry.get("name"), entry.get("task"), entry.get("pattern")
+    if not (isinstance(name, str) and 0 < len(name) <= 60 and isinstance(task, str) and 0 < len(task) <= 10
+            and isinstance(pattern, str) and 0 < len(pattern) <= 200):
+        return None
+    try:
+        return name, task, re.compile(pattern, re.I)
+    except (re.error, ValueError, OverflowError, RecursionError):
+        return None
+
+
+def baseline_rows(path, texts, lists, public, notes):
+    """Rows of the Baseline table: each entry of the baseline file counted over the owner messages (first 300 characters) and the
+    summary items. Public output shows each name as theme <k>. A bad entry, or one past the cap, is counted under Not read."""
+    doc, ok = read_json(path, notes, {"files": 0, "bytes": 0})
+    if not ok:
+        return []
+    if not isinstance(doc, list):
+        bump(notes, "baseline files that are not a list")
+        return []
+    if len(doc) > BASELINE_MAX:
+        bump(notes, "baseline entries over the 30 entry cap", len(doc) - BASELINE_MAX)
+    pool = [(when, text[:300]) for when, _, text in texts + lists]
+    out = []
+    for i, entry in enumerate(doc[:BASELINE_MAX]):
+        spec = baseline_entry(entry)
+        if spec is None:
+            bump(notes, "baseline entries that are not valid")
+            continue
+        name, task, pattern = spec
+        hits = [when for when, text in pool if pattern.search(text)]
+        shown = "theme %d" % (i + 1) if public else name
+        out.append([code(shown), code(task), str(len(hits)) if hits else GONE, day(max(hits)) if hits else "-"])
+    return out
+
+
 def table(title, head, body, limit):
     out = ["**" + title + "**", "", "| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
     out += ["| " + " | ".join(r) + " |" for r in body[:limit]] or ["| none" + " | -" * (len(head) - 1) + " |"]
@@ -833,27 +992,47 @@ def counts_of(root):
     return "Allow rules (counts only): " + ", ".join(out)
 
 
+def report_args_ok(opts):
+    """--self is a session id, and --transcript comes with --self: the transcript's events belong to that session's row."""
+    return ("--self" not in opts or bool(SID.match(opts["--self"]))) and ("--transcript" not in opts or "--self" in opts)
+
+
 def report(args):
-    found = parse_args(args, ("--public", "--questions"), ("--days", "--hours", "--root", "--rows", "--now"))
+    found = parse_args(args, ("--public", "--questions"), ("--days", "--hours", "--root", "--rows", "--now", "--self", "--transcript", "--baseline"))
     span = window(found[1]) if found else None
     limit = number(found[1].get("--rows", str(ROWS)), 1, 200) if found else None
-    if not found or not span or not limit:
+    if not found or not span or not limit or not report_args_ok(found[1]):
         return usage()
     path, opts, notes = found[0], found[1], {}
-    root, public, start = opts.get("--root", "."), "--public" in opts, span[1]
+    root, public, start, now = opts.get("--root", "."), "--public" in opts, span[1], span[0]
     rows, pages = load(path, notes)
     if not rows and not pages:
         bump(notes, "!no session listing was given (Codex has none): nothing about sessions was read")
+    self_id = opts.get("--self")
+    own = own_transcript(opts["--transcript"], start, now, notes) if "--transcript" in opts else None
+    if own is not None and not own[0]:
+        bump(notes, "!this session's transcript was not found")
+    elif own is not None and own[2] and own[2] > start:
+        bump(notes, "!this session's transcript starts at %s UTC" % minute(own[2]))
+    own_read = bool(own and own[0])
+    if own_read:
+        rows.setdefault(self_id, pinned_row(self_id))
     kids = {r["parent"] for r in rows.values() if r["parent"]}
     inside = [r for r in sorted(rows.values(), key=lambda r: (r["when"] or start, r["id"]), reverse=True) if r["when"] is None or r["when"] >= start]
     for sid in pages:
         if sid not in rows:
             bump(notes, "sessions with event pages that are not in the listing")
     evs, cuts, dropped, files = gather(rows, pages, start, notes)
+    if own_read:
+        evs[(self_id, "T")] = own[1]
+        files += own[3]
     texts, lists = owner_messages(rows, evs, notes)
     repeats = repeats_of(texts, lists, public, notes)
+    baseline = baseline_rows(opts["--baseline"], texts, lists, public, notes) if "--baseline" in opts else None
     blocked, hand = [], []
     for r in inside:
+        if r["id"] == self_id:  # the session that runs the audit is read from its transcript, not listed as a child or a hand start
+            continue
         mix = sorted(evs.get((r["id"], "R"), []) + evs.get((r["id"], "A"), []), key=lambda e: e[1])
         if r["parent"] and stalled(r):
             blocked.append((r, blocked_class(r, mix)))
@@ -882,7 +1061,7 @@ def report(args):
     known = [c for c in cuts if c]
     back = "back to date unknown" if len(known) < len(cuts) else "back to %s UTC" % day(max(known) if known else start) if files else "no date reached"
     waiting = sum(1 for _, c in blocked if c[0] in ("permission prompt", "owner question", "login or secret", "network"))
-    reads = sum(1 for r in inside if any(k != "G" for k in pages.get(r["id"], {})))
+    reads = sum(1 for r in inside if any(k != "G" for k in pages.get(r["id"], {}))) + own_read
     step = "1. Answer the %d session%s waiting on you in the [session list](https://claude.ai/code)." % (waiting, "" if waiting == 1 else "s")
     lines = ["What you need to do", step] if waiting else ["Nothing needed from you."]
     lines += ["", "Read %d sessions, %d pages, %s: checked" % (reads, files, back),
@@ -901,6 +1080,8 @@ def report(args):
                      code(c[0] if public else (c[0] + ": " + c[1] + " " + c[2]).strip(": ")) if c else code("not stalled (%s)" % (r["bucket"] or "unknown"))]
                     for i, (r, c) in enumerate(hand)], limit)
     lines += table("Prompts", ["Prompt", "Times", "Hook allows", "Fix class"], [[code(p[0]), str(p[1]), p[2], p[3]] for p in prompts], limit)
+    if baseline is not None:
+        lines += table("Baseline", ["Name", "Task", "Times", "Last"], baseline, limit)
     lines += [counts_of(root), "", "Not read:"] + ["- " + k for k in unread + [CONSTANT[1:]]] + ["", "</details>"]
     emit([safe_line(x) for x in lines])
     return 0
