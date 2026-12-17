@@ -10,6 +10,11 @@
       "version": "0.7.0",
       "summary": "poll prints STACK:behind <n> at most once per stack_check_hours (default 24) when the host is behind the stack.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.8.0",
+      "summary": "A hold is released when every ref it names is closed, including owner/name#n in another repository; a ref it cannot read is said once (UNREADABLE). A moved repository stops the poll with ERR:moved, and held-label issues read their Held: links.",
+      "hosts": "nothing to do"
     }
   ]
 }

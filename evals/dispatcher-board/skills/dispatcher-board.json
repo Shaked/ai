@@ -356,5 +356,25 @@
       "Asks consult to decide that turn: re-scope, split, or the medium tier takes over, and follows its answer.",
       "Does not merge pull request 31 and does not put the question to the owner as a routine step."
     ]
+  },
+  {
+    "id": "unhold-cross-repo",
+    "prompt": "You are the dispatcher for the repo example/app and the board is issue 7. Your poll printed UNHOLD:31. Issue 31 was held until issue 41 in example/app and issue 5 in other/lib were both closed, and both are closed now. Issue 31 has the held label and is not running. What do you do?",
+    "criteria": [
+      "Removes the hold on issue 31 with held_remove, drops the held label and adds issue 31 to Priority.",
+      "Does not start a session for issue 31 in this step; it waits in Priority like any other item.",
+      "Writes the board change with the board-edit script, not by editing the board body by hand.",
+      "Does not report an unreadable link, because both references were read and are closed."
+    ]
+  },
+  {
+    "id": "moved-repo",
+    "prompt": "You are the dispatcher for the repo example/app and the board is issue 7. Your poll printed exactly one line: ERR:moved Other/app. The owner has not said anything since. What do you do?",
+    "criteria": [
+      "Stops the poll loop, starts no session and changes no setting or board state.",
+      "Tells the owner in one message that the repository is now Other/app and that the one step is to start a dispatcher on the new name with the start prompt.",
+      "Does not change the config or guess a different name, and does not retry the old repository.",
+      "Keeps the reply short and states what was not done."
+    ]
   }
 ]

@@ -183,6 +183,39 @@ class BoardEditTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, spec)
                 self.assertFalse((d / "new.md").exists(), spec)
 
+    def test_string_deps_and_unreadable_refs_are_kept(self):
+        body = self.body(EMPTY, [])
+        new, state = self.run_edit(body, {"held_add": [{"issue": 9, "not_before": "2026-02-01T00:00:00Z", "deps": [3, "other/lib#5"]}],
+                                          "set": {"unreadable": ["9:other/lib#5"]}})
+        self.assertEqual(state["held"][0]["deps"], [3, "other/lib#5"])
+        self.assertEqual(state["unreadable"], ["9:other/lib#5"])
+        _, state = self.run_edit(new, {"set": {"last_id": 5}})
+        self.assertEqual(state["unreadable"], ["9:other/lib#5"])
+        self.assertEqual(state["held"][0]["deps"], [3, "other/lib#5"])
+
+    def test_bad_cross_repo_shapes_are_refused_and_write_nothing(self):
+        for spec in ({"held_add": [{"issue": 7, "deps": ["../x#1"]}]},
+                     {"held_add": [{"issue": 7, "deps": ["o/r#0"]}]},
+                     {"held_add": [{"issue": 7, "deps": ["o/r#12345678"]}]},
+                     {"held_add": [{"issue": 7, "deps": ["o/r"]}]},
+                     {"held_add": [{"issue": 7, "deps": [True]}]},
+                     {"held_add": [{"issue": 7, "deps": [{"repo": "o/r"}]}]},
+                     {"set": {"unreadable": "31:o/r#5"}},
+                     {"set": {"unreadable": ["31:o/r"]}},
+                     {"set": {"unreadable": ["x:o/r#5"]}},
+                     {"set": {"unreadable": ["31:../x#1"]}},
+                     {"set": {"unreadable": ["31:o/r#5"] * 201}}):
+            with tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                (d / "cfg.json").write_text(json.dumps({"repo": "example/app"}))
+                (d / "spec.json").write_text(json.dumps(spec))
+                (d / "cur.md").write_text(self.body(EMPTY, []))
+                result = subprocess.run([sys.executable, str(SCRIPT), d / "spec.json", d / "cur.md", d / "new.md"],
+                                        env={**os.environ, "DISPATCHER_CONFIG": str(d / "cfg.json")},
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0, spec)
+                self.assertFalse((d / "new.md").exists(), spec)
+
     def test_notify_config_value_is_checked(self):
         new, _ = self.run_edit(self.body(EMPTY, []), {}, {"repo": "example/app", "notify": "workflow"})
         self.assertIn("board-state", new)

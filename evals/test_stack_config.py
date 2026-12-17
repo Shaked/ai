@@ -644,6 +644,80 @@ class SetTest(unittest.TestCase):
         self.assertEqual([p.name for p in Path(self.path).parent.iterdir()], ["stack.json"])
 
 
+class RepoTest(unittest.TestCase):
+    """set repo: stack.json and the dispatcher board config carry the repository; init and set repo end with the APPS line."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name)
+        self.path = str(self.root / ".claude/stack.json")
+        self.board = self.root / ".claude/dispatcher-board.json"
+        run("init", "--path", self.path, "--repo", "o/r", "--owner-login", "me", "--owner-name", "Me")
+
+    def set_repo(self, value, runtime=None):
+        return run("set", "--path", self.path, *(["--runtime", runtime] if runtime else []), "repo", value)
+
+    def apps(self, out):
+        self.assertTrue(out.splitlines()[-1].startswith("APPS "), out)
+        entry = json.loads(out.splitlines()[-1][len("APPS "):])
+        self.assertEqual(list(entry), ["repo", "board", "members", "stackVersion"])
+        return entry
+
+    def test_set_repo_round_trip(self):
+        code, out = self.set_repo("New/name")
+        self.assertEqual((code, out.splitlines()[0]), (0, "set repo"))
+        self.assertEqual(json.loads(Path(self.path).read_text())["repo"], "New/name")
+        self.assertEqual(self.set_repo("o/r")[0], 0)
+        self.assertEqual(json.loads(Path(self.path).read_text())["repo"], "o/r")
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+
+    def test_board_config_repo_is_rewritten_and_its_other_bytes_are_not(self):
+        self.board.parent.mkdir(parents=True, exist_ok=True)
+        text = '{\n    "repo":  "o/r",   "board": 7,\n  "labels": {"owner": "owner"}, "footer": "x \\u00e9"\n}\n'
+        self.board.write_text(text)
+        self.assertEqual(self.set_repo("New/name")[0], 0)
+        self.assertEqual(self.board.read_text(), text.replace('"o/r"', '"New/name"'))
+
+    def test_board_config_without_a_repo_key_gets_one_and_stays_valid(self):
+        self.board.write_text('{"board": 7}')
+        self.assertEqual(self.set_repo("New/name")[0], 0)
+        self.assertEqual(json.loads(self.board.read_text()), {"repo": "New/name", "board": 7})
+
+    def test_board_config_absent_or_not_an_object_is_left_alone(self):
+        self.assertEqual(self.set_repo("New/name")[0], 0)
+        self.assertFalse(self.board.exists())
+        self.board.write_text("[1, 2]")
+        self.assertEqual(self.set_repo("Other/name")[0], 0)
+        self.assertEqual(self.board.read_text(), "[1, 2]")
+
+    def test_bad_names_are_refused_with_no_echo_and_no_write(self):
+        self.board.write_text('{"repo": "o/r"}')
+        before = (Path(self.path).read_bytes(), self.board.read_bytes())
+        for bad in ("noslash", "a/b/c", "../x", "o/..", "./r", "o r/x", "o/r\x1b[2J", ""):
+            self.assertEqual(self.set_repo(bad), (1, "ERR:set value\n"), repr(bad))
+        self.assertEqual((Path(self.path).read_bytes(), self.board.read_bytes()), before)
+
+    def test_apps_line_carries_the_board_number_and_the_members(self):
+        self.board.write_text('{"repo": "o/r", "board": 7}')
+        self.assertEqual(run("set", "--path", self.path, "members.metrics", "on")[0], 0)
+        entry = self.apps(self.set_repo("New/name")[1])
+        self.assertEqual((entry["repo"], entry["board"], entry["members"]), ("New/name", 7, ["metrics"]))
+
+    def test_init_ends_with_the_apps_line(self):
+        path = str(self.root / "fresh/.claude/stack.json")
+        code, out = run("init", "--path", path, "--repo", "a/b")
+        self.assertEqual(code, 0)
+        entry = self.apps(out)
+        self.assertEqual((entry["repo"], entry["board"], entry["members"]), ("a/b", None, []))
+
+    def test_codex_runtime_sets_the_same_repo_and_apps_line(self):
+        code, out = self.set_repo("New/name", runtime="codex")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.apps(out)["repo"], "New/name")
+        self.assertEqual(json.loads(Path(self.path).read_text())["repo"], "New/name")
+
+
 class MembersTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -1256,8 +1330,8 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.7.1")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.7.1")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.8.0")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.8.0")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]

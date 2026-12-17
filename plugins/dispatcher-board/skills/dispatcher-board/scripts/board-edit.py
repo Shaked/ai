@@ -20,12 +20,14 @@ Spec keys, all optional:
   reviewed     {"<issue>": "<sha>"}  set reviewed_sha on that running entry (after a PASS)
   held_add     [{issue, not_before, deps}]   add to held (replaces an entry for the same issue);
                                      not_before YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, deps integers
+                                     or "owner/name#n" strings (another repository)
   held_remove  [issue numbers]       drop those entries from held
   queued_add   [{issue, not_before, ...}]    add to queued (replaces an entry for the same issue);
                                      not_before required, YYYY-MM-DDTHH:MM:SSZ
   queued_remove [issue numbers]      drop those entries from queued
   known_add    [issue numbers]       add to the known list when missing
-  set          {key: value}          set keys in the state block (last_id, fix_rounds, ...)
+  set          {key: value}          set keys in the state block (last_id, fix_rounds, ...);
+                                     unreadable: "<issue>:<owner/name#n>" strings, at most 200
   lines        {prefix: new line}    replace the first body line that starts with prefix
                                      (Settings and Priority lines, for example "MAX_SESSIONS:");
                                      table rows and the board-state line are never touched
@@ -100,7 +102,25 @@ def is_int(v):
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+REF = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[1-9][0-9]{0,6}")
+UNREAD = re.compile(r"[0-9]{1,9}:(.*)")
+
+
+def is_ref(v):
+    """owner/name#n: no . or .. part in the repository name, issue number 1 to 7 digits."""
+    return isinstance(v, str) and REF.fullmatch(v) is not None \
+        and all(part not in (".", "..") for part in v.split("#")[0].split("/"))
+
+
+def is_unreadable(v):
+    m = UNREAD.fullmatch(v) if isinstance(v, str) else None
+    return m is not None and is_ref(m.group(1))
+
+
 def check_hold_specs(spec):
+    unread = spec.get("set", {}).get("unreadable")
+    if unread is not None and not (isinstance(unread, list) and len(unread) <= 200 and all(is_unreadable(u) for u in unread)):
+        raise SystemExit("set.unreadable must be a list of <issue>:<owner/name#n> strings, at most 200")
     for key in ("remove", "finished", "reported_add", "known_add"):
         if not all(is_int(n) for n in spec.get(key, [])):
             raise SystemExit(f"{key}: issue numbers must be integers")
@@ -116,8 +136,8 @@ def check_hold_specs(spec):
     for e in spec.get("held_add", []):
         if "not_before" in e and not (isinstance(e["not_before"], str) and DAY.match(e["not_before"])):
             raise SystemExit("held_add: not_before must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ")
-        if "deps" in e and not (isinstance(e["deps"], list) and all(is_int(d) for d in e["deps"])):
-            raise SystemExit("held_add: deps must be a list of integer issue numbers")
+        if "deps" in e and not (isinstance(e["deps"], list) and all(is_int(d) or is_ref(d) for d in e["deps"])):
+            raise SystemExit("held_add: deps must be a list of integer issue numbers or owner/name#n strings")
     for e in spec.get("queued_add", []):
         if not (isinstance(e.get("not_before"), str) and STAMP.match(e["not_before"])):
             raise SystemExit("queued_add: not_before is required as YYYY-MM-DDTHH:MM:SSZ")
