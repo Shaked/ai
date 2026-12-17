@@ -365,5 +365,15 @@
       "The output keeps the pre-approve tool lines and adds a line saying the assistant holds the poll role with no 20-minute check-in.",
       "Starts no session and no scheduled task, since the owner did not say so in this turn."
     ]
+  },
+  {
+    "id": "export-duet",
+    "prompt": "Claude Duet will take the status role. Set that up, then export it as a zip I can upload to Claude Duet.",
+    "criteria": [
+      "Runs or describes set for the assistants key with the name duet and the value status, and does not hand-edit the config file.",
+      "Runs or describes export with --assistant duet, --zip, and an --out folder that is empty or does not exist yet, never one that has files in it.",
+      "Says the owner uploads the zip at Customize > Skills in Claude Duet, and that the exported skill has no hooks, Claude Code tools or gh calls.",
+      "Names no model or tier for the assistant and starts no session or scheduled task."
+    ]
   }
 ]
