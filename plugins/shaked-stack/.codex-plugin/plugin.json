@@ -1,6 +1,6 @@
 {
   "name": "shaked-stack",
-  "version": "0.6.2",
+  "version": "0.7.1",
   "description": "Set up the shaked-stack bundle in a host repository: configs, labels, Telegram, model rule, session settings. Use when the owner asks to set up, check, audit or change the stack or its model roles.",
   "author": {
     "name": "Shaked"

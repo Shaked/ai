@@ -1,7 +1,8 @@
-"""Stack config: init | set | check | update | requires | render-rule | session | start-dispatcher | agents-md. Stdlib only, no network. Run with python3 -I."""
+"""Stack config: init | set | check | update | requires | render-rule | session | start-dispatcher | agents-md | export. Stdlib only, no network. Run with python3 -I."""
 
 import argparse
 import glob
+import io
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import zipfile
 
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
 OPTIONAL = ("reply", "members", "stackVersion", "assistants")
@@ -55,7 +57,13 @@ SKILL_DIR = re.compile(r"^/[A-Za-z0-9._/+~-]*$")
 BLANKS = re.compile(r"(?:[ \t]*\r?\n)*")
 FIRST_LINE = "Requires the stack and its required skills."
 VIRTUAL = ("/proc", "/sys")  # their files report as regular files but are not text
-QUIET = ("set", "update", "start-dispatcher", "agents-md")  # a command word anywhere: argparse must not echo a typed word
+QUIET = ("set", "update", "start-dispatcher", "agents-md", "export")  # a command word anywhere: argparse must not echo a typed word
+ASSISTANT_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "assistant-skill.txt")
+ASSISTANT_READ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assistant-read.py")
+EXPORT_WORDS = ("hook", "sessionstart", "pretooluse", "bash(", "mcp__", "send_later", "${", "<skill dir>", "agents.md")
+PLACEHOLDERS = ("<folder>", "<role>", "<assistant>", "<command>")  # the template's own slots; a rendered skill keeps none
+TIER_NAMES = re.compile(r"\b(?:" + "|".join(sorted({n for t in TIERS.values() for n in t.values()}, key=len, reverse=True)) + r")\b", re.I)
+EXPORT_FILES = re.compile(r"^stack-(?:poll|status|notify|audit)/(?:SKILL\.md|scripts/[A-Za-z0-9._-]+\.py)$")
 HOOK_COMMAND = 'bash "$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh"'
 HOOK = {"matcher": "startup|resume", "hooks": [{"type": "command", "command": HOOK_COMMAND, "timeout": 180}]}
 
@@ -602,6 +610,93 @@ def start_dispatcher(args):
     return 0
 
 
+def assistant_command(role, repo, board):
+    """The command a role's SKILL.md runs; its script sits beside the SKILL.md, in scripts/."""
+    run = "python3 -I scripts/assistant-read.py"
+    if role == "poll":
+        return f"{run} poll --repo {repo} --board {board} --minutes 35"
+    if role == "status":
+        return f"{run} status --repo {repo} --board {board}"
+    if role == "notify":
+        return f"{run} notify --repo {repo} --label owner --hours 24"
+    return f"{run} audit --repo {repo} --hours 168"
+
+
+def export_lint(text):
+    """True when the template prose names a runtime feature, a model tier or a secret shape. Values from the config are not linted here."""
+    low = text.lower()
+    return any(word in low for word in EXPORT_WORDS) or bool(TIER_NAMES.search(text)) or bool(IDLIKE.search(text))
+
+
+def export(args):
+    """Render each role of one assistant as stack-<role>/SKILL.md with a copy of assistant-read.py; lint all, then write."""
+    cfg = load(args.path)
+    if cfg is None:
+        return 1
+    if problems(cfg):
+        return fail("ERR:config invalid; run check")
+    roles = cfg.get("assistants", {}).get(args.assistant)
+    if not isinstance(roles, list):
+        return fail("ERR:export assistant")
+    board = None
+    if {"poll", "status"} & set(roles):
+        data = read_json(args.board_config)
+        number = data.get("board") if isinstance(data, dict) else None
+        if type(number) is not int or number < 1 or data.get("repo") != cfg["repo"]:
+            return fail("ERR:export board")
+        board = number
+    out = os.path.abspath(args.out)
+    if os.path.lexists(out) and (not os.path.isdir(out) or os.listdir(out)):
+        return fail("ERR:export out not empty")
+    try:
+        with open(ASSISTANT_TEMPLATE, encoding="utf-8") as f:
+            template = f.read()
+        with open(ASSISTANT_READ, "rb") as f:
+            script = f.read()
+    except OSError:
+        return fail("ERR:export template unreadable")
+    repo = cfg["repo"]  # it goes into a shell command the assistant runs: a plain owner/name, no dot parts
+    if not REPO_NAME.fullmatch(repo) or {".", ".."} & set(repo.split("/")):
+        return fail("ERR:export repo")
+    prose = template
+    for slot in PLACEHOLDERS:
+        prose = prose.replace(slot, "")
+    texts = {}
+    for role in roles:
+        folder = f"stack-{role}"
+        texts[f"{folder}/SKILL.md"] = (template.replace("<folder>", folder).replace("<role>", role)
+                                       .replace("<assistant>", args.assistant)
+                                       .replace("<command>", assistant_command(role, repo, board)))
+    names = [*texts, *(f"stack-{role}/scripts/assistant-read.py" for role in roles)]
+    if export_lint(prose) or not all(EXPORT_FILES.fullmatch(name) for name in names):
+        return fail("ERR:export lint")
+    if any(IDLIKE.search(text) or any(slot in text for slot in PLACEHOLDERS) for text in texts.values()):
+        return fail("ERR:export lint")
+    files = {name: text.encode("utf-8") for name, text in texts.items()}
+    files.update({f"stack-{role}/scripts/assistant-read.py": script for role in roles})
+    if args.zip:
+        for role in roles:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
+                for name in sorted(n for n in files if n.startswith(f"stack-{role}/")):
+                    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))  # fixed time: the same bytes every run
+                    info.external_attr = 0o644 << 16
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    archive.writestr(info, files[name])
+            files[f"stack-{role}.zip"] = buf.getvalue()
+    try:
+        os.makedirs(out, exist_ok=True)
+        for name in sorted(files):
+            path = os.path.join(out, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            if not write_file(path, files[name]):
+                return fail("ERR:export not writable")
+            print(f"wrote {name}")
+    except OSError:
+        return fail("ERR:export not writable")
+    return 0
+
+
 SEMVER = re.compile(r"^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$")
 DELETE_PATH = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$")
 CHANGELOG, CHANGELOG_KEYS, NOTHING = "changelog.json", ("version", "summary", "hosts", "delete"), "nothing to do"
@@ -962,6 +1057,13 @@ def main(argv=None):
             s.add_argument("--rules", action="append", help="another file whose text the stack repeats; may be given again")
             s.add_argument("--trim", action="store_true", help="print the file without the repeated paragraphs; never writes")
         s.set_defaults(fn=fn)
+    s = sub.add_parser("export")
+    s.add_argument("--assistant", required=True, help="a name under assistants in the config")
+    s.add_argument("--out", required=True, help="an empty folder to write into")
+    s.add_argument("--zip", action="store_true", help="also write stack-<role>.zip per role")
+    s.add_argument("--path", default=".claude/stack.json")
+    s.add_argument("--board-config", default=".claude/dispatcher-board.json")
+    s.set_defaults(fn=export)
     s = sub.add_parser("update")
     s.add_argument("--path", default=".claude/stack.json")
     s.add_argument("--runtime", choices=RUNTIMES, default="claude")

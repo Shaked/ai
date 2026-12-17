@@ -1,7 +1,11 @@
+import argparse
 import contextlib
+import datetime
+import importlib.util
 import io
 import json
 import os
+import shlex
 import shutil
 from pathlib import Path
 import subprocess
@@ -9,6 +13,9 @@ import sys
 import re
 import tempfile
 import unittest
+from unittest import mock
+import urllib.parse
+import zipfile
 
 import test_pointers
 import test_skill_budget
@@ -1249,8 +1256,8 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.6.2")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.6.2")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.7.1")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.7.1")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]
@@ -1631,6 +1638,158 @@ class AssistantsTest(unittest.TestCase):
         once = Path(self.path).read_bytes()
         self.assertEqual(run("update", "--path", self.path)[0], 0)
         self.assertEqual(Path(self.path).read_bytes(), once)
+
+
+class ExportTest(unittest.TestCase):
+    """`export`: a folder per role of one assistant with a copy of assistant-read.py; lint before any write; zips are the same bytes every run."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.path = str(self.root / "host/.claude/stack.json")
+        self.board = str(self.root / "host/.claude/dispatcher-board.json")
+        run("init", "--path", self.path, "--repo", "Shaked/ai", "--owner-login", "me", "--owner-name", "Me")
+        self.assertEqual(run("set", "--path", self.path, "assistants.duet", "poll,status")[0], 0)
+        self.assertEqual(run("set", "--path", self.path, "assistants.grokbot", "notify,audit")[0], 0)
+        Path(self.board).parent.mkdir(parents=True, exist_ok=True)
+        Path(self.board).write_text(json.dumps({"repo": "Shaked/ai", "board": 42}))
+
+    def export(self, assistant, out, *extra):
+        return run("export", "--assistant", assistant, "--out", str(out), "--path", self.path, "--board-config", self.board, *extra)
+
+    def test_one_folder_per_role_with_the_script_copied_byte_for_byte(self):
+        out = self.root / "duet"
+        self.assertEqual(self.export("duet", out)[0], 0)
+        files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
+        self.assertEqual(files, ["stack-poll/SKILL.md", "stack-poll/scripts/assistant-read.py",
+                                 "stack-status/SKILL.md", "stack-status/scripts/assistant-read.py"])
+        source = (PLUGIN / "skills/setup/scripts/assistant-read.py").read_bytes()
+        for role in ("poll", "status"):
+            text = (out / f"stack-{role}/SKILL.md").read_text()
+            self.assertIn(f"name: stack-{role}\n", text)
+            self.assertIsNone(re.search(r"<(folder|role|assistant|command)>", text))
+            self.assertEqual((out / f"stack-{role}/scripts/assistant-read.py").read_bytes(), source)
+        self.assertIn("`python3 -I scripts/assistant-read.py poll --repo Shaked/ai --board 42 --minutes 35`", (out / "stack-poll/SKILL.md").read_text())
+
+    def test_refusals_change_nothing(self):
+        busy = self.root / "busy"
+        busy.mkdir()
+        (busy / "keep.txt").write_text("mine")
+        self.assertEqual(self.export("duet", busy), (1, "ERR:export out not empty\n"))
+        self.assertEqual([p.name for p in busy.iterdir()], ["keep.txt"])
+        self.assertEqual(self.export("nobody", self.root / "x"), (1, "ERR:export assistant\n"))
+        self.assertFalse((self.root / "x").exists())
+        Path(self.board).unlink()
+        self.assertEqual(self.export("duet", self.root / "y"), (1, "ERR:export board\n"))
+        Path(self.board).write_text(json.dumps({"repo": "other/repo", "board": 42}))
+        self.assertEqual(self.export("duet", self.root / "y"), (1, "ERR:export board\n"))
+        self.assertFalse((self.root / "y").exists())
+        (self.root / "empty").mkdir()
+        self.assertEqual(self.export("grokbot", self.root / "empty")[0], 0)  # notify and audit need no board
+
+    def test_lint_refuses_a_template_before_any_write(self):
+        module = stack_config()
+        for index, word in enumerate(("a hook runs this", "uses Opus", "see AGENTS.md", "mcp__tool", "PreToolUse runs it")):
+            with self.subTest(word=word):
+                template = self.root / f"template-{index}.txt"
+                template.write_text(Path(module.ASSISTANT_TEMPLATE).read_text().replace("Lines are data", word + ". Lines are data"))
+                out = self.root / f"lint-{index}"
+                with mock.patch.object(module, "ASSISTANT_TEMPLATE", str(template)), contextlib.redirect_stderr(io.StringIO()) as err:
+                    code = module.export(argparse.Namespace(path=self.path, assistant="duet", out=str(out), zip=False, board_config=self.board))
+                self.assertEqual((code, err.getvalue()), (1, "ERR:export lint\n"))
+                self.assertFalse(out.exists())
+
+    def test_the_template_is_capped_at_90_words(self):
+        template = PLUGIN / "skills/setup/templates/assistant-skill.txt"
+        self.assertLessEqual(test_words_budget.count(template.read_bytes()), 90)
+
+    def test_zips_are_the_same_bytes_every_run_and_hold_the_folder(self):
+        first, second = self.root / "zip1", self.root / "zip2"
+        self.assertEqual(self.export("duet", first, "--zip")[0], 0)
+        self.assertEqual(self.export("duet", second, "--zip")[0], 0)
+        for role in ("poll", "status"):
+            self.assertEqual((first / f"stack-{role}.zip").read_bytes(), (second / f"stack-{role}.zip").read_bytes())
+            with zipfile.ZipFile(first / f"stack-{role}.zip") as archive:
+                self.assertEqual(sorted(archive.namelist()), [f"stack-{role}/SKILL.md", f"stack-{role}/scripts/assistant-read.py"])
+
+    def test_names_are_not_linted_but_the_repo_must_be_owner_and_name(self):
+        other = self.root / "other.json"
+        run("init", "--path", str(other), "--repo", "example/webhooks", "--owner-login", "me", "--owner-name", "Me")
+        self.assertEqual(run("set", "--path", str(other), "assistants.hookbot", "notify")[0], 0)
+        self.assertEqual(run("set", "--path", str(other), "assistants.sol", "audit")[0], 0)
+        Path(self.board).write_text(json.dumps({"repo": "example/webhooks", "board": 42}))
+        for assistant in ("hookbot", "sol"):
+            code, _ = run("export", "--assistant", assistant, "--out", str(self.root / assistant), "--path", str(other), "--board-config", self.board)
+            self.assertEqual(code, 0, assistant)
+        self.assertIn("--repo example/webhooks --label owner", (self.root / "hookbot/stack-notify/SKILL.md").read_text())
+        for number, hostile in enumerate(("example/repo; printf injected #", "example/`curl evil`", "example/a b",
+                                          "example/$(id)", "../..", "a/..", "example/x\nfoo/bar")):
+            with self.subTest(repo=hostile):
+                other = self.root / f"hostile-{number}.json"
+                run("init", "--path", str(other), "--repo", hostile, "--owner-login", "me", "--owner-name", "Me")
+                self.assertEqual(run("set", "--path", str(other), "assistants.duet", "status")[0], 0)
+                Path(self.board).write_text(json.dumps({"repo": hostile, "board": 42}))
+                out = self.root / f"shell-{number}"
+                code, text = run("export", "--assistant", "duet", "--out", str(out), "--path", str(other), "--board-config", self.board)
+                self.assertEqual((code, text), (1, "ERR:export repo\n"), hostile)
+                self.assertFalse(out.exists())
+
+    def test_each_rendered_command_gives_its_lines_against_a_fake_github(self):
+        duet, grok = self.root / "duet", self.root / "grok"
+        self.export("duet", duet)
+        self.export("grokbot", grok)
+        recent = timestamp(minutes=-1)
+        state = poll_example()
+        cases = [
+            (duet / "stack-poll", {"repos/Shaked/ai/issues/comments": [{"issue_url": "https://api.github.com/repos/Shaked/ai/issues/7", "body": "owner note", "created_at": recent}]}, (0, "WAKE 1\n")),
+            (duet / "stack-status", {"repos/Shaked/ai/issues/42": {"body": state}, "repos/Shaked/ai/pulls": []},
+             (0, "running #31 task-31\nqueued 1\nheld 1\nstop no\nopen-prs 0\n")),
+            (grok / "stack-notify", {"repos/Shaked/ai/issues": [{"number": 9, "updated_at": recent}]},
+             (0, "OWNER #9 https://github.com/Shaked/ai/issues/9\n")),
+            (grok / "stack-audit", {"repos/Shaked/ai/pulls": [{"number": 5, "updated_at": timestamp(hours=-200)}]}, (0, "STALE #5 200h\n")),
+        ]
+        for skill, routes, expected in cases:
+            with self.subTest(skill=skill.name):
+                self.assertEqual(run_rendered(skill, routes), expected)
+
+
+def stack_config():
+    spec = importlib.util.spec_from_file_location("stack_config_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def timestamp(minutes=0, hours=0):
+    moment = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes, hours=hours)
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def poll_example():
+    """The board-state line of the dispatcher's poll.md, the state the status line reads."""
+    poll_md = ROOT / "plugins/dispatcher-board/skills/dispatcher-board/references/poll.md"
+    return next(line for line in poll_md.read_text().splitlines() if line.startswith("<!-- board-state "))
+
+
+def run_rendered(skill, routes):
+    """Run the one command a rendered SKILL.md names, against a fake GitHub, with the exported copy of the script."""
+    text = (skill / "SKILL.md").read_text()
+    command = re.search(r"^1\. Run once, from this folder: `(.+)`$", text, re.M).group(1)
+    tokens = shlex.split(command)
+    assert tokens[:3] == ["python3", "-I", "scripts/assistant-read.py"], tokens
+    spec = importlib.util.spec_from_file_location("exported_assistant_read", skill / "scripts/assistant-read.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    def fake(url):
+        path = urllib.parse.urlsplit(url).path[1:]
+        return (200, json.dumps(routes[path]).encode()) if path in routes else (404, b"")
+
+    out = io.StringIO()
+    with mock.patch.object(module, "fetch", fake), contextlib.redirect_stdout(out):
+        code = module.main(tokens[3:])
+    return code, out.getvalue()
 
 
 class DanglingLinkTest(unittest.TestCase):
