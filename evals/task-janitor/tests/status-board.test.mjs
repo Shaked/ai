@@ -1,7 +1,7 @@
 import { describe, it, expect } from './vitest.mjs'
 import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { asks, boardNeeds, buildBoard, formatBoard, GROUPS, isOwnerQuestion, manualTests, OWNER_RULES, ownerNeeded, prIssue, section } from '../../../plugins/task-janitor/skills/task-janitor/scripts/status-board.mjs'
+import { asks, boardNeeds, buildBoard, dispatcherFlags, formatBoard, GROUPS, isOwnerQuestion, manualTests, OWNER_RULES, ownerNeeded, prIssue, section } from '../../../plugins/task-janitor/skills/task-janitor/scripts/status-board.mjs'
 import { lint } from './stub-lint.mjs'
 
 const dir = new URL('../../../plugins/task-janitor/fixtures/status-board/', import.meta.url)
@@ -336,5 +336,72 @@ describe('status board and the session-link rule', () => {
     const renamedText = formatBoard(buildBoard(sessions, renamed, { comments, pulls }))
     expect(renamedText).toMatch(/- \[#308 [^\]]*[Ss]ession[^\]]*\]\([^)]*\), \[#408/)
     expect(lint(renamedText, { template: true }).filter((f) => f.rule === 'session-link')).toEqual([])
+  })
+})
+
+// Dispatcher flags: ported from the host repository's tests/unit/dispatcher-flags.test.js (its six model-free cases).
+// Fixtures are synthetic: the owner is "example" and the repository is example/repo.
+describe('dispatcher flags', () => {
+  const owner = { user: 'example', author_association: 'OWNER', created_at: '2026-12-04T10:00:00Z' }
+  const claim = (session, id) => ({ id, ...owner, body: `CLAIM session ${session}` })
+  const issue = (number) => ({ number, title: `Task ${number}`, body: '', state: 'open', labels: [], html_url: `https://github.com/example/repo/issues/${number}` })
+  const session = (id, title, bucket = 'working') => ({ id, title, status_bucket: bucket, tags: ['pipeline'], updated_at: '2026-12-04T11:00:00Z', created_at: '2026-12-04T09:00:00Z' })
+  const doc = { read_at: '2026-12-04T12:00:00Z', pages: 1, source: 'mine', has_more: false, sessions: [
+    session('session_NOCLAIM', '#101 no claim'),
+    session('session_TWO', '#102 two issues'),
+    // Matches #105 by title and #106 by claim, so only the validator rule keeps it quiet.
+    session('session_VALID', 'Validate #105 PR 811'),
+    // Issue 107 has no comments loaded: it matches by title only.
+    session('session_UNLOADED', '#107 comments not loaded'),
+    // Matches #109 by title and #110 by claim, so only the working rule keeps it quiet.
+    session('session_DONE', '#109 done', 'completed')
+  ] }
+  const snapshot = {
+    repo: 'example/repo',
+    issues: [101, 102, 103, 105, 106, 107, 109, 110].map(issue),
+    comments: {
+      101: [],
+      102: [claim('session_TWO', 1)],
+      103: [claim('session_TWO', 2)],
+      105: [claim('session_VALID', 3)],
+      106: [claim('session_VALID', 4)],
+      109: [],
+      110: [claim('session_DONE', 5)]
+    }
+  }
+  const flags = dispatcherFlags(doc, snapshot, {})
+  const pick = (kind) => flags.filter((f) => f.kind === kind).map((f) => [f.session, f.issue]).sort()
+  const bySession = (id) => flags.filter((f) => f.session === id)
+
+  it('a working session with no CLAIM on its issue is quiet (issue #818: no CLAIM is posted any more)', () => {
+    expect(bySession('session_NOCLAIM')).toEqual([])
+    expect(flags.some((f) => f.kind === 'no-claim')).toBe(false)
+  })
+
+  it('two-issues: a working session that matches two open issues', () => {
+    expect(pick('two-issues')).toEqual([['session_TWO', 102]])
+    expect(flags.find((f) => f.kind === 'two-issues').text).toBe('works on {#102} and {#103}')
+  })
+
+  it('a validator session (title "Validate #<n> PR <m>") is not flagged', () => {
+    expect(bySession('session_VALID')).toEqual([])
+  })
+
+  it('an issue whose comments are not loaded is skipped, never guessed', () => {
+    expect(bySession('session_UNLOADED')).toEqual([])
+  })
+
+  it('a session that is not working is not flagged', () => {
+    expect(bySession('session_DONE')).toEqual([])
+  })
+
+  it('the board carries the flags and prints them under Details', () => {
+    const board = buildBoard(doc, snapshot, { comments: {} })
+    expect(board.flags.length).toBe(flags.length)
+    const text = formatBoard(board)
+    expect(text).toContain('### Dispatcher flags (working sessions)')
+    expect(text.indexOf('## Details')).toBeGreaterThan(-1)
+    expect(text.indexOf('### Dispatcher flags')).toBeGreaterThan(text.indexOf('## Details'))
+    expect(text).toContain('`session_TWO`')
   })
 })
