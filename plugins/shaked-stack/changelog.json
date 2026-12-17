@@ -15,6 +15,11 @@
       "version": "0.5.1",
       "summary": "audit calls and report read this session's own transcript (--transcript auto); report --self and --baseline FILE add the Baseline table.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.5.2",
+      "summary": "audit calls reads the results of this session's own list calls from its transcript and pages through them; report reads them too; the Baseline table shows every entry.",
+      "hosts": "nothing to do"
     }
   ]
 }
