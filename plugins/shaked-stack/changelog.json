@@ -15,6 +15,11 @@
       "version": "0.5.1",
       "summary": "audit calls and report read this session's own transcript (--transcript auto); report --self and --baseline FILE add the Baseline table.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.6.0",
+      "summary": "stack.json takes assistants: a name to roles (poll, status, notify, audit); set and start-dispatcher read them, and a poll holder replaces the check-ins.",
+      "hosts": "nothing to do"
     }
   ]
 }
