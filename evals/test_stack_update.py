@@ -55,7 +55,7 @@ class UpdateTest(unittest.TestCase):
 
     def test_init_records_every_member_version_and_check_is_quiet(self):
         recorded = self.cfg()["stackVersion"]
-        self.assertEqual(recorded["shaked-stack"], "0.7.0")
+        self.assertEqual(recorded["shaked-stack"], "0.8.0")
         manifest = json.loads((ROOT / "plugins/dispatcher-board/.claude-plugin/plugin.json").read_text())
         self.assertEqual(recorded["dispatcher-board"], manifest["version"])
         self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
@@ -72,7 +72,7 @@ class UpdateTest(unittest.TestCase):
         cfg = self.cfg()
         self.assertEqual(cfg["roles"]["poll"], {"tier": "small", "effort": "low"})
         self.assertEqual(cfg["roles"]["child"], {"tier": "medium", "effort": "high", "fallback": "medium"})
-        self.assertEqual(cfg["stackVersion"]["shaked-stack"], "0.7.0")
+        self.assertEqual(cfg["stackVersion"]["shaked-stack"], "0.8.0")
         self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
 
     def test_update_prints_each_hosts_step_and_writes_rule_and_settings(self):
@@ -164,7 +164,7 @@ class UpdateTest(unittest.TestCase):
         code, out = self.update()
         self.assertEqual(code, 0, out)
         self.assertNotIn("aaaa", out)
-        self.assertEqual(self.cfg()["stackVersion"]["shaked-stack"], "0.7.0")
+        self.assertEqual(self.cfg()["stackVersion"]["shaked-stack"], "0.8.0")
         self.assertNotIn(TOKEN, self.path.read_text())
 
     def test_stack_version_must_be_a_version_string(self):
@@ -190,10 +190,10 @@ class BehindTest(unittest.TestCase):
 
     def test_behind_line_counts_versions_and_waiting_steps(self):
         self.set_recorded("0.4.0")
-        self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\nbehind 5 versions, 1 step waiting\n"))  # 0.5.0, 0.5.1, 0.6.0, 0.6.1 and 0.7.0 follow 0.4.0
+        self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\nbehind 6 versions, 1 step waiting\n"))  # 0.5.0, 0.5.1, 0.6.0, 0.6.1, 0.7.0 and 0.8.0 follow 0.4.0
 
     def test_no_line_when_current(self):
-        self.set_recorded("0.7.0")
+        self.set_recorded("0.8.0")
         self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
 
 

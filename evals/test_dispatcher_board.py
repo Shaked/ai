@@ -282,6 +282,139 @@ class DependsAndPaging(PollCase):
         self.assertTrue(any("--paginate" in c and f"{R}/issues/7/comments?per_page=100" in c for c in calls))
 
 
+class HeldAcrossRepos(PollCase):
+    """A hold is released by refs in any repository the poll can read; a ref it cannot read is said once and keeps the hold."""
+
+    LONG_AGO = "2020-01-01T00:00:00Z"
+
+    def setUp(self):
+        super().setUp()
+        self.held_state([])  # the fixture's own holds would print lines of their own
+
+    def calls(self):
+        return [json.loads(line) for line in (self.dir / "calls.log").read_text().splitlines()]
+
+    def paths(self):
+        return [arg for call in self.calls() for arg in call]
+
+    def open_list(self, *items):
+        self.routes[f"{R}/issues?state=open&per_page=100"] = list(items)
+
+    def held_state(self, held, unreadable=None):
+        state = self.state()
+        state.update(running=[], held=held)
+        if unreadable is not None:
+            state["unreadable"] = unreadable
+        self.set_state(state)
+
+    def test_cross_repo_dep_closed_releases_the_hold(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "closed"}
+        self.held_state([{"issue": 31, "not_before": self.LONG_AGO, "deps": ["other/lib#5"]}])
+        self.assertIn("UNHOLD:31", self.poll())
+
+    def test_cross_repo_dep_still_open_keeps_the_hold_silently(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "open"}
+        self.held_state([{"issue": 31, "not_before": self.LONG_AGO, "deps": ["other/lib#5"]}])
+        out = self.poll()
+        self.assertNotIn("UNHOLD:31", out)
+        self.assertFalse([x for x in out if x.startswith(("UNREADABLE", "ERR:"))])
+
+    def test_unreadable_cross_repo_dep_is_said_once(self):
+        self.held_state([{"issue": 31, "not_before": self.LONG_AGO, "deps": ["other/lib#5"]}])
+        self.assertIn("UNREADABLE:31:other/lib#5", self.poll())
+        self.held_state([{"issue": 31, "not_before": self.LONG_AGO, "deps": ["other/lib#5"]}], unreadable=["31:other/lib#5"])
+        out = self.poll()
+        self.assertFalse([x for x in out if x.startswith("UNREADABLE")])
+        self.assertNotIn("UNHOLD:31", out)
+
+    def test_held_label_issue_with_all_three_link_forms_is_released(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "closed"}
+        self.routes["repos/other/lib/issues/6"] = {"state": "closed"}
+        self.open_list({"number": 40, "labels": [{"name": "held"}],
+                        "body": "Waits.\nHeld: #41, other/lib#5\nheld: https://github.com/other/lib/pull/6"})
+        self.assertIn("UNHOLD:40", self.poll())
+
+    def test_held_label_issue_with_an_open_link_stays_held(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "open"}
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Held: other/lib#5"})
+        out = self.poll()
+        self.assertFalse([x for x in out if x.startswith(("UNHOLD", "UNREADABLE"))])
+
+    def test_held_label_issue_without_links_is_never_released(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Waits for the owner."})
+        self.assertFalse([x for x in self.poll() if x.startswith(("UNHOLD", "UNREADABLE"))])
+
+    def test_held_label_unreadable_link_is_said_once(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Held: other/lib#9"})
+        self.assertIn("UNREADABLE:40:other/lib#9", self.poll())
+        state = self.state()
+        state["unreadable"] = ["40:other/lib#9"]
+        self.set_state(state)
+        self.assertFalse([x for x in self.poll() if x.startswith("UNREADABLE")])
+
+    def test_hostile_refs_in_held_lines_are_ignored_and_never_read(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}],
+                        "body": "Held: ../x#1 o/r#0 o/r#12345678 o\u0001/r#5"})
+        out = self.poll()
+        self.assertFalse([x for x in out if x.startswith(("UNHOLD", "UNREADABLE"))])
+        self.assertFalse([a for a in self.paths() if "../" in a or "/r/" in a or a.endswith(("/issues/0", "/issues/5"))])
+
+    def test_bad_dep_in_state_keeps_the_hold(self):
+        self.held_state([{"issue": 31, "not_before": self.LONG_AGO, "deps": ["../x#1"]}])
+        self.assertNotIn("UNHOLD:31", self.poll())
+        self.assertFalse([a for a in self.paths() if "../" in a])
+
+    def test_twenty_refs_are_read_and_more_than_twenty_stay_held_unread(self):
+        for n in range(101, 122):
+            self.routes[f"{R}/issues/{n}"] = {"state": "closed"}
+        refs = " ".join(f"#{n}" for n in range(101, 121))
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": f"Held: {refs}"})
+        self.assertIn("UNHOLD:40", self.poll())
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Held: " + " ".join(f"#{n}" for n in range(101, 122))})
+        self.assertFalse([x for x in self.poll() if x.startswith("UNHOLD")])
+        self.assertFalse([a for a in self.paths() if a.endswith("/issues/121")])
+
+    def test_one_hundred_reads_per_poll_then_the_rest_stay_held(self):
+        for n in range(101, 121):
+            self.routes[f"{R}/issues/{n}"] = {"state": "closed"}
+        refs = " ".join(f"#{n}" for n in range(101, 121))
+        self.open_list(*({"number": 40 + k, "labels": [{"name": "held"}], "body": f"Held: {refs}"} for k in range(6)))
+        out = self.poll()
+        self.assertEqual([x for x in out if x.startswith("UNHOLD:")], [f"UNHOLD:{40 + k}" for k in range(5)])
+
+
+class MovedRepo(PollCase):
+    """A repository that moved stops the poll with one line naming the new name, or ? when the name is unknown."""
+
+    def test_moved_repo_prints_the_new_name_and_nothing_else(self):
+        self.routes[R] = {"full_name": "Other/name"}
+        self.assertEqual(self.poll(), ["ERR:moved Other/name"])
+
+    def test_same_name_in_another_case_is_not_a_move(self):
+        self.routes[R] = {"full_name": "Example/App"}
+        out = self.poll()
+        self.assertIn("UNHOLD:31", out)
+        self.assertFalse([x for x in out if x.startswith("ERR:")])
+
+    def test_hostile_full_name_gives_a_question_mark(self):
+        for name in ("../x", "a/b/c", "", "o/.", "o/r s", "o\u0007/r"):
+            self.routes[R] = {"full_name": name}
+            self.assertEqual(self.poll(), ["ERR:moved ?"], name)
+
+    def test_proxy_refusal_that_names_the_move_gives_a_question_mark(self):
+        script = self.dir / "gh-moved"
+        for text in ("HTTP 403: repository was renamed or transferred", "HTTP 301 Moved Permanently", "HTTP 301"):
+            script.write_text(f"#!/bin/sh\necho '{text}' >&2\nexit 1\n")
+            script.chmod(0o755)
+            self.assertEqual(self.poll(GH=str(script)), ["ERR:moved ?"], text)
+
+    def test_other_failure_is_an_error_line_and_the_poll_goes_on(self):
+        del self.routes[R]
+        out = self.poll()
+        self.assertIn(f"ERR:gh {R}", out)
+        self.assertIn("UNHOLD:31", out)
+
+
 def iso(when):
     return when.strftime("%Y-%m-%dT%H:%M:%SZ")
 

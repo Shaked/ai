@@ -52,6 +52,7 @@ REPO, MARKET, IGNORE = "Shaked/ai", "shaked-plugins", ".claude/worktrees/"
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "cloud-plugins.sh")
 START = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "start-dispatcher.md")
 BOARD_SCRIPTS = ("poll.sh", "board-edit.py", "merge-at-sha.sh")
+BOARD_CONFIG = "dispatcher-board.json"
 REPO_NAME = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 SKILL_DIR = re.compile(r"^/[A-Za-z0-9._/+~-]*$")
 BLANKS = re.compile(r"(?:[ \t]*\r?\n)*")
@@ -87,15 +88,96 @@ def init(args):
         have = load(args.path, quiet=True)
         missing = [k for k in KEYS if not isinstance(have, dict) or k not in have]
         return fail(f"ERR:exists {args.path}; not overwritten; missing keys: {', '.join(missing) or 'none'}")
+    cfg = defaults(args)
     try:
-        data = (json.dumps(defaults(args), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        data = (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         os.makedirs(os.path.dirname(os.path.abspath(args.path)), exist_ok=True)
         with open(args.path, "xb") as f:
             f.write(data)
     except (OSError, ValueError):
         return fail("ERR:config not writable")
     print(f"wrote {args.path}")
+    print(apps_line(cfg, args.path))
     return 0
+
+
+def repo_ok(value):
+    """owner/name, the repository pattern the dispatcher reads, with no . or .. part."""
+    return isinstance(value, str) and REPO_NAME.fullmatch(value) is not None \
+        and all(part not in (".", "..") for part in value.split("/"))
+
+
+def board_path(path):
+    """The dispatcher board config beside the stack config (.claude/dispatcher-board.json by default)."""
+    return os.path.join(os.path.dirname(os.path.abspath(path)), BOARD_CONFIG)
+
+
+def skip_ws(text, i):
+    while i < len(text) and text[i] in " \t\r\n":
+        i += 1
+    return i
+
+
+def top_value_span(text, key):
+    """(start, end) of the last top-level value of key in the JSON object text (already valid JSON), or None."""
+    dec, found, i = json.JSONDecoder(), None, skip_ws(text, 0) + 1
+    i = skip_ws(text, i)
+    while i < len(text) and text[i] != "}":
+        name, i = dec.raw_decode(text, i)
+        i = skip_ws(text, i) + 1  # the colon
+        start = skip_ws(text, i)
+        _, i = dec.raw_decode(text, start)
+        if name == key:
+            found = (start, i)
+        i = skip_ws(text, i)
+        i = skip_ws(text, i + 1) if i < len(text) and text[i] == "," else i
+    return found
+
+
+def board_repo_bytes(path, repo):
+    """The board config bytes with only its repo value changed, or None when the file is absent or not a JSON object."""
+    raw = read_bytes_or_none(board_path(path))
+    try:
+        text = raw.decode("utf-8") if raw is not None else None
+        data = json.loads(text) if text is not None else None
+    except ValueError:  # UnicodeDecodeError is a ValueError
+        return None
+    if not isinstance(data, dict):
+        return None
+    value = json.dumps(repo, ensure_ascii=False)
+    span = top_value_span(text, "repo")
+    if span:
+        new = text[:span[0]] + value + text[span[1]:]
+    else:
+        brace = text.index("{") + 1  # the object's own brace: only whitespace comes before it
+        new = text[:brace] + ' "repo": ' + value + ("," if data else "") + text[brace:]
+    try:
+        if json.loads(new).get("repo") != repo:
+            return None
+    except ValueError:
+        return None
+    return new.encode("utf-8")
+
+
+def is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def apps_line(cfg, path):
+    """The one line the apps list (dependency tool, part a) stores: repo, board, members, stackVersion."""
+    raw = read_bytes_or_none(board_path(path))
+    try:
+        board = json.loads(raw.decode("utf-8")).get("board") if raw is not None else None
+    except (ValueError, AttributeError):
+        board = None
+    members = cfg.get("members", [])
+    entry = {
+        "repo": cfg.get("repo"),
+        "board": board if is_int(board) else None,
+        "members": [member_name(n) for n in members] if isinstance(members, list) else [],
+        "stackVersion": cfg.get("stackVersion", {}),
+    }
+    return "APPS " + json.dumps(entry, separators=(",", ":"), ensure_ascii=False)
 
 
 def load(path, quiet=False):
@@ -283,6 +365,11 @@ def check(args):
 def apply_set(cfg, key, value):
     """Change one answer in cfg. Return (error line or None, whether a role changed). Never echoes key or value."""
     parts, on = key.split("."), {"on": True, "off": False}.get(value)
+    if parts == ["repo"]:
+        if not repo_ok(value):
+            return "ERR:set value", False
+        cfg["repo"] = value
+        return None, False
     if parts == ["telegram"] or (len(parts) == 3 and parts[:2] == ["telegram", "kinds"] and parts[2] in KINDS):
         if on is None:
             return "ERR:set value", False
@@ -380,7 +467,12 @@ def set_key(args):
             before = f.read()
     except OSError:
         return fail("ERR:config not writable")
+    board = board_repo_bytes(args.path, cfg["repo"]) if args.key == "repo" else None  # only the repo value changes
     if not write_file(args.path, (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode("utf-8")):
+        return fail("ERR:config not writable")
+    if board is not None and not write_file(board_path(args.path), board):
+        if not write_file(args.path, before):  # else a failed set leaves both files as they were
+            return fail("ERR:config not writable; config changed and not restored")
         return fail("ERR:config not writable")
     if rule and not write_file(rule, rule_text(cfg, args.runtime).encode("utf-8")):
         if not write_file(args.path, before):  # else a failed set leaves both files as they were
@@ -389,6 +481,8 @@ def set_key(args):
     print(f"set {args.key}")
     if rule:
         print(f"wrote {rule}")
+    if args.key == "repo":
+        print(apps_line(cfg, args.path))
     return 0
 
 

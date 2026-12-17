@@ -6,6 +6,7 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 |---|---|
 | `ERR:config <key>`, `ERR:no-state` | Config missing (`file`), a key missing, unknown, `allow...` or unparsable, or no valid state block. Do nothing else; tell the owner. |
 | `ERR:gh <path>` | A read failed. Act on no `DONE`, `GREEN` or `FILL`. Tell the owner if it repeats. |
+| `ERR:moved <name>` | Stop; tell the owner the new name (`?`: unknown) and to start a dispatcher there. |
 | `ID:<id>` | Owner comment newer than `last_id`: apply it; set `last_id` to the highest id. |
 | `NEW:<issue>` | Open issue not in `known`: add it. Unless in `trackers`, `ideas` or `neverPick`, list it as waiting in Priority. Never start it unasked. |
 | `BLOCKED:<issue>` | A running item has `labels.owner`: set its State cell `parked`, tell the owner once, do not restart until the owner answers. |
@@ -15,7 +16,8 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 | `GREEN:<issue>:pr<n>:<sha>:reviewed` | Checks green; PASS recorded for `<sha>`. Merge at `<sha>`. |
 | `RED:<issue>:pr<n>:<sha>` | A check outside `acceptedRed` failed. Send the failing names as a fix round. |
 | `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes` (default 30). Verify any reported push. Act now: nudge, restart on the same branch, or ask consult to re-scope; report it once, with what was done; skip it while the session reports working. |
-| `UNHOLD:<issue>` | Held date passed and `deps` closed: `held_remove`, add to Priority. |
+| `UNHOLD:<issue>` | Held date passed and `deps` (or `Held:` links) closed: `held_remove`, drop `labels.held`, add to Priority. |
+| `UNREADABLE:<issue>:<ref>` | Say so once on the issue; append it to `unreadable`. |
 | `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say what was done. |
 | `DIGEST:<issues>` | Unreported finished items, at most once per `digest_minutes` (default 60): one digest, then `reported_add` them. |
 | `DEPS:<issue>:<n,...>` | Waits on `n`: never started or picked. |
@@ -37,5 +39,5 @@ For a choice the owner may want to stop (start, park, reorder): post templates/d
 ## Telegram record
 
 - `label`: Telegram records the ask, never replaces it: ask with the question tool first, then add `labels.owner`; the host workflow sends. Add it at no other time.
-- `workflow`: for handoff, incident and status, dispatch `notify-dispatch.yml` per owner-updates SKILL.md, "In GitHub Actions": only the kind and the item number, never message text.
+- `workflow`: dispatch `notify-dispatch.yml` per owner-updates SKILL.md, "In GitHub Actions".
 - Refused or failed: write "Telegram: not sent" in the health line and go on. Never retry in a loop, ask for a wider token, or touch a secret. A child session never sends.
