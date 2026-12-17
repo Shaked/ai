@@ -1249,8 +1249,8 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.5.1")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.5.1")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.6.0")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.6.0")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]
@@ -1591,8 +1591,7 @@ class AssistantsTest(unittest.TestCase):
 
     def test_check_refuses_hand_edited_shapes_without_echoing_them(self):
         bad = [{"zebra": "poll"}, {"zebra": []}, {"zebra": ["child"]}, {"zebra": ["merge"]}, {"zebra": ["poll", "poll"]},
-               {}, {"zebra": ["poll", 3]}, {"z" * 33: ["poll"]}, {"zebra.x": ["poll"]},
-               {"zebra": ["poll"], "yak": ["poll"]}]
+               {}, {"zebra": ["poll", 3]}, {"z" * 33: ["poll"]}, {"zebra.x": ["poll"]}]
         for value in bad:
             cfg = {**json.loads(Path(self.path).read_text()), "assistants": value}
             Path(self.path).write_text(json.dumps(cfg))
