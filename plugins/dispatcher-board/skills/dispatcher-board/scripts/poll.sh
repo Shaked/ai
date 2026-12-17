@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Generic dispatcher-board poll. Read only: every GitHub call is a GET.
 # Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ERR:gh <path> ID: NEW: BLOCKED:
-# DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: DIGEST: DEPS: FILL: (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
-# Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable).
+# DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: DUE: DIGEST: DEPS: STACK: FILL: (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
+# Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable), STACK_SCRIPT (stack-config.py to run, tests).
 # Config keys: ../references/config.md.
 
 GH=${GH:-gh}
@@ -79,7 +79,8 @@ fi
 { [ -n "$S" ] && jq -e 'type == "object"' <<<"$S" >/dev/null 2>&1; } || { echo "ERR:no-state"; exit 0; }
 S=$(jq -c '.max = ((.max // 5) | if type == "number" then floor | if . < 1 then 1 elif . > 10 then 10 else . end else error("max") end)
   | .stuck_minutes = ((.stuck_minutes // 30) | if type == "number" then floor | if . < 1 then 1 elif . > 10080 then 10080 else . end else error("stuck") end)
-  | .digest_minutes = ((.digest_minutes // 60) | if type == "number" then floor | if . < 1 then 1 else . end else error("digest") end)' <<<"$S" 2>/dev/null) || { echo "ERR:no-state"; exit 0; }
+  | .digest_minutes = ((.digest_minutes // 60) | if type == "number" then floor | if . < 1 then 1 else . end else error("digest") end)
+  | .stack_check_hours = ((.stack_check_hours // 24) | if type == "number" then floor | if . < 1 then 1 elif . > 8760 then 8760 else . end else error("stack") end)' <<<"$S" 2>/dev/null) || { echo "ERR:no-state"; exit 0; }
 stuck=$(jq -r .stuck_minutes <<<"$S")
 
 now=$(date -u +%s)
@@ -166,6 +167,35 @@ jq -r --argjson now "$now" '(((.finished // []) - (.reported // [])) | map(selec
 jq -r '. as $o | .issues[] | . as $i
   | [$i.deps[] | select(. != $i.n) | select(. as $d | $o.all | index($d))] | unique as $live
   | select($live | length > 0) | "DEPS:\($i.n):\($live | join(","))"' <<<"$OPEN"
+
+# STACK: `stack-config.py check` of the installed shaked-stack, at most once per stack_check_hours (board state, default 24).
+# Prints STACK:behind <n> when the host is behind n versions, nothing otherwise. Read only: the dispatcher writes last_stack_check
+# (board-edit.py set) when it acts on the line; a current host runs check again on the next poll (local, no network).
+stack_script() {
+  local root c
+  if [ -n "${STACK_SCRIPT:-}" ]; then [ -e "$STACK_SCRIPT" ] && echo "$STACK_SCRIPT"; return 0; fi
+  root=$(cd "$(dirname "$0")/../../.." 2>/dev/null && pwd) || return 0
+  c="$root/../shaked-stack/skills/setup/scripts/stack-config.py"
+  if [ -e "$c" ]; then echo "$c"; return 0; fi
+  ls -1d "$root"/../../shaked-stack/*/skills/setup/scripts/stack-config.py 2>/dev/null | sort -V | tail -n1
+  return 0
+}
+stack_line() {
+  local script last_s ls out n
+  [ -e .claude/stack.json ] || return 0
+  script=$(stack_script)
+  [ -n "$script" ] || return 0
+  last_s=$(jq -r '.last_stack_check // ""' <<<"$S")
+  ls=0
+  [ -n "$last_s" ] && ls=$(date -u -d "$last_s" +%s 2>/dev/null) || ls=0
+  [ "$ls" -le "$now" ] || ls=0
+  [ $((now - ls)) -ge "$(jq -r '.stack_check_hours * 3600' <<<"$S")" ] || return 0
+  out=$(timeout 60 python3 -I "$script" check </dev/null 2>/dev/null) || true
+  n=$(printf '%s\n' "$out" | sed -n 's/^behind \([0-9]\{1,6\}\) version.*/\1/p' | head -n1)
+  [ -n "$n" ] && echo "STACK:behind $n"
+  return 0
+}
+stack_line
 
 FILL=$(jq -r --arg d "$(date -u +%F)" '
   select(.stop | not)
