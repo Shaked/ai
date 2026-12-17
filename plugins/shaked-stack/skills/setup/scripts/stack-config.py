@@ -60,8 +60,8 @@ VIRTUAL = ("/proc", "/sys")  # their files report as regular files but are not t
 QUIET = ("set", "update", "start-dispatcher", "agents-md", "export")  # a command word anywhere: argparse must not echo a typed word
 ASSISTANT_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "assistant-skill.txt")
 ASSISTANT_READ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assistant-read.py")
-EXPORT_WORDS = ("hook", "sessionstart", "pretooluse", "bash(", "mcp__", "send_later", "${", "<skill dir>", "agents.md",
-                "<folder>", "<role>", "<assistant>", "<command>")  # a rendered skill keeps none of these
+EXPORT_WORDS = ("hook", "sessionstart", "pretooluse", "bash(", "mcp__", "send_later", "${", "<skill dir>", "agents.md")
+PLACEHOLDERS = ("<folder>", "<role>", "<assistant>", "<command>")  # the template's own slots; a rendered skill keeps none
 TIER_NAMES = re.compile(r"\b(?:" + "|".join(sorted({n for t in TIERS.values() for n in t.values()}, key=len, reverse=True)) + r")\b", re.I)
 EXPORT_FILES = re.compile(r"^stack-(?:poll|status|notify|audit)/(?:SKILL\.md|scripts/[A-Za-z0-9._-]+\.py)$")
 HOOK_COMMAND = 'bash "$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh"'
@@ -623,7 +623,7 @@ def assistant_command(role, repo, board):
 
 
 def export_lint(text):
-    """True when a rendered SKILL.md names a runtime feature, a model tier or a secret shape, or keeps a placeholder."""
+    """True when the template prose names a runtime feature, a model tier or a secret shape. Values from the config are not linted here."""
     low = text.lower()
     return any(word in low for word in EXPORT_WORDS) or bool(TIER_NAMES.search(text)) or bool(IDLIKE.search(text))
 
@@ -655,6 +655,11 @@ def export(args):
             script = f.read()
     except OSError:
         return fail("ERR:export template unreadable")
+    if not REPO_NAME.fullmatch(cfg["repo"]):  # the repo goes into a shell command the assistant runs: a plain owner/name only
+        return fail("ERR:export repo")
+    prose = template
+    for slot in PLACEHOLDERS:
+        prose = prose.replace(slot, "")
     texts = {}
     for role in roles:
         folder = f"stack-{role}"
@@ -662,7 +667,9 @@ def export(args):
                                        .replace("<assistant>", args.assistant)
                                        .replace("<command>", assistant_command(role, cfg["repo"], board)))
     names = [*texts, *(f"stack-{role}/scripts/assistant-read.py" for role in roles)]
-    if not all(EXPORT_FILES.fullmatch(name) for name in names) or any(export_lint(text) for text in texts.values()):
+    if export_lint(prose) or not all(EXPORT_FILES.fullmatch(name) for name in names):
+        return fail("ERR:export lint")
+    if any(IDLIKE.search(text) or any(slot in text for slot in PLACEHOLDERS) for text in texts.values()):
         return fail("ERR:export lint")
     files = {name: text.encode("utf-8") for name, text in texts.items()}
     files.update({f"stack-{role}/scripts/assistant-read.py": script for role in roles})

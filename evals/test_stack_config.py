@@ -1713,6 +1713,26 @@ class ExportTest(unittest.TestCase):
             with zipfile.ZipFile(first / f"stack-{role}.zip") as archive:
                 self.assertEqual(sorted(archive.namelist()), [f"stack-{role}/SKILL.md", f"stack-{role}/scripts/assistant-read.py"])
 
+    def test_names_are_not_linted_but_the_repo_must_be_owner_and_name(self):
+        other = self.root / "other.json"
+        run("init", "--path", str(other), "--repo", "example/webhooks", "--owner-login", "me", "--owner-name", "Me")
+        self.assertEqual(run("set", "--path", str(other), "assistants.hookbot", "notify")[0], 0)
+        self.assertEqual(run("set", "--path", str(other), "assistants.sol", "audit")[0], 0)
+        Path(self.board).write_text(json.dumps({"repo": "example/webhooks", "board": 42}))
+        for assistant in ("hookbot", "sol"):
+            code, _ = run("export", "--assistant", assistant, "--out", str(self.root / assistant), "--path", str(other), "--board-config", self.board)
+            self.assertEqual(code, 0, assistant)
+        self.assertIn("--repo example/webhooks --label owner", (self.root / "hookbot/stack-notify/SKILL.md").read_text())
+        hostile = "example/repo; printf injected #"
+        other = self.root / "hostile.json"
+        run("init", "--path", str(other), "--repo", hostile, "--owner-login", "me", "--owner-name", "Me")
+        self.assertEqual(run("set", "--path", str(other), "assistants.duet", "status")[0], 0)
+        Path(self.board).write_text(json.dumps({"repo": hostile, "board": 42}))
+        out = self.root / "shell"
+        code, text = run("export", "--assistant", "duet", "--out", str(out), "--path", str(other), "--board-config", self.board)
+        self.assertEqual((code, text), (1, "ERR:export repo\n"))
+        self.assertFalse(out.exists())
+
     def test_each_rendered_command_gives_its_lines_against_a_fake_github(self):
         duet, grok = self.root / "duet", self.root / "grok"
         self.export("duet", duet)
