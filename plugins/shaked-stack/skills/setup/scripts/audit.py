@@ -35,7 +35,7 @@ OTHER_ORIGINS = {"mcp_create_session", "mcp_send_message", "send_message", "sche
 QUIET_TYPES = ("queued_notification", "mcp_auth_required", "autocompact_state", "prompt_suggestion", "control_cancel_request",
                "permission_response")  # real "other" types: none of them is a notice about a problem
 CLOSERS = ("permission_response", "control_response", "control_cancel_request")  # each closes a can_use_tool request
-DEEP_PAGES = 40  # event pages read for pinned and dispatcher sessions; the others keep their cap
+DEEP_PAGES = 5  # event pages read for pinned and dispatcher sessions; a hand-started session reads 2
 CONTINUED = "This session is being continued from a previous conversation"  # opens a compaction summary
 
 
@@ -93,6 +93,12 @@ CONSTANT = "!scheduled-task runs and Cowork sessions are not in the listing"
 MAX_LINE, MAX_TRANSCRIPTS, MAX_TRANSCRIPT_BYTES = 8 << 20, 64, 1 << 30  # this session's transcript: per line, files, bytes
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 BASELINE_MAX, GONE = 30, "0 (gone)"
+HARVEST = ("__list_events", "__get_session", "__list_sessions")  # the MCP calls whose results are read from the transcript
+SPILLED = re.compile(r"saved to:? (/\S+\.(?:txt|json))")  # a result too large for the transcript, kept in a file
+MAX_PENDING, LISTING_PAGES, FRESH = 10000, 10, datetime.timedelta(hours=1)
+ENVELOPE, OBJECT = re.compile(r'\{\s*"ccr"'), re.compile(r'\{\s*"')
+LISTING_SCOPE = json.dumps({"mine": True}, sort_keys=True)  # the scope of the audit's own listing, as its harvest key names it
+FLOOR = datetime.datetime(1, 1, 1, tzinfo=UTC)
 
 
 # ---- text ----
@@ -266,6 +272,8 @@ def page_items(doc):
     node = doc.get("ccr") if isinstance(doc, dict) and isinstance(doc.get("ccr"), dict) else doc
     if isinstance(node, dict) and isinstance(node.get("data"), list):
         return node["data"][:MAX_ITEMS], node.get("has_more") is True
+    if isinstance(node, dict) and "data" not in node and ("has_more" in node or "first_id" in node):  # an empty page leaves data out
+        return [], node.get("has_more") is True
     if isinstance(node, dict) and isinstance(node.get("event"), dict):
         return [node["event"]], False
     if isinstance(node, dict) and "created_at" in node:
@@ -296,6 +304,20 @@ def session_row(raw):
     }
 
 
+def add_row(rows, row):
+    """One row per session: the one updated last."""
+    old = rows.get(row["id"])
+    if old is None or (row["when"] and (not old["when"] or row["when"] > old["when"])):
+        rows[row["id"]] = row
+
+
+def g_boundary(doc):
+    """The compaction boundary of a get_session result (None when the session never compacted)."""
+    boundary = get_in(doc, "ccr", "external_metadata", "context_usage", "after_boundary")
+    boundary = boundary or get_in(doc, "external_metadata", "context_usage", "after_boundary")
+    return boundary if isinstance(boundary, str) and EID.match(boundary) else None
+
+
 def load(path, notes):
     """Sessions and event pages saved under path: (rows, pages) with pages[id][series] = [(page, items, more)]."""
     budget, rows, pages = {"files": 0, "bytes": 0}, {}, {}
@@ -310,8 +332,8 @@ def load(path, notes):
             row = session_row(raw) if isinstance(raw, dict) else None
             if row is None:
                 bump(notes, "session rows without a valid id")
-            elif row["id"] not in rows or (row["when"] and (not rows[row["id"]]["when"] or row["when"] > rows[row["id"]]["when"])):
-                rows[row["id"]] = row
+            else:
+                add_row(rows, row)
     base = os.path.join(path, "events")
     for sid in listing(base) if is_dir(base) else []:
         folder = os.path.join(base, sid)
@@ -325,10 +347,7 @@ def load(path, notes):
                 continue
             series, number = found.group(1), int(found.group(2))
             if series == "G":  # get_session: the boundary (None when the session never compacted), and the row if the listing lacks it
-                boundary = get_in(doc, "ccr", "external_metadata", "context_usage", "after_boundary")
-                boundary = boundary or get_in(doc, "external_metadata", "context_usage", "after_boundary")
-                boundary = boundary if isinstance(boundary, str) and EID.match(boundary) else None
-                pages.setdefault(sid, {}).setdefault("G", []).append((number, [], False, boundary))
+                pages.setdefault(sid, {}).setdefault("G", []).append((number, [], False, g_boundary(doc)))
                 row = session_row(doc) if sid not in rows and isinstance(doc, dict) else None
                 if row and row["id"] == sid:
                     rows[sid] = row
@@ -587,18 +606,194 @@ def config_of(doc):
 
 # ---- this session's transcript ----
 
-def transcript_paths(spec):
-    """[(path, main)] of this session: auto finds its main file and its subagent files under HOME; a PATH counts only when its
-    name is the session's own. Only the main file feeds this session's events."""
+def transcript_paths(spec, notes):
+    """[(path, main)] of this session: auto finds its main file and its subagent files under HOME, each resolved under the real
+    path of the projects folder (a link out of it is refused); a PATH counts only when its name is the session's own. Only the
+    main file feeds this session's events."""
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if not UUID.fullmatch(sid):
         return []
     if spec != "auto":
         return [(spec, True)] if os.path.basename(spec) == sid + ".jsonl" else []
-    base = os.path.join(glob.escape(os.path.expanduser("~")), ".claude", "projects")
-    main = sorted(glob.glob(os.path.join(base, "*", sid + ".jsonl")))
-    subs = sorted(glob.glob(os.path.join(base, "*", sid, "subagents", "agent-*.jsonl")))
-    return [(path, True) for path in main] + [(path, False) for path in subs]
+    base = os.path.join(os.path.expanduser("~"), ".claude", "projects")
+    real = os.path.realpath(base)
+    main = sorted(glob.glob(os.path.join(glob.escape(base), "*", sid + ".jsonl")))
+    subs = sorted(glob.glob(os.path.join(glob.escape(base), "*", sid, "subagents", "agent-*.jsonl")))
+    kept = []
+    for path, is_main in [(p, True) for p in main] + [(p, False) for p in subs]:
+        resolved, rel = os.path.realpath(path), os.path.relpath(path, base)  # kept only when no part below the folder is a link
+        if resolved == os.path.join(real, rel):
+            kept.append((resolved, is_main))
+        else:
+            bump(notes, "transcript files behind a link or outside the projects folder (not read)")
+    return kept
+
+
+def series_of(kinds, after):
+    """The series of a list_events call by its kinds and cursor: U (user), B (user after a boundary), R (results), A (assistant)."""
+    if kinds == ("user",):
+        return "B" if after else "U"
+    if kinds == tuple(sorted(RESULT_KINDS)):
+        return "R"
+    return "A" if kinds == ("assistant",) else None
+
+
+def page_edges(node, items, ident):
+    """(first, last) ids of a page: as the envelope names them, else the ids of its first and last items."""
+    first, last = node.get("first_id"), node.get("last_id")
+    if not isinstance(first, str) and items:
+        first = ident(items[0])
+    if not isinstance(last, str) and items:
+        last = ident(items[-1])
+    return (first if isinstance(first, str) else None), (last if isinstance(last, str) else None)
+
+
+def ident_of(tool, raw):
+    """The id of one listed row (list_sessions) or one event (list_events), or None."""
+    if tool == "list_sessions":
+        row = session_row(raw) if isinstance(raw, dict) else None
+        return row["id"] if row else None
+    found = event(raw, {}) if isinstance(raw, dict) else None
+    return found[2] if found else None
+
+
+def envelope_of(text):
+    """The JSON object at the first {"ccr" (else the first {"; pretty-printed JSON has whitespace after its brace), or None."""
+    at = ENVELOPE.search(text) or OBJECT.search(text)
+    if at is None:
+        return None
+    try:
+        doc = json.JSONDecoder().raw_decode(text, at.start())[0]
+    except (ValueError, RecursionError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+class Harvest:
+    """The results of this session's own list_events, get_session and list_sessions calls, paired with their calls by id. The newest
+    result of a key (tool, session, kinds, before_id, after_id) wins. A spilled result is read only from this session's tool-results."""
+
+    def __init__(self, sid, notes):
+        self.sid, self.notes = sid, notes
+        self.projects = os.path.realpath(os.path.join(os.path.expanduser("~"), ".claude", "projects"))
+        self.pending, self.best, self.seq = {}, {}, 0
+
+    def feed(self, item):
+        """Pair the calls and results of one transcript line with their ids."""
+        body = get_in(item, "message", "content")
+        when = parse_ts(item.get("timestamp"))
+        for part in body[:200] if isinstance(body, list) else []:
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") == "tool_use":
+                name, uid = part.get("name"), part.get("id")
+                if isinstance(name, str) and isinstance(uid, str) and name.startswith("mcp__") and name.endswith(HARVEST) \
+                        and len(self.pending) < MAX_PENDING:
+                    self.pending[uid] = (name, part.get("input"), when)
+            elif part.get("type") == "tool_result":
+                uid = part.get("tool_use_id")
+                if isinstance(uid, str) and uid in self.pending:
+                    name, args, asked = self.pending.pop(uid)
+                    self.store(name, args, when or asked, part.get("content"))
+
+    def store(self, name, args, when, content):
+        if not isinstance(args, dict):
+            return
+        tool = name[name.rfind("__") + 2:]
+        sid = args.get("session_id") if isinstance(args.get("session_id"), str) else None
+        kinds = args.get("kinds")
+        kinds = tuple(sorted(k for k in kinds if isinstance(k, str))) if isinstance(kinds, list) else ()
+        before = args.get("before_id") if isinstance(args.get("before_id"), str) else None
+        after = args.get("after_id") if isinstance(args.get("after_id"), str) else None
+        if tool == "list_sessions":  # a listing's scope (mine, children, filters) is part of its key; only paging args are not
+            sid = json.dumps({k: v for k, v in args.items() if k not in ("limit", "after_id", "before_id")}, sort_keys=True)[:2000]
+        if sid is None:
+            return
+        key = (tool, sid, kinds, before, after)
+        self.seq += 1
+        order = (when or FLOOR, self.seq)
+        if key in self.best and self.best[key][0] > order:
+            return
+        doc = self.decode(content)
+        if doc is None:
+            bump(self.notes, "harvested results that are not JSON or are not read")
+            return
+        got = {"when": when, "items": [], "more": False, "first": None, "last": None, "boundary": None, "row": None}
+        if tool == "get_session":
+            got["boundary"], got["row"] = g_boundary(doc), session_row(doc)
+        else:
+            paged = page_items(doc)
+            if paged is None:
+                bump(self.notes, "harvested results with an unknown shape")
+                return
+            got["items"], got["more"] = paged
+            node = doc.get("ccr") if isinstance(doc.get("ccr"), dict) else doc
+            got["first"], got["last"] = page_edges(node, got["items"], lambda raw: ident_of(tool, raw))
+        self.best[key] = (order, got)
+
+    def decode(self, content):
+        """The JSON envelope of a result: inline first. Only when the inline text holds none, and the text before its first brace names
+        a spilled file, is that file read: a JSON array of text blocks, or a bare envelope."""
+        if isinstance(content, list):
+            text = "\n".join(p["text"] for p in content if isinstance(p, dict) and isinstance(p.get("text"), str))
+        else:
+            text = content if isinstance(content, str) else ""
+        doc = envelope_of(text)
+        if doc is not None:
+            return doc
+        brace = text.find("{")
+        found = SPILLED.search(text, 0, brace if brace >= 0 else len(text))
+        if not found:
+            return None
+        body = self.spilled(found.group(1))
+        if body is None:
+            return None
+        try:
+            blocks = json.loads(body)
+        except (ValueError, RecursionError):
+            blocks = None
+        if isinstance(blocks, list):  # Claude Code keeps a too-large result as [{"type": "text", "text": ...}]
+            body = "\n".join(b["text"] for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str))
+        return envelope_of(body)
+
+    def spilled(self, path):
+        """The text of a spilled result, when its real path is a regular file of up to 8 MiB inside this session's tool-results."""
+        real = os.path.realpath(path)
+        try:
+            parts = os.path.relpath(real, self.projects).split(os.sep)
+        except ValueError:
+            parts = [os.pardir]
+        if parts[0] == os.pardir or len(parts) < 4 or parts[1] != self.sid or parts[2] != "tool-results":
+            bump(self.notes, "spilled results outside this session's tool-results (not read)")
+            return None
+        try:
+            fd = os.open(real, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0))
+        except OSError:
+            bump(self.notes, "spilled results that could not be opened (not read)")
+            return None
+        try:
+            info = os.fstat(fd)
+            if info.st_mode & 0o170000 != REG or info.st_size > MAX_FILE:
+                bump(self.notes, "spilled results that are not regular files of 8 MiB or less (not read)")
+                return None
+            data, size = [], 0
+            while size <= MAX_FILE:
+                block = os.read(fd, 1 << 20)
+                if not block:
+                    break
+                data.append(block)
+                size += len(block)
+        except OSError:
+            bump(self.notes, "spilled results that could not be read (not read)")
+            return None
+        finally:
+            os.close(fd)
+        return b"".join(data)[:MAX_FILE].decode("utf-8", "replace")
+
+    def lookup(self, tool, sid=None, kinds=(), before=None, after=None):
+        """The newest harvested result of one call's key, or None."""
+        hit = self.best.get((tool, sid, tuple(sorted(kinds)), before, after))
+        return hit[1] if hit else None
 
 
 def transcript_lines(fd, notes, budget):
@@ -630,8 +825,9 @@ def transcript_lines(fd, notes, budget):
         yield carry
 
 
-def own_line(raw, start, now, notes, seen, events):
-    """A line's timestamp (None when it has none or is not JSON). A user line in the window that is not a side chain is an event, once per uuid."""
+def own_line(raw, start, now, notes, seen, events, harvest=None):
+    """A line's timestamp (None when it has none or is not JSON). A user line in the window that is not a side chain is an event, once per uuid.
+    Every line also goes to the harvest, which pairs this session's calls with their results."""
     if not raw.strip():
         return None
     try:
@@ -642,6 +838,8 @@ def own_line(raw, start, now, notes, seen, events):
     if not isinstance(item, dict):
         bump(notes, "transcript lines that are not valid JSON")
         return None
+    if harvest is not None:
+        harvest.feed(item)
     when = parse_ts(item.get("timestamp"))
     if when is None:
         return None
@@ -659,10 +857,11 @@ def own_line(raw, start, now, notes, seen, events):
 
 
 def own_transcript(spec, start, now, notes):
-    """(found, events, first, files) of this session's transcript. events: its user lines in the window; first: the earliest
-    timestamp read. A file that is not regular, is older than the window or is over a cap is not read."""
+    """(found, events, first, files, harvest) of this session's transcript. events: its user lines in the window; first: the earliest
+    timestamp read; harvest: the results of its list calls. A file that is not regular, is older than the window or is over a cap is not read."""
     budget, found, events, seen, first, files = {"bytes": 0}, False, [], set(), None, 0
-    for number, (path, main) in enumerate(transcript_paths(spec)):
+    harvest = Harvest(os.environ.get("CLAUDE_CODE_SESSION_ID", ""), notes)
+    for number, (path, main) in enumerate(transcript_paths(spec, notes)):
         if number >= MAX_TRANSCRIPTS:
             bump(notes, "transcript files over the 64 file cap")
             break
@@ -675,18 +874,20 @@ def own_transcript(spec, start, now, notes):
             info = os.fstat(fd)
             if info.st_mode & 0o170000 != REG:
                 bump(notes, "transcript files that are not regular files")
+            elif info.st_nlink > 1:  # a hard link can name another session's transcript
+                bump(notes, "transcript files that are hard links (not read)")
             elif info.st_mtime >= start.timestamp():
                 found, files = found or main, files + 1
                 sink, dedupe = (events, seen) if main else ([], set())  # a subagent file is read for its lines, never for events
                 for raw in transcript_lines(fd, notes, budget):
-                    when = own_line(raw, start, now, notes, dedupe, sink)
+                    when = own_line(raw, start, now, notes, dedupe, sink, harvest)
                     if main and when is not None and (first is None or when < first):
                         first = when
         except OSError:
             bump(notes, "transcript files that could not be read")
         finally:
             os.close(fd)
-    return found, events, first, files
+    return found, events, first, files, harvest
 
 
 # ---- arguments ----
@@ -765,6 +966,130 @@ def plan(rows, start, selves, cap, hide=frozenset()):
     return first, len(out) - len(keep)
 
 
+def harvest_rows(harvest, rows, notes):
+    """The rows of the listings and the get_session rows harvested from the transcript, one per session."""
+    for (tool, sid, _, _, _), (_, got) in (harvest.best.items() if harvest else ()):
+        if tool == "list_sessions":
+            for raw in got["items"]:
+                row = session_row(raw) if isinstance(raw, dict) else None
+                if row is None:
+                    bump(notes, "session rows without a valid id")
+                else:
+                    add_row(rows, row)
+        elif tool == "get_session" and got["row"] and got["row"]["id"] == sid and sid not in rows:
+            rows[sid] = got["row"]
+
+
+def harvest_pages(harvest, pages, notes):
+    """The event pages and get_session boundaries harvested from the transcript, in the shape load gives saved pages. Each series
+    is chained from its first page by before_id = first_id; a page off the chain is counted under Not read."""
+    groups = {}
+    for (tool, sid, kinds, before, after), (_, got) in (harvest.best.items() if harvest else ()):
+        if tool == "get_session":
+            pages.setdefault(sid, {}).setdefault("G", []).append((1, [], False, got["boundary"]))
+        elif tool == "list_events" and series_of(kinds, after):
+            series = series_of(kinds, after)
+            groups.setdefault((sid, series), {})[after if series == "B" else before] = got
+    for (sid, series), group in groups.items():
+        out = pages.setdefault(sid, {}).setdefault(series, [])
+        if series == "B":
+            out += [(n, got["items"], got["more"], None) for n, got in enumerate(group.values(), 1)]
+            continue
+        cur, n, seen, base = group.get(None), 0, set(), max((p[0] for p in out), default=0)
+        while cur is not None and id(cur) not in seen:
+            seen.add(id(cur))
+            n += 1
+            out.append((base + n, cur["items"], cur["more"], None))
+            cur = group.get(cur["first"]) if cur["first"] else None
+        if len(seen) < len(group):
+            bump(notes, "harvested event pages not on a page chain", len(group) - len(seen))
+
+
+def oldest(items):
+    """The earliest event time of a page, or None."""
+    times = []
+    for raw in items:
+        found = event(raw, {}) if isinstance(raw, dict) else None
+        if found:
+            times.append(found[1])
+    return min(times) if times else None
+
+
+def row_time(raw):
+    row = session_row(raw) if isinstance(raw, dict) else None
+    return row["when"] if row else None
+
+
+def fresh(got, updated):
+    """A harvested result counts when it is later than the row's last update; a row with no update time takes any result."""
+    if got is None:
+        return False
+    return updated is None or (got["when"] is not None and got["when"] > updated)
+
+
+def listing_calls(harvest, now, start):
+    """The list_sessions calls still to make: page 1 unless one was harvested within an hour of now; then the next page while the
+    last one has more and at least one row was updated in the window, 10 pages at most."""
+    base = {"mine": True, "limit": 100}
+    head = harvest.lookup("list_sessions", LISTING_SCOPE) if harvest else None
+    if head is None or head["when"] is None or head["when"] < now - FRESH:
+        return [base]
+    cur, n = head, 1
+    while cur["more"] and n < LISTING_PAGES and any((row_time(raw) or FLOOR) >= start for raw in cur["items"]):
+        if cur["last"] is None:
+            return []
+        nxt = harvest.lookup("list_sessions", LISTING_SCOPE, after=cur["last"])
+        if nxt is None:
+            return [dict(base, after_id=cur["last"])]
+        cur, n = nxt, n + 1
+    return []
+
+
+def event_walk(harvest, sid, kinds, updated, cap, limit, start):
+    """The args of the next list_events call of one series, or None when it is done: page 1 while it is not fresh; then page k+1
+    while page k has more, its oldest event is in the window, and k is under the cap."""
+    base = {"session_id": sid, "kinds": list(kinds), "limit": limit}
+    cur = harvest.lookup("list_events", sid, kinds) if harvest else None
+    if not fresh(cur, updated):
+        return base
+    pages = 1
+    while cur["more"] and pages < cap:  # an empty page (a filter that matched nothing) still has older pages: first_id is the whole page's
+        older = oldest(cur["items"])
+        if (cur["items"] and (older is None or older < start)) or cur["first"] is None:
+            break
+        nxt = harvest.lookup("list_events", sid, kinds, cur["first"])
+        if nxt is None:
+            return dict(base, before_id=cur["first"])
+        cur, pages = nxt, pages + 1
+    return None
+
+
+def session_calls(why, r, saved_g, harvest, start):
+    """(tool, args) of the calls one session still needs: its event pages, then its boundary or its get_session."""
+    sid, updated, out = r["id"], r["when"], []
+    dispatch = why in ("pinned", "dispatcher") and not r["parent"]  # a child's messages and summary are its dispatcher's
+    stalled_child = bool(r["parent"]) and stalled(r)  # a child dispatcher that is stalled also gets its results and its last words
+
+    def want(tool, args):
+        if args is not None:
+            out.append((tool, args))
+    if why == "hand-started" or dispatch:
+        want("list_events", event_walk(harvest, sid, USER_KINDS, updated, 2 if why == "hand-started" else DEEP_PAGES, 100, start))
+    if dispatch:
+        got_g = harvest.lookup("get_session", sid) if harvest else None
+        boundary = r["boundary"] or (got_g["boundary"] if got_g else None) or next((p[3] for p in saved_g or [] if p[3]), None)
+        if boundary:
+            if not fresh(harvest.lookup("list_events", sid, USER_KINDS, None, boundary) if harvest else None, updated):
+                want("list_events", {"session_id": sid, "after_id": boundary, "kinds": list(USER_KINDS), "limit": 3})
+        elif not saved_g and not fresh(got_g, updated):  # no boundary, and no get_session read yet: read it, then run calls again
+            want("get_session", {"session_id": sid})
+    if why not in ("pinned", "dispatcher") or stalled_child:
+        want("list_events", event_walk(harvest, sid, RESULT_KINDS, updated, 1, 100, start))
+    if why in ("blocked", "failed") or stalled_child:
+        want("list_events", event_walk(harvest, sid, ["assistant"], updated, 1, 5, start))
+    return out
+
+
 def calls(args):
     found = parse_args(args, (), ("--days", "--hours", "--self", "--max-sessions", "--now", "--transcript"), ("--pin",))
     span = window(found[1]) if found else None
@@ -772,34 +1097,20 @@ def calls(args):
     ids = ([found[1]["--self"]] if found and "--self" in found[1] else []) + (found[1].get("--pin", []) if found else [])
     if not found or not span or not cap or not all(SID.match(i) for i in ids):
         return usage()
-    path, opts, notes, hide = found[0], found[1], {}, set()
+    path, opts, notes, hide, harvest = found[0], found[1], {}, set(), None
     if "--transcript" in opts:  # with a transcript, this session is read from it: calls prints nothing for it
-        if not own_transcript(opts["--transcript"], span[1], span[0], notes)[0]:
+        own = own_transcript(opts["--transcript"], span[1], span[0], notes)
+        if not own[0]:
             sys.stderr.write("ERR:no transcript of this session\n")
             return 3
-        hide = {opts["--self"]} if "--self" in opts else set()
-    rows, pages = load(path, notes)
+        harvest, hide = own[4], ({opts["--self"]} if "--self" in opts else set())
+    rows, saved = load(path, notes)
+    harvest_rows(harvest, rows, notes)
     first, skipped = plan(rows, span[1], list(dict.fromkeys(ids)), cap, hide)
-    out = []
+    out = [json.dumps({"why": "listing", "title": "", "tool": "list_sessions", "args": a}) for a in listing_calls(harvest, span[0], span[1])]
     for why, r in first:
-        def add(series, tool, args, count):
-            out.append(json.dumps({"why": why, "title": scrub(clean(r["title"], 200))[:50], "tool": tool, "args": args,
-                                   "save": os.path.join(path, "events", r["id"], series + "-1.json"), "pages": count}))
-        ask = {"session_id": r["id"]}
-        stalled_child = bool(r["parent"]) and stalled(r)  # a child dispatcher that is stalled also gets its results and its last words
-        if why == "hand-started" or (why in ("pinned", "dispatcher") and not r["parent"]):  # owner_messages skips child sessions
-            add("U", "list_events", dict(ask, kinds=USER_KINDS, limit=100), 2 if why == "hand-started" else DEEP_PAGES)
-        if why in ("pinned", "dispatcher") and not r["parent"]:  # a child's summary is its dispatcher's
-            g_pages = pages.get(r["id"], {}).get("G", [])
-            boundary = r["boundary"] or next((p[3] for p in g_pages if p[3]), None)
-            if boundary:
-                add("B", "list_events", dict(ask, after_id=boundary, kinds=USER_KINDS, limit=3), 1)
-            elif not g_pages:  # no boundary in the row, and no get_session page read yet: read it, then run calls again
-                add("G", "get_session", ask, 1)
-        if why not in ("pinned", "dispatcher") or stalled_child:
-            add("R", "list_events", dict(ask, kinds=RESULT_KINDS, limit=100), 1)
-        if why in ("blocked", "failed") or stalled_child:
-            add("A", "list_events", dict(ask, kinds=["assistant"], limit=5), 1)
+        for tool, call_args in session_calls(why, r, saved.get(r["id"], {}).get("G"), harvest, span[1]):
+            out.append(json.dumps({"why": why, "title": scrub(clean(r["title"], 200))[:50], "tool": tool, "args": call_args}))
     if skipped:
         out.append("skipped %d" % skipped)
     emit(out)
@@ -1006,14 +1317,17 @@ def report(args):
     path, opts, notes = found[0], found[1], {}
     root, public, start, now = opts.get("--root", "."), "--public" in opts, span[1], span[0]
     rows, pages = load(path, notes)
-    if not rows and not pages:
-        bump(notes, "!no session listing was given (Codex has none): nothing about sessions was read")
     self_id = opts.get("--self")
     own = own_transcript(opts["--transcript"], start, now, notes) if "--transcript" in opts else None
     if own is not None and not own[0]:
         bump(notes, "!this session's transcript was not found")
     elif own is not None and own[2] and own[2] > start:
         bump(notes, "!this session's transcript starts at %s UTC" % minute(own[2]))
+    harvest = own[4] if own is not None else None
+    harvest_rows(harvest, rows, notes)
+    harvest_pages(harvest, pages, notes)
+    if not rows and not pages:
+        bump(notes, "!no session listing was given (Codex has none): nothing about sessions was read")
     own_read = bool(own and own[0])
     if own_read:
         rows.setdefault(self_id, pinned_row(self_id))
@@ -1082,8 +1396,8 @@ def report(args):
                      code(c[0] if public else (c[0] + ": " + c[1] + " " + c[2]).strip(": ")) if c else code("not stalled (%s)" % (r["bucket"] or "unknown"))]
                     for i, (r, c) in enumerate(hand)], limit)
     lines += table("Prompts", ["Prompt", "Times", "Hook allows", "Fix class"], [[code(p[0]), str(p[1]), p[2], p[3]] for p in prompts], limit)
-    if baseline is not None:
-        lines += table("Baseline", ["Name", "Task", "Times", "Last"], baseline, limit)
+    if baseline is not None:  # every entry (at most 30) is shown; an entry past the cap is counted under Not read
+        lines += table("Baseline", ["Name", "Task", "Times", "Last"], baseline, BASELINE_MAX)
     lines += [counts_of(root), "", "Not read:"] + ["- " + k for k in unread + [CONSTANT[1:]]] + ["", "</details>"]
     emit([safe_line(x) for x in lines])
     return 0

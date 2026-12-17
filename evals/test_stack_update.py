@@ -190,7 +190,7 @@ class BehindTest(unittest.TestCase):
 
     def test_behind_line_counts_versions_and_waiting_steps(self):
         self.set_recorded("0.4.0")
-        self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\nbehind 4 versions, 1 step waiting\n"))  # 0.5.0, 0.5.1, 0.6.0 and 0.7.0 follow 0.4.0
+        self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\nbehind 5 versions, 1 step waiting\n"))  # 0.5.0, 0.5.1, 0.6.0, 0.6.1 and 0.7.0 follow 0.4.0
 
     def test_no_line_when_current(self):
         self.set_recorded("0.7.0")
