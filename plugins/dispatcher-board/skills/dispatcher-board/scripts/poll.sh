@@ -63,7 +63,7 @@ repo_ok() { local o=${1%%/*} n=${1#*/}; [[ $1 =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]
 RINFO=$("$GH" api "$R" </dev/null 2>&1) && RC=0 || RC=$?
 if [ "$RC" = 0 ]; then
   FULL=$(jq -r '.full_name // ""' <<<"$RINFO" 2>/dev/null)
-  if [ "${FULL,,}" != "${REPO,,}" ]; then
+  if [ "$(tr A-Z a-z <<<"$FULL")" != "$(tr A-Z a-z <<<"$REPO")" ]; then
     if repo_ok "$FULL"; then echo "ERR:moved $FULL"; else echo "ERR:moved ?"; fi
     exit 0
   fi
@@ -141,7 +141,7 @@ OPEN=$(gh_get --paginate "$R/issues?state=open&per_page=100" | jq -sc --argjson 
   add // [] | {all: [.[].number],
     issues: [.[] | select(.pull_request | not) | select(.number != $b)
       | {n: .number, deps: [(.body // "") | match("depends on[^\n]*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber],
-         held: ((.labels // []) | map(.name) | contains([$hl])), refs: held_refs}]}')
+         held: any((.labels // [])[]; .name == $hl), refs: held_refs}]}')
 jq -r '.issues[].n' <<<"$OPEN" | while read -r n; do
   jq -e --argjson n "$n" '.known // [] | index($n)' <<<"$S" >/dev/null || echo "NEW:$n"
 done
@@ -194,6 +194,10 @@ held_release() { # issue, not_before ("" for none), refs as a JSON array of toke
       '!') ok=0;;
       *'#'*)
         rp=${ref%#*}; num=${ref##*#}
+        if [ "$(tr A-Z a-z <<<"$rp")" = "$(tr A-Z a-z <<<"$REPO")" ]; then
+          [ "$(gh_get "$R/issues/$num" | jq -r .state)" = closed ] || ok=0
+          continue
+        fi
         if out=$(gh_try "repos/$rp/issues/$num") && st=$(jq -r '.state // ""' <<<"$out" 2>/dev/null) && [ -n "$st" ]; then
           [ "$st" = closed ] || ok=0
         else

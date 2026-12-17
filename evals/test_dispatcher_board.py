@@ -352,6 +352,24 @@ class HeldAcrossRepos(PollCase):
         self.set_state(state)
         self.assertFalse([x for x in self.poll() if x.startswith("UNREADABLE")])
 
+    def test_a_label_that_only_contains_held_is_not_the_held_label(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "closed"}
+        self.open_list({"number": 40, "labels": [{"name": "unheld"}], "body": "Held: other/lib#5"})
+        out = self.poll()
+        self.assertFalse([x for x in out if x.startswith(("UNHOLD", "UNREADABLE"))])
+        self.assertFalse([a for a in self.paths() if a == "repos/other/lib/issues/5"])
+
+    def test_same_repository_link_that_cannot_be_read_is_an_error_line_not_unreadable(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Held: example/app#999"})
+        out = self.poll()
+        self.assertIn("ERR:gh repos/example/app/issues/999", out)
+        self.assertFalse([x for x in out if x.startswith("UNREADABLE")])
+        self.open_list({"number": 40, "labels": [{"name": "held"}],
+                        "body": "Held: https://github.com/Example/App/issues/999"})
+        out = self.poll()
+        self.assertIn("ERR:gh repos/example/app/issues/999", out)
+        self.assertFalse([x for x in out if x.startswith("UNREADABLE")])
+
     def test_hostile_refs_in_held_lines_are_ignored_and_never_read(self):
         self.open_list({"number": 40, "labels": [{"name": "held"}],
                         "body": "Held: ../x#1 o/r#0 o/r#12345678 o\u0001/r#5"})
