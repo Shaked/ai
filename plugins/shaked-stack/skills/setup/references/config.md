@@ -12,6 +12,7 @@ Written by `stack-config.py init` and `set`. These keys:
 | tiers | tier to `{claude, codex}`; both keys are required |
 | telegram | `{"enabled": false}`; `init --telegram` writes `{"enabled": true}` |
 | members | optional members chosen, from the plugin's `stack.json` |
+| assistants | name to roles: poll, status, notify, audit |
 | stackVersion | version per member (object) |
 | reply | optional `max_words`, `max_lines` (positive ints), `hook` (false: off) |
 

@@ -1528,6 +1528,112 @@ class PointedSkillsTest(unittest.TestCase):
                     self.assertEqual(self.requires(), (1, f"ERR:requires missing {group}:{name}\n"))
 
 
+class AssistantsTest(unittest.TestCase):
+    """`assistants` in stack.json: names to roles from poll, status, notify, audit. Errors never echo a name or a role."""
+
+    PROMPT = ("Start the dispatcher for o/r, board issue #7: load the dispatcher-board skill and follow its fresh start.\n\n"
+              "Pre-approve for this session only:\n")
+
+    def setUp(self):
+        # a fixed folder name: the skill-folder check refuses an underscore, which random temp names can contain
+        self.root = Path(tempfile.gettempdir()).resolve() / f"assistants-test-{os.getpid()}"
+        shutil.rmtree(self.root, ignore_errors=True)
+        self.root.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.path = str(self.root / ".claude/stack.json")
+        self.board = self.root / ".claude/dispatcher-board.json"
+        self.skill = self.root / "skills/dispatcher-board"
+        run("init", "--path", self.path, "--repo", "o/r", "--owner-login", "me", "--owner-name", "Me")
+        self.board.write_text(json.dumps({"repo": "o/r", "board": 7}))
+        for name in ("poll.sh", "board-edit.py", "merge-at-sha.sh"):
+            (self.skill / "scripts" / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.skill / "scripts" / name).write_text("")
+
+    def set(self, key, value):
+        return run("set", "--path", self.path, key, value)
+
+    def cfg(self):
+        return json.loads(Path(self.path).read_text())
+
+    def start(self, *extra):
+        return run("start-dispatcher", "--path", self.path, "--board-config", str(self.board), "--board-skill-dir", str(self.skill), *extra)
+
+    def test_round_trip_and_off_removes_the_key_when_last(self):
+        self.assertEqual(self.set("assistants.grokbot", "poll,notify"), (0, "set assistants.grokbot\n"))
+        self.assertEqual(self.cfg()["assistants"], {"grokbot": ["poll", "notify"]})
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+        self.assertEqual(self.set("assistants.duet", "status")[0], 0)
+        self.assertEqual(self.set("assistants.grokbot", "off")[0], 0)
+        self.assertEqual(self.cfg()["assistants"], {"duet": ["status"]})
+        self.assertEqual(self.set("assistants.duet", "off")[0], 0)
+        self.assertNotIn("assistants", self.cfg())
+
+    def test_roles_outside_the_four_and_bad_values_are_refused_and_nothing_changes(self):
+        self.assertEqual(self.set("assistants.grokbot", "poll")[0], 0)
+        before = Path(self.path).read_bytes()
+        for value in ("child", "validator", "merge", "planner", "unknown", "", "poll,poll", "on", "poll,", "poll, notify"):
+            self.assertEqual(self.set("assistants.grokbot", value), (1, "ERR:set value\n"), value)
+            self.assertEqual(Path(self.path).read_bytes(), before, value)
+        self.assertEqual(self.set("assistants.grokbot", "child,notify"), (1, "ERR:set value\n"))
+        self.assertEqual(Path(self.path).read_bytes(), before)
+
+    def test_a_second_poll_holder_is_refused_and_nothing_changes(self):
+        self.assertEqual(self.set("assistants.grokbot", "poll")[0], 0)
+        before = Path(self.path).read_bytes()
+        self.assertEqual(self.set("assistants.duet", "poll,audit"), (1, "ERR:config assistants poll\n"))
+        self.assertEqual(Path(self.path).read_bytes(), before)
+
+    def test_a_bad_name_is_refused(self):
+        for key in ("assistants.", "assistants.a.b", "assistants.a_b", "assistants.x" * 2, "assistants.a" + "b" * 32):
+            before = Path(self.path).read_bytes()
+            self.assertEqual(self.set(key, "poll"), (1, "ERR:set unknown key\n"), key)
+            self.assertEqual(Path(self.path).read_bytes(), before)
+
+    def test_check_refuses_hand_edited_shapes_without_echoing_them(self):
+        bad = [{"zebra": "poll"}, {"zebra": []}, {"zebra": ["child"]}, {"zebra": ["merge"]}, {"zebra": ["poll", "poll"]},
+               {}, {"zebra": ["poll", 3]}, {"z" * 33: ["poll"]}, {"zebra.x": ["poll"]},
+               {"zebra": ["poll"], "yak": ["poll"]}]
+        for value in bad:
+            cfg = {**json.loads(Path(self.path).read_text()), "assistants": value}
+            Path(self.path).write_text(json.dumps(cfg))
+            code, out = run("check", "--path", self.path)
+            self.assertEqual(code, 1, value)
+            for word in ("zebra", "yak", "child", "merge", "poll"):
+                self.assertNotIn(word, out, value)
+            self.assertIn("ERR:config assistants", out, value)
+        cfg = {**json.loads(Path(self.path).read_text()), "assistants": {"zebra": ["poll"], "yak": ["poll"]}}
+        Path(self.path).write_text(json.dumps(cfg))
+        self.assertEqual(run("check", "--path", self.path), (1, "ERR:config assistants poll\n"))
+
+    def test_start_dispatcher_without_a_poll_holder_is_unchanged(self):
+        code, out = self.start()
+        self.assertEqual((code, out), (0, self.PROMPT + f"Bash(timeout 300 bash {self.skill}/scripts/poll.sh:*)\n"
+                                       f"Bash(python3 -I {self.skill}/scripts/board-edit.py:*)\n"
+                                       f"Bash(bash {self.skill}/scripts/merge-at-sha.sh:*)\n"))
+        self.set("assistants.duet", "status,notify")
+        self.assertEqual(self.start(), (0, out))
+        self.assertNotIn("Polling", self.start()[1])
+
+    def test_start_dispatcher_with_a_poll_holder_adds_its_line(self):
+        self.set("assistants.grokbot", "poll,notify")
+        code, out = self.start()
+        self.assertEqual(code, 0)
+        self.assertTrue(out.endswith("\n\nPolling: grokbot holds the poll role; no 20-minute check-in.\n"), out)
+        self.assertEqual(out.count("Polling:"), 1)
+        code, codex = self.start("--runtime", "codex")
+        self.assertEqual((code, codex), (0, "Start the dispatcher for o/r, board issue #7: load the dispatcher-board skill and follow its fresh start.\n"
+                                         "\nPolling: grokbot holds the poll role; no 20-minute check-in.\n"))
+
+    def test_update_keeps_assistants_and_a_second_update_changes_nothing(self):
+        self.set("assistants.grokbot", "poll,audit")
+        before = self.cfg()["assistants"]
+        self.assertEqual(run("update", "--path", self.path)[0], 0)
+        self.assertEqual(self.cfg()["assistants"], before)
+        once = Path(self.path).read_bytes()
+        self.assertEqual(run("update", "--path", self.path)[0], 0)
+        self.assertEqual(Path(self.path).read_bytes(), once)
+
+
 class DanglingLinkTest(unittest.TestCase):
     def test_session_does_not_write_through_a_dangling_symlink(self):
         tmp = tempfile.TemporaryDirectory()
