@@ -80,7 +80,8 @@ class UpdateTest(unittest.TestCase):
         code, out = self.update()
         self.assertEqual(code, 0, out)
         self.assertIn("shaked-stack 0.5.0\nHosts: run `setup update` once to record stackVersion", out)
-        self.assertNotIn("dispatcher-board", out)  # never recorded: only the steps after its first entry
+        self.assertNotIn("dispatcher-board 0.6.0", out)  # never recorded: the first entry is not a step
+        self.assertIn("dispatcher-board 0.7.0\nHosts: nothing to do", out)  # the step after it
         self.assertTrue((self.root / ".claude/rules/stack-models.md").is_file())
         settings = json.loads((self.root / ".claude/settings.json").read_text())
         self.assertIs(settings["enabledPlugins"]["shaked-stack@shaked-plugins"], True)

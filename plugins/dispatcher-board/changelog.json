@@ -5,6 +5,11 @@
       "version": "0.6.0",
       "summary": "Changelog starts at this version. MAX_FIX_ROUNDS defaults to 1; pr-counts.py reports a branch's size.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.7.0",
+      "summary": "poll prints STACK:behind <n> at most once per stack_check_hours (default 24) when the host is behind the stack.",
+      "hosts": "nothing to do"
     }
   ]
 }
