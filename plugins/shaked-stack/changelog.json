@@ -32,6 +32,11 @@
       "hosts": "nothing to do"
     },
     {
+      "version": "0.7.1",
+      "summary": "audit calls and report read nothing dated after --now: events, rows and transcript lines after it are not counted, and a page cut is not dated after it.",
+      "hosts": "nothing to do"
+    },
+    {
       "version": "0.8.0",
       "summary": "set repo changes the repository in stack.json and in the dispatcher board config; init and set repo print one APPS line (repo, board, members, stackVersion) for the apps list.",
       "hosts": "nothing to do"
