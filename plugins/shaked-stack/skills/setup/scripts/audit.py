@@ -830,8 +830,8 @@ def transcript_lines(fd, notes, budget):
 
 def own_line(raw, start, now, notes, seen, events, harvest=None):
     """A line's timestamp (None when it has none, is not JSON or is after now). A user line in the window that is not a side chain is an
-    event, once per uuid. A line dated after now is not read at all. Every other line also goes to the harvest, which pairs this
-    session's calls with their results."""
+    event, once per uuid. A line dated after now is not read as an event. Every line goes to the harvest, which pairs this session's
+    calls with their results, so a call logged after now is not asked again; what the harvest holds is bounded where it is read."""
     if not raw.strip():
         return None
     try:
@@ -843,7 +843,7 @@ def own_line(raw, start, now, notes, seen, events, harvest=None):
         bump(notes, "transcript lines that are not valid JSON")
         return None
     when = parse_ts(item.get("timestamp"))
-    if harvest is not None and seen_at(when, now):
+    if harvest is not None:  # every line feeds the harvest: a call logged after now is answered, so a rerun of calls does not ask again
         harvest.feed(item)
     if when is None or when > now:
         return None
@@ -1080,7 +1080,7 @@ def event_walk(harvest, sid, kinds, updated, cap, limit, start):
     return None
 
 
-def session_calls(why, r, saved_g, harvest, start):
+def session_calls(why, r, saved_g, harvest, start, now):
     """(tool, args) of the calls one session still needs: its event pages, then its boundary or its get_session."""
     sid, updated, out = r["id"], r["when"], []
     dispatch = why in ("pinned", "dispatcher") and not r["parent"]  # a child's messages and summary are its dispatcher's
@@ -1092,8 +1092,9 @@ def session_calls(why, r, saved_g, harvest, start):
     if why == "hand-started" or dispatch:
         want("list_events", event_walk(harvest, sid, USER_KINDS, updated, 2 if why == "hand-started" else DEEP_PAGES, 100, start))
     if dispatch:
-        got_g = harvest.lookup("get_session", sid) if harvest else None
-        boundary = r["boundary"] or (got_g["boundary"] if got_g else None) or next((p[3] for p in saved_g or [] if p[3]), None)
+        got_g = harvest.lookup("get_session", sid) if harvest else None  # answered even when dated after now, so it is not asked again
+        seen_g = got_g if got_g and seen_at(got_g["when"], now) else None  # but its boundary is read only up to now
+        boundary = r["boundary"] or (seen_g["boundary"] if seen_g else None) or next((p[3] for p in saved_g or [] if p[3]), None)
         if boundary:
             if not fresh(harvest.lookup("list_events", sid, USER_KINDS, None, boundary) if harvest else None, updated):
                 want("list_events", {"session_id": sid, "after_id": boundary, "kinds": list(USER_KINDS), "limit": 3})
@@ -1125,7 +1126,7 @@ def calls(args):
     first, skipped = plan(rows, span[1], list(dict.fromkeys(ids)), cap, hide)
     out = [json.dumps({"why": "listing", "title": "", "tool": "list_sessions", "args": a}) for a in listing_calls(harvest, span[0], span[1])]
     for why, r in first:
-        for tool, call_args in session_calls(why, r, saved.get(r["id"], {}).get("G"), harvest, span[1]):
+        for tool, call_args in session_calls(why, r, saved.get(r["id"], {}).get("G"), harvest, span[1], span[0]):
             out.append(json.dumps({"why": why, "title": scrub(clean(r["title"], 200))[:50], "tool": tool, "args": call_args}))
     if skipped:
         out.append("skipped %d" % skipped)

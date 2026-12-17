@@ -1606,7 +1606,40 @@ class NowBound(unittest.TestCase):
             return [c for c in (json.loads(l) for l in out.splitlines() if l.startswith("{")) if c["args"] == args]
 
         self.assertEqual(kid_results("2026-12-12T11:00:00Z"), [])  # read inside the window: not asked again
-        self.assertEqual(len(kid_results(LATER)), 1)  # dated after now: not read, so the call is still to make
+        self.assertEqual(kid_results(LATER), [])  # dated after now: answered all the same, so a rerun of calls does not ask again
+
+    def test_a_harvested_page_dated_after_now_is_not_counted(self):
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("own")
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        args = {"session_id": "session_own", "kinds": AUDIT.USER_KINDS, "limit": 100}
+        in_window = [tree.say("2026-12-12T01:00:00Z", REPEAT), tree.say("2026-12-12T02:00:00Z", REPEAT)]
+
+        def report_with(page_when, items):
+            home = Transcript.home(self, call_lines(1, page_when, "list_events", args, envelope(items)))
+            return self.report(tree.dir, "--self", "session_self", "--transcript", "auto", env=Transcript.env(self, home))
+
+        late_page = report_with(LATER, in_window + [tree.say(LATER, REPEAT)])  # the page was read after now and holds a later message
+        self.assertEqual(late_page, report_with(LATER, in_window))
+        self.assertEqual((repeats(late_page)[0][1], repeats(late_page)[0][3]), ("2", "2026-12-12"))
+
+    def test_a_rerun_of_calls_ends_when_its_calls_were_logged_after_now(self):
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("disp")
+        tree.session("kid", title="Kid", parent="disp", bucket="BLOCKED", needs="Waiting for approval", updated="2026-12-12T10:00:00Z")
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        args = {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100}
+
+        def kid_calls(lines):
+            out = self.run_on(tree.dir, "calls", "--self", "session_self", "--transcript", "auto",
+                              env=Transcript.env(self, Transcript.home(self, lines)))
+            return [c for c in (json.loads(l) for l in out.splitlines() if l.startswith("{")) if c["args"] == args]
+
+        self.assertEqual(len(kid_calls([])), 1)  # the first run asks for the child's results
+        logged = call_lines(1, LATER, "list_events", args, envelope([tree.ask("2026-12-12T11:00:00Z", "r1")]))
+        self.assertEqual(kid_calls(logged), [])  # the rerun, with that call and its result logged after now, prints none
 
     def test_a_listed_row_dated_after_now_is_not_seen(self):
         tree = Tree(self)
