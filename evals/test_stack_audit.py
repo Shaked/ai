@@ -1235,8 +1235,8 @@ class Harvested(unittest.TestCase):
         other.mkdir(parents=True)
         elsewhere.mkdir()
 
-        def body(name):
-            return envelope([tree.ask("2026-12-12T11:00:00Z", "r-" + name)])
+        def body(name):  # the file Claude Code writes for a too-large result: a JSON array of text blocks
+            return json.dumps([{"type": "text", "text": envelope([tree.ask("2026-12-12T11:00:00Z", "r-" + name)])}])
         (mine / "ok.txt").write_text(body("ok"))
         (other / "out.json").write_text(body("out"))
         (other / "dots.json").write_text(body("dots"))
@@ -1372,6 +1372,70 @@ class Harvested(unittest.TestCase):
         code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
         self.assertEqual((code, err), (0, ""), err)
         self.assertEqual(self.listing_calls(out), [{"mine": True, "limit": 100}])  # the audit's own listing was not harvested
+
+    def test_a_bare_spilled_envelope_is_still_read(self):  # the bare form, beside the array form of T5
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED")
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        mine = folder / SESSION / "tool-results"
+        mine.mkdir(parents=True)
+        (mine / "bare.txt").write_text(envelope([tree.ask("2026-12-12T11:00:00Z", "r-bare")]))
+        lines = call_lines(1, "2026-12-12T11:00:00Z", "list_events",
+                           {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100},
+                           "Result too large. saved to: %s" % (mine / "bare.txt"))
+        (folder / (SESSION + ".jsonl")).write_bytes(b"".join(lines))
+        env = {"HOME": str(home), "CLAUDE_CODE_SESSION_ID": SESSION, "PATH": os.environ.get("PATH", "")}
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=env)
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertNotIn(AUDIT.RESULT_KINDS, [c["args"].get("kinds") for c in self.calls_of(out, "session_kid")])
+
+    def test_an_inline_page_that_mentions_a_saved_path_is_harvested(self):  # owner FIX 2: inline first
+        tree = self.tree()
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED")
+        note = tree.say("2026-12-12T11:00:00Z", "the draft was saved to /tmp/a.json")
+        home = self.home(call_lines(1, "2026-12-12T11:00:00Z", "list_events",
+                                    {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100},
+                                    envelope([note, tree.ask("2026-12-12T11:00:00Z", "r-note")])))
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertNotIn(AUDIT.RESULT_KINDS, [c["args"].get("kinds") for c in self.calls_of(out, "session_kid")])
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual(table(out, "Blocked children")[0][1], "permission prompt")
+        self.assertFalse([x for x in out.splitlines() if "spilled results" in x])
+
+    def test_a_link_to_another_transcript_is_not_read(self):  # owner FIX 1: a link inside the projects folder
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        folder.mkdir(parents=True)
+        (folder / (OTHER + ".jsonl")).write_bytes(owner_line(1, "2026-12-12T01:00:00Z", SAME))
+        os.symlink(folder / (OTHER + ".jsonl"), folder / (SESSION + ".jsonl"))
+        tree = self.tree()
+        self.assertEqual(tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))[0], 3)
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertIn("- this session's transcript was not found", out.splitlines())
+
+    def test_a_linked_subagents_folder_is_refused(self):  # owner FIX 1: the subagents route through a link
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        folder.mkdir(parents=True)
+        (folder / (SESSION + ".jsonl")).write_bytes(owner_line(1, "2026-12-12T01:00:00Z", SAME))
+        elsewhere = folder / "elsewhere"
+        (elsewhere / "subagents").mkdir(parents=True)
+        (elsewhere / "subagents" / "agent-1.jsonl").write_bytes(owner_line(2, "2026-12-12T02:00:00Z", SAME))
+        os.symlink(elsewhere, folder / SESSION)
+        tree = self.tree()
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertIn("- transcript files behind a link or outside the projects folder (not read): 1", out.splitlines())
+        self.assertEqual(repeats(out), [])  # the subagent's line is not read: one owner message in the main file, no repeat
 
     def test_a_symlinked_project_folder_is_not_read(self):  # review fix 1
         home = Path(tempfile.mkdtemp())

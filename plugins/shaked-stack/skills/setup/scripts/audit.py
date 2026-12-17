@@ -619,11 +619,11 @@ def transcript_paths(spec, notes):
     subs = sorted(glob.glob(os.path.join(glob.escape(base), "*", sid, "subagents", "agent-*.jsonl")))
     kept = []
     for path, is_main in [(p, True) for p in main] + [(p, False) for p in subs]:
-        resolved = os.path.realpath(path)
-        if resolved.startswith(real + os.sep):
+        resolved, rel = os.path.realpath(path), os.path.relpath(path, base)  # kept only when no part below the folder is a link
+        if resolved == os.path.join(real, rel):
             kept.append((resolved, is_main))
-        elif not is_main:
-            bump(notes, "subagent transcripts outside the projects folder (not read)")
+        else:
+            bump(notes, "transcript files behind a link or outside the projects folder (not read)")
     return kept
 
 
@@ -653,6 +653,18 @@ def ident_of(tool, raw):
         return row["id"] if row else None
     found = event(raw, {}) if isinstance(raw, dict) else None
     return found[2] if found else None
+
+
+def envelope_of(text):
+    """The JSON object at the first {"ccr" (else the first {"; pretty-printed JSON has whitespace after its brace), or None."""
+    at = ENVELOPE.search(text) or OBJECT.search(text)
+    if at is None:
+        return None
+    try:
+        doc = json.JSONDecoder().raw_decode(text, at.start())[0]
+    except (ValueError, RecursionError):
+        return None
+    return doc if isinstance(doc, dict) else None
 
 
 class Harvest:
@@ -718,24 +730,29 @@ class Harvest:
         self.best[key] = (order, got)
 
     def decode(self, content):
-        """The JSON envelope of a result: its text, or the spilled file it names, from the first {"ccr" (else the first {")."""
+        """The JSON envelope of a result: inline first. Only when the inline text holds none, and the text before its first brace names
+        a spilled file, is that file read: a JSON array of text blocks, or a bare envelope."""
         if isinstance(content, list):
             text = "\n".join(p["text"] for p in content if isinstance(p, dict) and isinstance(p.get("text"), str))
         else:
             text = content if isinstance(content, str) else ""
-        found = SPILLED.search(text)
-        if found:
-            text = self.spilled(found.group(1))
-            if text is None:
-                return None
-        at = ENVELOPE.search(text) or OBJECT.search(text)  # pretty-printed JSON has whitespace after its brace
-        if at is None:
+        doc = envelope_of(text)
+        if doc is not None:
+            return doc
+        brace = text.find("{")
+        found = SPILLED.search(text, 0, brace if brace >= 0 else len(text))
+        if not found:
+            return None
+        body = self.spilled(found.group(1))
+        if body is None:
             return None
         try:
-            doc = json.JSONDecoder().raw_decode(text, at.start())[0]
+            blocks = json.loads(body)
         except (ValueError, RecursionError):
-            return None
-        return doc if isinstance(doc, dict) else None
+            blocks = None
+        if isinstance(blocks, list):  # Claude Code keeps a too-large result as [{"type": "text", "text": ...}]
+            body = "\n".join(b["text"] for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str))
+        return envelope_of(body)
 
     def spilled(self, path):
         """The text of a spilled result, when its real path is a regular file of up to 8 MiB inside this session's tool-results."""
