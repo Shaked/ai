@@ -655,7 +655,8 @@ def export(args):
             script = f.read()
     except OSError:
         return fail("ERR:export template unreadable")
-    if not REPO_NAME.fullmatch(cfg["repo"]):  # the repo goes into a shell command the assistant runs: a plain owner/name only
+    repo = cfg["repo"]  # it goes into a shell command the assistant runs: a plain owner/name, no dot parts
+    if not REPO_NAME.fullmatch(repo) or {".", ".."} & set(repo.split("/")):
         return fail("ERR:export repo")
     prose = template
     for slot in PLACEHOLDERS:
@@ -665,7 +666,7 @@ def export(args):
         folder = f"stack-{role}"
         texts[f"{folder}/SKILL.md"] = (template.replace("<folder>", folder).replace("<role>", role)
                                        .replace("<assistant>", args.assistant)
-                                       .replace("<command>", assistant_command(role, cfg["repo"], board)))
+                                       .replace("<command>", assistant_command(role, repo, board)))
     names = [*texts, *(f"stack-{role}/scripts/assistant-read.py" for role in roles)]
     if export_lint(prose) or not all(EXPORT_FILES.fullmatch(name) for name in names):
         return fail("ERR:export lint")

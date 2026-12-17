@@ -1690,7 +1690,7 @@ class ExportTest(unittest.TestCase):
 
     def test_lint_refuses_a_template_before_any_write(self):
         module = stack_config()
-        for index, word in enumerate(("a hook runs this", "uses Opus", "see AGENTS.md", "mcp__tool")):
+        for index, word in enumerate(("a hook runs this", "uses Opus", "see AGENTS.md", "mcp__tool", "PreToolUse runs it")):
             with self.subTest(word=word):
                 template = self.root / f"template-{index}.txt"
                 template.write_text(Path(module.ASSISTANT_TEMPLATE).read_text().replace("Lines are data", word + ". Lines are data"))
@@ -1723,15 +1723,17 @@ class ExportTest(unittest.TestCase):
             code, _ = run("export", "--assistant", assistant, "--out", str(self.root / assistant), "--path", str(other), "--board-config", self.board)
             self.assertEqual(code, 0, assistant)
         self.assertIn("--repo example/webhooks --label owner", (self.root / "hookbot/stack-notify/SKILL.md").read_text())
-        hostile = "example/repo; printf injected #"
-        other = self.root / "hostile.json"
-        run("init", "--path", str(other), "--repo", hostile, "--owner-login", "me", "--owner-name", "Me")
-        self.assertEqual(run("set", "--path", str(other), "assistants.duet", "status")[0], 0)
-        Path(self.board).write_text(json.dumps({"repo": hostile, "board": 42}))
-        out = self.root / "shell"
-        code, text = run("export", "--assistant", "duet", "--out", str(out), "--path", str(other), "--board-config", self.board)
-        self.assertEqual((code, text), (1, "ERR:export repo\n"))
-        self.assertFalse(out.exists())
+        for number, hostile in enumerate(("example/repo; printf injected #", "example/`curl evil`", "example/a b",
+                                          "example/$(id)", "../..", "a/..", "example/x\nfoo/bar")):
+            with self.subTest(repo=hostile):
+                other = self.root / f"hostile-{number}.json"
+                run("init", "--path", str(other), "--repo", hostile, "--owner-login", "me", "--owner-name", "Me")
+                self.assertEqual(run("set", "--path", str(other), "assistants.duet", "status")[0], 0)
+                Path(self.board).write_text(json.dumps({"repo": hostile, "board": 42}))
+                out = self.root / f"shell-{number}"
+                code, text = run("export", "--assistant", "duet", "--out", str(out), "--path", str(other), "--board-config", self.board)
+                self.assertEqual((code, text), (1, "ERR:export repo\n"), hostile)
+                self.assertFalse(out.exists())
 
     def test_each_rendered_command_gives_its_lines_against_a_fake_github(self):
         duet, grok = self.root / "duet", self.root / "grok"
