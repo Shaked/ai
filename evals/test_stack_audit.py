@@ -1090,6 +1090,13 @@ class Transcript(unittest.TestCase):
         self.assertEqual((code, err), (0, ""), err)
         self.assertNotIn("session_self", out)  # calls prints nothing for self when its transcript is read
 
+    def test_a_saved_self_page_and_the_transcript_count_a_message_once(self):  # P2 review finding on #142
+        tree = self.tree()
+        tree.page("self", "U", [tree.say("2026-12-12T01:00:00Z", SAME)])  # the same owner message, saved from an earlier calls run
+        home = self.home([owner_line(1, "2026-12-12T01:00:00Z", SAME)])
+        out = tree.out("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual(repeats(out), [])  # one message is not a repeat
+
     def test_no_transcript_is_a_note_and_calls_exits_3(self):  # T2
         home = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, home, True)

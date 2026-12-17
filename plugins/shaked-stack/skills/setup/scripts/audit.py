@@ -1023,7 +1023,9 @@ def report(args):
         if sid not in rows:
             bump(notes, "sessions with event pages that are not in the listing")
     evs, cuts, dropped, files = gather(rows, pages, start, notes)
-    if own_read:
+    if own_read:  # the transcript is this session's whole history: its saved U and B pages would count the same messages again
+        for series in ("U", "B"):
+            evs.pop((self_id, series), None)
         evs[(self_id, "T")] = own[1]
         files += own[3]
     texts, lists = owner_messages(rows, evs, notes)
