@@ -92,10 +92,16 @@ class EndOfTurn(Project):
             with self.subTest(text=text):
                 self.assertIsNotNone(self.stop(text))
 
-    def test_handoff_skip_needs_a_message_of_at_most_two_lines(self):
-        self.assertIsNone(self.stop("Built it.\n\nBLOCKED bad prompt"))
-        out = self.stop("What you need to do\n1. x\nBLOCKED on your approval")
+    def test_handoff_skip_holds_at_any_length(self):
+        long = "Built it.\n" + " ".join(["word"] * 200) + "\n"
+        self.assertIsNone(self.stop(long + "BLOCKED on your approval"))
+        self.assertIsNone(self.stop(long + "PUSHED abc1234 PR 7"))
+        self.assertIsNone(self.stop("What you need to do\n1. x\nBLOCKED on your approval"))
+
+    def test_a_handoff_line_that_is_not_last_does_not_skip(self):
+        out = self.stop("PUSHED abc1234 PR 7\nWhat you need to do\n1. x")
         self.assertEqual(out["decision"], "block")
+        self.assertIn("open with 'What you need to do'", out["reason"])
 
     def test_empty_message_is_allowed(self):
         self.assertIsNone(self.stop("  \n"))

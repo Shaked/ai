@@ -217,7 +217,8 @@ class QuestionInBody(unittest.TestCase):
 
 
 FIXTURES = ROOT / "evals/templated-responses/fixtures"
-RULES = ("internal-id", "no-news", "in-progress-not-checked", "repeat-line", "status-60")
+RULES = ("internal-id", "no-news", "in-progress-not-checked", "repeat-line", "status-60",
+         "nothing-needed", "checks-link", "quote-link")
 LONG = "Nothing needed from you.\n\n- " + " ".join(["word"] * 70) + ": checked\n"
 
 
@@ -383,6 +384,110 @@ class Flags(unittest.TestCase):
         proc = self.cli("--bogus-flag", text=GOOD_NOTHING_NEEDED)
         self.assertNotIn("bogus-flag", proc.stderr + proc.stdout)
 
+
+
+class OwnerStepBesideNothingNeeded(unittest.TestCase):
+    def test_owner_step_beside_nothing_needed_fails(self):
+        for line in ("- You must approve the merge: not checked", "- Owner creates the release tag: not checked",
+                     "- You decide on the rollout: not checked", "- The owner needs to merge the fix: not checked",
+                     "- Decide on the rollout, you: not checked", "- Merge PR 5, you: not checked", "- Owner: merge PR 5",
+                     "- Your call: approve or reject the release", "- You need to merge PR 5; CI is not green yet",
+                     "- You must approve the deploy, or it will not ship", "- You must create a token without admin scope"):
+            with self.subTest(line=line):
+                problems = lint(f"Nothing needed from you.\n\n{line}\n")
+                self.assertTrue(any(p.startswith("nothing-needed:") for p in problems), problems)
+
+    def test_completed_work_and_negated_owner_lines_pass(self):
+        for line in ("- Disabled auto-merge for your patch: checked",
+                     "- You no longer need to approve the release: checked",
+                     "- Approval by you was not needed: checked",
+                     "- Merged for you, see [the approve step](https://example.com/approve): checked",
+                     "- The `merge` for your patch is done: checked"):
+            with self.subTest(line=line):
+                self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
+
+    def test_fix_round_one_examples_pass_and_the_pending_step_fails(self):
+        for line in ("- Disabled auto-merge for your patch: checked", "- Ran `gh pr merge` for your fix: checked",
+                     "- You no longer need to approve the release: checked",
+                     "- The merge queue for your repo is empty: checked"):
+            with self.subTest(line=line):
+                self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
+        self.assertTrue(any(p.startswith("nothing-needed:") for p in
+                            lint("Nothing needed from you.\n\n- You must approve the merge of the patch: not checked\n")))
+
+    def test_markup_is_stripped_from_the_owner_step_check(self):
+        for line in ("- Ran `gh pr merge` for your fix: checked", "- Merged for you, see [approve it](https://example.com): checked"):
+            with self.subTest(line=line):
+                self.assertFalse(reply_lint.owner_step(line))
+
+    def test_owner_word_or_action_alone_passes(self):
+        self.assertEqual(lint("Nothing needed from you.\n\n- The owner list is empty: checked\n"), [])
+        self.assertEqual(lint("Nothing needed from you.\n\n- The patch was merged: checked\n"), [])
+
+    def test_needs_you_list_that_is_not_empty_fails(self):
+        self.assertTrue(any(p.startswith("nothing-needed:") for p in lint(SHAPE, needs_you=True)))
+        self.assertEqual(lint(SHAPE, needs_you=False), [])
+        self.assertEqual(lint(SHAPE), [])
+
+
+class CheckClaimsNeedALink(unittest.TestCase):
+    def test_checks_claim_without_a_link_fails(self):
+        for claim in ("- Checks pass on the release commit: checked", "- Merged at validated head: checked"):
+            with self.subTest(claim=claim):
+                problems = lint(f"Nothing needed from you.\n\n{claim}\n")
+                self.assertTrue(any(p.startswith("checks-link:") for p in problems), problems)
+
+    def test_checks_claim_with_a_link_or_not_checked_passes(self):
+        for line in ("- Checks pass on the [release commit](https://ci.example.com/runs/881): checked",
+                     "- Checks pass, https://ci.example.com/runs/881: checked",
+                     "- Merged at validated head: Not checked.",
+                     "- Checks passed on [CI](https://ci.example.com/runs/881): checked"):
+            with self.subTest(line=line):
+                self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
+
+    def test_checks_words_in_code_or_quotes_are_not_claims(self):
+        self.assertEqual(lint("Nothing needed from you.\n\n- Ran `checks pass` in the lint: checked\n"), [])
+        self.assertEqual(lint('Nothing needed from you.\n\n- The "checks pass" label is gone: checked\n'), [])
+
+    def test_a_checks_claim_in_details_is_not_checked(self):
+        text = "Nothing needed from you.\n\n- Shipped: checked\n\n<details>\nChecks pass\n</details>\n"
+        self.assertEqual(lint(text), [])
+
+
+class YouSaidNeedsALink(unittest.TestCase):
+    def test_you_said_asked_or_decided_without_a_link_fails(self):
+        for line in ("- You said to keep the rules short: checked", "- You asked for a split: checked",
+                     "- You decided the order: checked"):
+            with self.subTest(line=line):
+                problems = lint(f"Nothing needed from you.\n\n{line}\n")
+                self.assertTrue(any(p.startswith("quote-link:") for p in problems), problems)
+
+    def test_you_said_with_a_link_passes(self):
+        for line in ("- You asked for [shorter rules](https://example.com/comments/154): checked",
+                     "- You decided the order, https://example.com/comments/154: checked"):
+            with self.subTest(line=line):
+                self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
+
+
+class NeedsYouFlag(unittest.TestCase):
+    def cli(self, *args, text):
+        return subprocess.run([sys.executable, str(SCRIPT), *args], input=text, text=True, capture_output=True, check=False)
+
+    def test_non_empty_needs_you_file_fails_nothing_needed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            listed = Path(tmp) / "needs-you.txt"
+            listed.write_text("Approve the release signing request\n")
+            proc = self.cli("--needs-you", str(listed), text=SHAPE)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("nothing-needed", proc.stdout)
+            listed.write_text("  \n")
+            self.assertEqual(self.cli("--needs-you", str(listed), text=SHAPE).returncode, 0)
+
+    def test_unreadable_needs_you_file_is_an_error_that_does_not_echo_its_name(self):
+        proc = self.cli("--needs-you", "missing-needs-list.txt", text=SHAPE)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("--needs-you file cannot be read", proc.stderr)
+        self.assertNotIn("missing-needs-list", proc.stderr + proc.stdout)
 
 if __name__ == "__main__":
     unittest.main()
