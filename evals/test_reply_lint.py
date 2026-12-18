@@ -201,7 +201,7 @@ class QuestionInBody(unittest.TestCase):
         for text, label in (("Merge #12?\n- Yes: merged.\n- No: closed.\n", "#12"),
                             ("Approve ticket 26?\n- Yes: it ships.\n- No: it waits.\n", "ticket 26")):
             for surface in ("github", "telegram", "ask"):
-                self.assertIn(f"name it in words: {label}", lint(text, surface=surface))
+                self.assertIn(f"plain-name: name it in words: {label}", lint(text, surface=surface))
 
     def test_a_question_in_link_text_is_not_asked(self):
         text = "What you need to do\n1. Approve [Should we drop the v1 API?](https://x.example/1) by merging it.\n\n- Done: checked\n"
@@ -518,7 +518,7 @@ class DetailsScope(unittest.TestCase):
 
     def test_bare_hash_number_above_details_fails(self):
         text = "Nothing needed from you.\n\n- Read #12: checked\n\n" + DETAILS
-        self.assertIn("name it in words: #12", lint(text))
+        self.assertIn("plain-name: name it in words: #12", lint(text))
 
     def test_question_above_details_fails(self):
         text = "Nothing needed from you.\n\n- Shipped: checked\n\nShould I delete the old backups?\n\n" + DETAILS
@@ -533,6 +533,95 @@ class DetailsScope(unittest.TestCase):
         text = "Merge the release?\n- Yes: it ships.\n- No: it waits.\n\n" + DETAILS
         self.assertEqual(lint(text, surface="github"), [])
         self.assertEqual(lint(text, surface="ask"), [])
+
+
+class DetailsLoopholes(unittest.TestCase):
+    """Each case from issue 171 fails on main's lint and passes with the fix."""
+    BASE = "Nothing needed from you.\n\n- Shipped: checked\n\n"
+
+    def test_an_empty_details_line_does_not_hide_the_text_after_it(self):
+        for tail in ("<details></details>\n- Read #12: checked\n", "<details>\n</details>\nRead #12 after it: checked\n"):
+            with self.subTest(tail=tail):
+                self.assertIn("plain-name: name it in words: #12", lint(self.BASE + tail))
+        self.assertTrue(any(p.startswith("question-in-body") for p in lint(self.BASE + "<details></details>\nShould I delete the backups?\n")))
+
+    def test_a_details_line_in_a_code_fence_is_not_a_block(self):
+        self.assertIn("plain-name: name it in words: #12", lint(self.BASE + "```\n<details>\n```\n\nRead #12 in the log: checked\n"))
+        self.assertTrue(any(p.startswith("question-in-body") for p in lint(self.BASE + "~~~\n<details>\n~~~\nShould I keep it?\n")))
+
+    def test_a_tag_that_is_not_details_is_text(self):
+        self.assertIn("plain-name: name it in words: #12", lint(self.BASE + "<detailsx>\nRead #12 here: checked\n"))
+        self.assertTrue(any(p.startswith("question-in-body") for p in lint(self.BASE + "<detailsx>\nShould I keep it?\n")))
+
+    def test_text_after_the_closing_tag_is_read(self):
+        problems = lint(self.BASE + "<details>\nhidden #12\n</details>\nRead #12 after it: checked\n")
+        self.assertEqual(sum(p.startswith("plain-name") for p in problems), 1, problems)
+        self.assertTrue(any(p.startswith("question-in-body") for p in lint(self.BASE + "<details>\nlog\n</details>\nShould I keep it?\n")))
+
+    def test_text_between_details_blocks_is_read(self):
+        text = self.BASE + "<details>\nlog\n</details>\n\nRead #12 between: checked\n\n<details>\nmore\n</details>\n"
+        self.assertIn("plain-name: name it in words: #12", lint(text))
+
+    def test_the_summary_is_read_even_when_it_spans_lines(self):
+        self.assertIn("plain-name: name it in words: #12", lint(self.BASE + "<details>\n<summary>See #12</summary>\n\nbody\n</details>\n"))
+        self.assertIn("plain-name: name it in words: #12", lint(self.BASE + "<details>\n<summary>\nRead #12 first\n</summary>\n\nbody\n</details>\n"))
+        self.assertTrue(any(p.startswith("question-in-body") for p in
+                            lint(self.BASE + "<details>\n<summary>Should I merge it?</summary>\n\nbody\n</details>\n")))
+
+    def test_a_lone_question_reads_the_text_after_details(self):
+        text = "Merge the release?\n- Yes: it ships.\n- No: it waits.\n\n<details>\nlog\n</details>\nRead #12 after it: checked\n"
+        self.assertIn("plain-name: name it in words: #12", lint(text, surface="github"))
+
+    def test_details_content_and_block_openers_stay_unchecked(self):
+        self.assertEqual(lint(self.BASE + "<details>\n<summary>Log</summary>\n\nRead #12 in the log\nShould I keep it?\n</details>\n"), [])
+        self.assertEqual(lint(self.BASE + "<details open>\n#12 inside\n</details>\n"), [])
+        self.assertEqual(lint(self.BASE + "<details >\nShould I keep it?\n</details>\n"), [])
+
+
+class DetailsReview(unittest.TestCase):
+    """Review fixes: a reused summary label is not a repeat, a question in a summary is asked, blocks nest."""
+    BASE = "Nothing needed from you.\n\n- Shipped: checked\n\n"
+
+    def test_a_reused_summary_label_is_not_a_repeated_line(self):
+        previous = self.BASE + "<details>\n<summary>Commands</summary>\n\nls\n</details>\n"
+        text = "Nothing needed from you.\n\n- Other: checked\n\n<details>\n<summary>Commands</summary>\n\npwd\n</details>\n"
+        self.assertEqual(lint(text, previous=previous), [])
+
+    def test_a_question_in_a_summary_fails_on_the_lone_question_path(self):
+        text = "Merge the release?\n- Yes: it ships.\n- No: it waits.\n\n<details><summary>Should I also delete the backups?</summary>\nlog\n</details>\n"
+        self.assertTrue(any(p.startswith("question-in-body") for p in lint(text, surface="github")), lint(text, surface="github"))
+
+    def test_a_nested_block_keeps_its_content_unchecked(self):
+        self.assertEqual(lint(self.BASE + "<details>\n<details>\ninner\n</details>\nouter #12\n</details>\n"), [])
+
+    def test_a_summary_inside_a_nested_block_stays_hidden(self):
+        text = self.BASE + "<details>\n<summary>Build logs</summary>\n<details>\n<summary>Retry #12: should I keep it?</summary>\nlog\n</details>\n</details>\n"
+        self.assertEqual(lint(text), [])
+        self.assertEqual(lint(text, surface="github"), [])
+        top = self.BASE + "<details>\n<summary>See #12</summary>\nlog\n</details>\n"
+        self.assertIn("plain-name: name it in words: #12", lint(top))
+
+    def test_a_block_reopened_on_the_same_line_keeps_its_content_unchecked(self):
+        self.assertEqual(lint(self.BASE + "<details></details><details>\n#12\n</details>\n"), [])
+
+
+class RuleNames(unittest.TestCase):
+    """Each message of the four named rules starts with its rule name."""
+
+    def test_each_message_starts_with_its_rule_name(self):
+        cases = (
+            ("action-first:", "What you need to do\n\n- Done: checked\n", {}),
+            ("action-first:", "TLDR: the build passed.\n", {}),
+            ("action-link:", "What you need to do\n1. Approve the request in the dashboard.\n\n- Done: checked\n", {}),
+            ("plain-name:", "Nothing needed from you.\n\n- See #12: checked\n", {}),
+            ("length:", "Nothing needed from you.\n\n- Shipped: checked\n", {"limit": 3}),
+            ("length:", ASK, {"limit": 5, "surface": "ask"}),
+        )
+        for rule, text, options in cases:
+            with self.subTest(rule=rule):
+                problems = lint(text, **options)
+                self.assertTrue(problems, rule)
+                self.assertTrue(all(p.startswith(rule + " ") for p in problems), problems)
 
 
 if __name__ == "__main__":
