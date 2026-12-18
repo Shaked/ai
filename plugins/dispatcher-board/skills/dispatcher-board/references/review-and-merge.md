@@ -3,14 +3,12 @@
 ## Validator on the exact head
 
 1. `launch.py validator <issue>` reads the PR's head sha and fills templates/validator-prompt.md from the config and the [build checklist](build-checklist.md). Start it read-only.
-2. A verdict counts only for its sha; a moved head voids it, so review again, always after a fix round.
+2. A verdict counts only for its sha; a moved head voids it, so review after a fix round.
 3. PASS: record the sha with the `reviewed` spec (`{"reviewed": {"<issue>": "<sha>"}}`), so the poll prints `GREEN ...:reviewed`.
 
 ## Merge without asking
 
-On `GREEN ...:reviewed`, with a launch that grants merge, merge at once and ask nothing. Only the owner-only classes (SKILL.md §7) and the Never list in SKILL.md stop a merge. Agent config, workflows and guides merge the same way.
-
-Before the merge call, write the handoff's Tested line: `tested` or `not tested`, with what was run. Keep it in a host `reply.handoffTemplate` too.
+On `GREEN ...:reviewed`, with a launch that grants merge, merge at once and ask nothing. Only SKILL.md §2 and §7 stop a merge. Fix PR-text findings yourself (PATCH the body), then merge the same head. Agent config, workflows and guides merge the same way.
 
 ## Accepted reds
 
@@ -32,4 +30,4 @@ When `productionCheck` is set, run it after the deploy and main CI pass. Treat i
 
 ## Close out
 
-Post the handoff (`reply.handoffTemplate` if set, else templates/handoff-comment.md); fix what `reply.lint` reports, if set. Close the issue as completed (the PR said "Part of", never "Closes"), then remove the row as actions.md says.
+Post the handoff (`reply.handoffTemplate` if set, else templates/handoff-comment.md); fix what `reply.lint` reports, if set. Close the issue as completed (the PR said "Part of", never "Closes"), then remove the row as actions.md says. Never push a tag; read it back after a version merge.
