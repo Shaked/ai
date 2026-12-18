@@ -409,6 +409,14 @@ class Attach(LaunchCase):
         out, _ = self.launch("child", "26")
         self.assertNotIn("ATTACH:", out)
 
+    def test_github_pages_that_are_not_repositories_are_never_attached(self):
+        self.set_body("Project https://github.com/orgs/example/projects/1, profile https://github.com/settings/profile, "
+                      "and https://github.com/example/other/issues/3.")
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        attach = [line for line in out.splitlines() if line.startswith("ATTACH: ")]
+        self.assertEqual(attach, ["ATTACH: example/other"])
+
     def test_no_link_prints_no_attach_line(self):
         out, rc = self.launch("child", "26")
         self.assertEqual(rc, 0, out)
