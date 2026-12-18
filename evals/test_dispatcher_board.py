@@ -108,15 +108,15 @@ class OutputKinds(PollCase):
         self.set_state(state)
         self.assertNotIn("FILL:3", self.poll())
 
-    def test_daily_cap_limits_fill(self):
+    def test_a_day_count_never_limits_fill(self):
         state = self.state()
-        state.update(running=[], day=datetime.now(timezone.utc).strftime("%Y-%m-%d"), started_today=9)
+        state.update(running=[], daily_cap=10, day=datetime.now(timezone.utc).strftime("%Y-%m-%d"), started_today=12)
         self.set_state(state)
-        self.assertIn("FILL:1", self.poll())
+        self.assertIn("FILL:3", self.poll())
 
     def test_max_sessions_is_clamped_to_ten(self):
         state = self.state()
-        state.update(running=[], max=99, daily_cap=50)
+        state.update(running=[], max=99)
         self.set_state(state)
         self.assertIn("FILL:10", self.poll())
 
@@ -809,15 +809,16 @@ class ReadyLine(PollCase):
         self.open_list(self.task(12), self.task(14))
         self.assertEqual(self.tail(), ["FILL:3", "READY:14"])
 
-    def test_stop_or_a_full_day_prints_no_ready(self):
+    def test_stop_prints_no_ready(self):
         self.open_list(self.task(12))
         state = self.state()
         state.update(running=[], stop=True)
         self.set_state(state)
         self.assertEqual([x for x in self.poll() if x.startswith(("FILL", "READY"))], [])
-        state.update(stop=False, daily_cap=0)
+        # The day count is gone: a start count past the old cap does not hold FILL or READY.
+        state.update(stop=False, daily_cap=0, day=datetime.now(timezone.utc).strftime("%Y-%m-%d"), started_today=99)
         self.set_state(state)
-        self.assertEqual([x for x in self.poll() if x.startswith(("FILL", "READY"))], [])
+        self.assertEqual(self.tail(), ["FILL:3", "READY:12"])
 
 
 class PushedLine(PollCase):

@@ -155,6 +155,14 @@ class BoardEditTest(unittest.TestCase):
         _, state = self.run_edit(body, {"started_add": 1})
         self.assertEqual(state["started_today"], 5)
 
+    def test_edit_drops_daily_cap(self):
+        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "daily_cap": 10, "day": today, "started_today": 4}))
+        new, state = self.run_edit(body, {"started_add": 1})
+        self.assertNotIn("daily_cap", state)
+        self.assertNotIn("daily_cap", new)
+        self.assertEqual(state["started_today"], 5)
+
     def test_held_and_queued_add_and_remove(self):
         body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "held": [{"issue": 7, "deps": [3]}],
                                                             "queued": [{"issue": 8, "not_before": "2026-01-01T00:00:00Z"}]}))
