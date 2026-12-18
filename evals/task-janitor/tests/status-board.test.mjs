@@ -348,6 +348,8 @@ describe('dispatcher flags', () => {
   const session = (id, title, bucket = 'working') => ({ id, title, status_bucket: bucket, tags: ['pipeline'], updated_at: '2026-12-04T11:00:00Z', created_at: '2026-12-04T09:00:00Z' })
   const doc = { read_at: '2026-12-04T12:00:00Z', pages: 1, source: 'mine', has_more: false, sessions: [
     session('session_NOCLAIM', '#101 no claim'),
+    // Its issue holds a CLAIM naming another session, so the claim does not make it a match.
+    session('session_STOLEN', '#111 claim names another session'),
     session('session_TWO', '#102 two issues'),
     // Matches #105 by title and #106 by claim, so only the validator rule keeps it quiet.
     session('session_VALID', 'Validate #105 PR 811'),
@@ -358,7 +360,7 @@ describe('dispatcher flags', () => {
   ] }
   const snapshot = {
     repo: 'example/repo',
-    issues: [101, 102, 103, 105, 106, 107, 109, 110].map(issue),
+    issues: [101, 102, 103, 105, 106, 107, 109, 110, 111].map(issue),
     comments: {
       101: [],
       102: [claim('session_TWO', 1)],
@@ -366,7 +368,8 @@ describe('dispatcher flags', () => {
       105: [claim('session_VALID', 3)],
       106: [claim('session_VALID', 4)],
       109: [],
-      110: [claim('session_DONE', 5)]
+      110: [claim('session_DONE', 5)],
+      111: [claim('session_OTHER', 7)]
     }
   }
   const flags = dispatcherFlags(doc, snapshot, {})
@@ -375,6 +378,7 @@ describe('dispatcher flags', () => {
 
   it('a working session with no CLAIM on its issue is quiet (issue #818: no CLAIM is posted any more)', () => {
     expect(bySession('session_NOCLAIM')).toEqual([])
+    expect(bySession('session_STOLEN')).toEqual([])
     expect(flags.some((f) => f.kind === 'no-claim')).toBe(false)
   })
 
