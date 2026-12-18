@@ -26,7 +26,7 @@ NOT_CHECKED_END = re.compile(r"\bnot checked\.$", re.I)
 ASKED_CLAIM = re.compile(r"\byou (?:said|asked|decided)\b", re.I)
 URL = re.compile(r"https?://\S+")
 DETAILS_OPEN = re.compile(r"<details(?=[ >])", re.I)
-SPLIT_TAGS = re.compile(r"(<summary(?=[ >])[^>]*>|</summary\s*>|</details\s*>)", re.I)
+SPLIT_TAGS = re.compile(r"(<details(?=[ >])[^>]*>|<summary(?=[ >])[^>]*>|</summary\s*>|</details\s*>)", re.I)
 
 
 def setting(name, default, low=1, high=400, root=Path(".")):
@@ -58,27 +58,30 @@ def prepare(text, surface):
 def folded(raw):
     """(number, text, summary) for each line the owner reads without opening a Details block: text outside
     blocks, summary text, and text after a closing tag. Code fences and block content are not read."""
-    fenced = inside = summary = False
+    fenced = summary = False
+    depth = 0
     for number, line in enumerate(raw, 1):
         text = line.strip()
         if text.startswith(("```", "~~~")):
             fenced = not fenced
         elif not fenced:
-            if not inside and DETAILS_OPEN.match(text):
-                inside = True
-            if not inside:
+            if not depth and not DETAILS_OPEN.match(text):
                 if text:
                     yield number, text, False
                 continue
             for index, part in enumerate(SPLIT_TAGS.split(text)):
                 if index % 2:
-                    if part.lower().startswith("<summary"):
+                    tag = part.lower()
+                    if tag.startswith("<details"):
+                        depth += 1
+                    elif tag.startswith("<summary"):
                         summary = True
-                    elif part.lower().startswith("</summary"):
+                    elif tag.startswith("</summary"):
                         summary = False
                     else:
-                        inside = summary = False
-                elif (summary or not inside) and part.strip():
+                        depth = max(depth - 1, 0)
+                        summary = summary and depth > 0
+                elif (summary or not depth) and part.strip():
                     yield number, part.strip(), summary
 
 
@@ -90,6 +93,11 @@ def shown(raw):
 def outside(raw):
     """Text outside Details blocks, code fences aside; summaries are left out."""
     return [text for _, text, summary in folded(raw) if not summary]
+
+
+def summaries(raw):
+    """Summary text of Details blocks: it shows while the block is folded."""
+    return [text for _, text, summary in folded(raw) if summary]
 
 
 def asking(line):
@@ -145,8 +153,8 @@ def repeated(raw, previous):
     """Number of the first shown line that equals a line of the previous reply, or None."""
     if previous is None:
         return None
-    before = set(shown(previous.splitlines()))
-    return next((n for n, x, _ in folded(raw) if x in before and not structural(x)), None)
+    before = set(outside(previous.splitlines()))
+    return next((n for n, x, summary in folded(raw) if not summary and x in before and not structural(x)), None)
 
 
 def linked(line):
@@ -210,7 +218,7 @@ def lint(text, limit=120, lines=3, surface="chat", previous=None, status=False, 
     extra = extra_rules(raw, previous, status)
     shown_raw = raw[:details_start(raw)]
     if surface != "chat" and (alone := lone_question(outside(raw), limit)) is not None:
-        return alone + plain_names(shown(raw)) + extra
+        return alone + plain_names(shown(raw)) + questions(summaries(raw)) + extra
     above = [x.strip() for x in shown_raw if x.strip()] or [""]
     rest, problems = above[1:], []
     head = re.sub(r"[#*_:]", "", above[0]).strip().lower()
@@ -232,8 +240,11 @@ def lint(text, limit=120, lines=3, surface="chat", previous=None, status=False, 
     if len(" ".join(above).split()) > limit:
         problems.append(f"length: over {limit} words above Details")
     problems += plain_names(shown(raw))
-    return problems + [f"question-in-body: ask with the question tool, not in the reply: {x}"
-                       for x in shown(raw) if asking(x)] + extra
+    return problems + questions(shown(raw)) + extra
+
+
+def questions(texts):
+    return [f"question-in-body: ask with the question tool, not in the reply: {x}" for x in texts if asking(x)]
 
 
 USAGE = ("usage: reply_lint.py [--surface chat|github|telegram|ask] [--previous FILE] [--needs-you FILE] [--status] "

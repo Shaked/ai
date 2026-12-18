@@ -578,6 +578,26 @@ class DetailsLoopholes(unittest.TestCase):
         self.assertEqual(lint(self.BASE + "<details >\nShould I keep it?\n</details>\n"), [])
 
 
+class DetailsReview(unittest.TestCase):
+    """Review fixes: a reused summary label is not a repeat, a question in a summary is asked, blocks nest."""
+    BASE = "Nothing needed from you.\n\n- Shipped: checked\n\n"
+
+    def test_a_reused_summary_label_is_not_a_repeated_line(self):
+        previous = self.BASE + "<details>\n<summary>Commands</summary>\n\nls\n</details>\n"
+        text = "Nothing needed from you.\n\n- Other: checked\n\n<details>\n<summary>Commands</summary>\n\npwd\n</details>\n"
+        self.assertEqual(lint(text, previous=previous), [])
+
+    def test_a_question_in_a_summary_fails_on_the_lone_question_path(self):
+        text = "Merge the release?\n- Yes: it ships.\n- No: it waits.\n\n<details><summary>Should I also delete the backups?</summary>\nlog\n</details>\n"
+        self.assertTrue(any(p.startswith("question-in-body") for p in lint(text, surface="github")), lint(text, surface="github"))
+
+    def test_a_nested_block_keeps_its_content_unchecked(self):
+        self.assertEqual(lint(self.BASE + "<details>\n<details>\ninner\n</details>\nouter #12\n</details>\n"), [])
+
+    def test_a_block_reopened_on_the_same_line_keeps_its_content_unchecked(self):
+        self.assertEqual(lint(self.BASE + "<details></details><details>\n#12\n</details>\n"), [])
+
+
 class RuleNames(unittest.TestCase):
     """Each message of the four named rules starts with its rule name."""
 
