@@ -163,6 +163,48 @@ class BoardEditTest(unittest.TestCase):
         self.assertEqual([h["issue"] for h in state["held"]], [9])
         self.assertEqual(state["queued"], [{"issue": 8, "not_before": "2026-03-01T00:00:00Z"}])
 
+    def test_wait_add_replaces_by_issue_and_wait_remove_drops(self):
+        old = {"issue": 7, "what": "old", "set": "2026-01-01T00:00:00Z", "due": "2026-01-02T00:00:00Z"}
+        body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "waits": [old]}))
+        _, state = self.run_edit(body, {"wait_add": [
+            {"issue": 7, "what": "validator", "due": "2026-02-01T00:00:00Z", "set": "2026-01-30T00:00:00Z"},
+            {"issue": 8, "what": "child reply", "due": "2026-03-01T00:00:00Z"}]})
+        self.assertEqual(state["waits"][0], {"issue": 7, "what": "validator", "set": "2026-01-30T00:00:00Z",
+                                             "due": "2026-02-01T00:00:00Z"})
+        self.assertEqual([w["issue"] for w in state["waits"]], [7, 8])
+        self.assertRegex(state["waits"][1]["set"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+        _, state = self.run_edit(body, {"wait_remove": [7]})
+        self.assertEqual(state["waits"], [])
+
+    def test_bad_waits_are_refused_and_write_nothing(self):
+        for spec in ({"wait_add": [{"issue": 7, "what": "x", "due": "2026-01-01"}]},
+                     {"wait_add": [{"issue": 7, "what": " ", "due": "2026-01-01T00:00:00Z"}]},
+                     {"wait_add": [{"issue": "7", "what": "x", "due": "2026-01-01T00:00:00Z"}]},
+                     {"wait_add": [{"issue": 7, "what": "x", "due": "2026-01-01T00:00:00Z", "set": "soon"}]},
+                     {"wait_remove": ["7"]}):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.run_edit(self.body(EMPTY, []), spec)
+
+    def test_health_stamps_last_poll_and_other_edits_do_not(self):
+        _, state = self.run_edit(self.body(EMPTY, []), {"set": {"last_id": 3}})
+        self.assertNotIn("last_poll", state)
+        _, state = self.run_edit(self.body(EMPTY, []), {"health": "Health (poll): ok"})
+        self.assertRegex(state["last_poll"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+    def test_settings_lines_set_their_state_keys_after_set(self):
+        body = "MAX_SESSIONS: 5\nSTOP: no\nPOLL_MINUTES: 60\n" + self.body(EMPTY, [])
+        _, state = self.run_edit(body, {"set": {"max": 9},
+                                        "lines": {"MAX_SESSIONS:": "MAX_SESSIONS: 3", "STOP:": "STOP: yes",
+                                                  "POLL_MINUTES:": "POLL_MINUTES: 30"}})
+        self.assertEqual((state["max"], state["stop"], state["poll_minutes"]), (3, True, 30))
+
+    def test_unreadable_settings_values_are_refused_and_write_nothing(self):
+        body = "MAX_SESSIONS: 5\nSTOP: no\n" + self.body(EMPTY, [])
+        for prefix, text in (("MAX_SESSIONS:", "MAX_SESSIONS: five"), ("MAX_SESSIONS:", "MAX_SESSIONS: 0"),
+                             ("MAX_SESSIONS:", "MAX_SESSIONS:"), ("STOP:", "STOP: maybe")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.run_edit(body, {"lines": {prefix: text}})
+
     def test_bad_hold_specs_are_refused_and_write_nothing(self):
         for spec in ({"held_add": [{"issue": 7, "not_before": "next week"}]},
                      {"queued_add": [{"issue": 8}]},

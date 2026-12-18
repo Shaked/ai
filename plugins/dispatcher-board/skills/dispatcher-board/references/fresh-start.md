@@ -1,7 +1,7 @@
-# Restart the dispatcher from the board
+# Fresh start
 
 Everything needed is on the board; carry no notes of your own.
-1. Read the config, the board body and this skill.
+1. Read the config, the board body and this skill; re-enable the poll's scheduled task if disabled.
 2. Run the poll; it classifies every `running` row. Handle its lines as actions.md says, owner instructions first.
-3. Start nothing except through FILL. Do not redo a decision, a validator run or a merge the board already records for the same sha.
-4. Post one comment: what was found, what was changed, what waits for the owner.
+3. Start nothing except through FILL. Never redo a decision, validator run or merge the board already records for the same sha.
+4. Post one comment: what was found, changed and waiting for the owner.

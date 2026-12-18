@@ -882,15 +882,49 @@ class NoGateLine(PollCase):
         self.assertNotIn("NOGATE:40", out)
 
 
+class WaitsAndGap(PollCase):
+    """OVERDUE prints a wait past its due time. GAP prints when last_poll is over 2 x poll_minutes (default 60) old."""
+
+    def lines(self, **extra):
+        state = self.state()
+        state.update(running=[], **extra)
+        self.set_state(state)
+        return [line for line in self.poll() if line.startswith(("OVERDUE", "GAP"))]
+
+    def test_a_back_dated_wait_prints_overdue(self):
+        self.assertEqual(self.lines(waits=[{"issue": 41, "what": "validator reply", "set": ago(100), "due": ago(10)}]),
+                         ["OVERDUE:41:validator reply"])
+
+    def test_a_future_or_unreadable_wait_prints_nothing(self):
+        self.assertEqual(self.lines(waits=[{"issue": 41, "what": "later", "set": ago(5), "due": ago(-60)}]), [])
+        self.assertEqual(self.lines(waits=[{"issue": 41, "what": "broken", "set": ago(5), "due": "soon"}]), [])
+
+    def test_gap_past_two_poll_intervals_by_default(self):
+        self.assertEqual(self.lines(last_poll=ago(121)), ["GAP:121"])
+        self.assertEqual(self.lines(last_poll=ago(119)), [])
+
+    def test_poll_minutes_sets_the_interval(self):
+        self.assertEqual(self.lines(poll_minutes=30, last_poll=ago(61)), ["GAP:61"])
+        self.assertEqual(self.lines(poll_minutes=30, last_poll=ago(59)), [])
+
+    def test_no_last_poll_prints_no_gap(self):
+        self.assertEqual(self.lines(), [])
+
+
 class ActionRows(unittest.TestCase):
     """actions.md has a row for each new line and states the task-label rule."""
 
     def test_rows_for_the_new_lines(self):
         text = (PLUGIN / "skills/dispatcher-board/references/actions.md").read_text()
         for phrase in ("`READY:<n>`", "`PUSHED:<issue>:pr<n>:<sha>`", "`NOGATE:<n>`",
+                       "`OVERDUE:<issue>:<what>`", "`GAP:<min>`", "Running now: list_sessions",
                        "list it in Priority. FILL starts it only with `labels.task` and no `DEPS` line."):
             self.assertIn(phrase, text)
         self.assertNotIn("Never start it unasked", text)
+
+    def test_fresh_start_re_enables_the_poll_task(self):
+        text = (PLUGIN / "skills/dispatcher-board/references/fresh-start.md").read_text()
+        self.assertIn("re-enable the poll's scheduled task if disabled", text)
 
 
 if __name__ == "__main__":

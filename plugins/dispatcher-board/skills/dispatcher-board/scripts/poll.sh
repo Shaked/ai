@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generic dispatcher-board poll. Read only: every GitHub call is a GET.
 # Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ERR:gh <path> ERR:moved <name|?> ID: NEW: BLOCKED:
-# DONE: CLOSED: GREEN: RED: IDLE: PUSHED:<issue>:pr<n>:<sha> UNHOLD: UNREADABLE:<issue>:<ref> DUE: DIGEST: DEPS: NOGATE:<n> STACK: FILL: READY:<n> (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
+# DONE: CLOSED: GREEN: RED: IDLE: PUSHED:<issue>:pr<n>:<sha> UNHOLD: UNREADABLE:<issue>:<ref> DUE: OVERDUE:<issue>:<what> GAP:<min> DIGEST: DEPS: NOGATE:<n> STACK: FILL: READY:<n> (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
 # Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable), STACK_SCRIPT (stack-config.py to run, tests).
 # Config keys: ../references/config.md.
 
@@ -98,6 +98,7 @@ fi
 S=$(jq -c '.max = ((.max // 5) | if type == "number" then floor | if . < 1 then 1 elif . > 10 then 10 else . end else error("max") end)
   | .stuck_minutes = ((.stuck_minutes // 30) | if type == "number" then floor | if . < 1 then 1 elif . > 10080 then 10080 else . end else error("stuck") end)
   | .digest_minutes = ((.digest_minutes // 60) | if type == "number" then floor | if . < 1 then 1 else . end else error("digest") end)
+  | .poll_minutes = ((.poll_minutes // 60) | if type == "number" then floor | if . < 1 then 1 elif . > 10080 then 10080 else . end else error("poll") end)
   | .stack_check_hours = ((.stack_check_hours // 24) | if type == "number" then floor | if . < 1 then 1 elif . > 8760 then 8760 else . end else error("stack") end)' <<<"$S" 2>/dev/null) || { echo "ERR:no-state"; exit 0; }
 stuck=$(jq -r .stuck_minutes <<<"$S")
 
@@ -229,6 +230,13 @@ while IFS= read -r x; do
 done < <(jq -c --argjson h "$HELD_ISSUES" '.issues[] | select(.held) | select(.n as $n | $h | index($n) | not)' <<<"$OPEN")
 
 jq -r --argjson now "$now" '.queued[]? | select((try (.not_before | fromdateiso8601) catch ($now + 1)) <= $now) | select((.issue | type) == "number") | "DUE:\(.issue)"' <<<"$S"
+
+# OVERDUE: a wait whose due time has passed. GAP: last_poll (the last health write) is more than 2 x poll_minutes ago.
+jq -r --argjson now "$now" '.waits[]? | select((.issue | type) == "number") | (try (.due | fromdateiso8601) catch null) as $d
+  | select($d != null and $d <= $now) | "OVERDUE:\(.issue):\(.what)"' <<<"$S"
+jq -r --argjson now "$now" '(try (.last_poll | fromdateiso8601) catch null) as $lp
+  | select($lp != null and $lp <= $now) | ((($now - $lp) / 60) | floor) as $min
+  | select($min > 2 * .poll_minutes) | "GAP:\($min)"' <<<"$S"
 
 # DIGEST: finished items not yet digested (numbers only), at most once per digest_minutes. A future last_digest counts as never.
 jq -r --argjson now "$now" '(((.finished // []) - (.reported // [])) | map(select(type == "number"))) as $todo
