@@ -18,6 +18,11 @@
     },
     {
       "version": "0.9.0",
+      "summary": "poll reads \"waits on\" as a dependency, prints READY:<n> after FILL for each task-labelled issue with no open dependency, PUSHED:<issue>:pr<n>:<sha> when a head with checks not done has no review_started, and NOGATE:<n> for a held-label issue with no Held: link.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.10.0",
       "summary": "The validator never marks PR text, changelog wording or doc pointers as must. Only SKILL.md §2 and §7 stop a merge; PR-text findings are fixed by PATCHing the body, then the same head merges. Close-out never pushes a tag and reads it back after a version merge.",
       "hosts": "nothing to do"
     }
