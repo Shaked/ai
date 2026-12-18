@@ -5,6 +5,11 @@
       "version": "0.3.0",
       "summary": "Changelog starts at this version.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.3.1",
+      "summary": "Config refuses a repo that is not owner/name, a URL with no host or with a user name, a value over one line and an unknown key. Finding check needs evidence after unknown. Skill wording fixes.",
+      "hosts": "Move the `metrics` section of `.claude/agent-kit.json` to `.claude/metrics.json`."
     }
   ]
 }

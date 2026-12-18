@@ -2,17 +2,22 @@
 
 The file is `.claude/metrics.json` in the project: `--config <file>` when given, else $CLAUDE_PROJECT_DIR, else the first
 one found walking up from the working folder to the folder that has `.git`. `repo` falls back to `repo` in `.claude/stack.json`.
-Exit 0 when all four are set, 1 when one is missing (the output says which), 2 when a file is broken.
+Exit 0 when all four are set, 1 when one is missing (the output says which), 2 when a file is broken: bad JSON, a key
+that is not one of the four, a value that is not one line, or a repo or URL that is not plain.
 """
 
 import json
 import os
 import re
 import sys
+from urllib.parse import urlsplit
 
 KEYS = ("app", "repo", "siteUrl", "ingestUrl")
 URL_KEYS = ("siteUrl", "ingestUrl")
-REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+# GitHub owner, then a name that is not "." or "..". fullmatch, so a trailing newline never passes.
+REPO = re.compile(r"[A-Za-z0-9-]+/(?!\.\.?\Z)[A-Za-z0-9_.-]+")
+# Control characters and the Unicode line breaks: a value holding one would print as more than one line.
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 FILE = os.path.join(".claude", "metrics.json")
 STACK = os.path.join(".claude", "stack.json")
 
@@ -41,18 +46,34 @@ def parse(text, path):
     return raw
 
 
+def url_problem(value):
+    """Why a URL value is not a plain https address with a host, or None. The value itself is never printed."""
+    if not value.startswith("https://"):
+        return "must start with https://"
+    parts = urlsplit(value)
+    if not parts.hostname or "@" in parts.netloc:
+        return "must name a host, with no user name or password"
+    return None
+
+
 def build(raw, path=FILE, fallback_repo=""):
     """The four values from a parsed file. A missing value is the empty string."""
+    for key in raw:
+        if key not in KEYS:
+            raise ConfigError(f"{json.dumps(key)} in {path} is not a known key (use {', '.join(KEYS)})")
     for key in KEYS:
         value = raw.get(key)
         if key in raw and (not isinstance(value, str) or not value.strip()):
             raise ConfigError(f'"{key}" in {path} must be a non-empty string')
+        if key in raw and CONTROL.search(value):
+            raise ConfigError(f'"{key}" in {path} must be one line')
     for key in URL_KEYS:
-        if key in raw and not raw[key].startswith("https://"):
-            raise ConfigError(f'"{key}" in {path} must start with https://')
+        problem = url_problem(raw[key]) if key in raw else None
+        if problem:
+            raise ConfigError(f'"{key}" in {path} {problem}')
     config = {key: raw.get(key, "") for key in KEYS}
     config["repo"] = config["repo"] or fallback_repo
-    if config["repo"] and not REPO.match(config["repo"]):
+    if config["repo"] and not REPO.fullmatch(config["repo"]):
         raise ConfigError(f'"repo" in {path} must look like owner/name (this is "{config["repo"]}")')
     return config
 
@@ -66,7 +87,7 @@ def stack_repo(root):
     except ConfigError:
         return ""
     repo = raw.get("repo")
-    return repo if isinstance(repo, str) else ""
+    return repo if isinstance(repo, str) and not CONTROL.search(repo) else ""
 
 
 def find_root(cwd, env):
