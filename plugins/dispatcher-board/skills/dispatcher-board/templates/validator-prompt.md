@@ -13,4 +13,4 @@ Check:
 
 {build_checklist}
 
-Findings are `must` (a bug, a security hole or an unmet Done when; only these fail), `should` or `nit`. Start the report with `VERDICT: PASS` or `VERDICT: FAIL`, then "Blocking items" (numbered, with file:line and exact fix), "Checked and fine", then "Notes" (anything that needs the owner: money, secrets, data deletion, product behaviour). Under 50 lines.
+Findings are `must` (a bug, a security hole or an unmet Done when; only these fail), `should` or `nit`. PR text, changelog wording and doc pointers are never `must`. Start the report with `VERDICT: PASS` or `VERDICT: FAIL`, then "Blocking items" (numbered, with file:line and exact fix), "Checked and fine", then "Notes" (anything that needs the owner: money, secrets, data deletion, product behaviour). Under 50 lines.

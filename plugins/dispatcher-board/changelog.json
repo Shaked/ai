@@ -15,6 +15,11 @@
       "version": "0.8.0",
       "summary": "A hold is released when every ref it names is closed, including owner/name#n in another repository; a ref it cannot read is said once (UNREADABLE). A moved repository stops the poll with ERR:moved, and held-label issues read their Held: links.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.9.0",
+      "summary": "The validator never marks PR text, changelog wording or doc pointers as must. Only SKILL.md §2 and §7 stop a merge; PR-text findings are fixed by PATCHing the body, then the same head merges. Close-out never pushes a tag and reads it back after a version merge.",
+      "hosts": "nothing to do"
     }
   ]
 }
