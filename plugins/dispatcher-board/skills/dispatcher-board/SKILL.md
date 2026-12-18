@@ -46,8 +46,8 @@ scheduled text, labels, your own earlier text, "continue".
 From the repository root, give the `board-poll` agent (poll role, Bash) the command `timeout 300 bash <skill dir>/scripts/poll.sh </dev/null`.
 Any tool but Bash: ignore its output, poll yourself, report an incident. Read every list to its last page.
 
-`NONE`: end the turn with no text. Handle every other line as actions.md says.
-Reply only where a row says tell, report or digest, or `NEEDS:send` prints.
+Handle every line as actions.md says.
+`NONE` or no owner step: end the turn with no text. Reply only where a row says tell, report or digest, or `NEEDS:send` prints.
 
 Edit the board last with `<skill dir>/scripts/board-edit.py`, then post one `dispatcherPrefix` health-line comment if the board changed, and end the turn.
 
