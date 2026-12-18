@@ -18,9 +18,9 @@ NOT_CHECKED = re.compile(r"\bnot checked\W*$", re.I)
 OPENERS = ("what you need to do", "nothing needed from you.")
 STRUCTURE = ("```", "~~~", "<details", "<summary", "</details", "---")
 LIST_OR_BLOCK = re.compile(r"([-*]|\d+[.)])\s|#{1,6}\s|```|~~~|<details")
-OWNER_STEP = re.compile(r"\b(?:you|owner)\b[^.:;]*?\b(?:must|needs?|to|should|will|have to|has to)\s+(?:\w+\s+){0,2}?"
-                        r"(?:merge|approve|create|decide)s?\b|\b(?:you|owner)\s+(?:merges?|approves?|creates?|decides?)\b", re.I)
-NEGATED = re.compile(r"\b(?:no longer|not|n't|never|without)\b", re.I)  # 'no longer need to approve' is done, not a step
+OWNER_WORD = re.compile(r"\b(?:you|your|owner)\b", re.I)
+OWNER_ACTION = re.compile(r"(?<![-\w])(?:merge|approve|create|decide)s?(?![-\w]|\s+queue\b)", re.I)
+NEGATED = re.compile(r"\b(?:no longer|not|never|don't|no|without) (?:\w+ ){0,2}(?:merge|approve|create|decide)", re.I)
 CHECKS_CLAIM = re.compile(r"\bchecks pass(?:es|ed)?\b|\bmerged at validated head\b", re.I)
 NOT_CHECKED_END = re.compile(r"\bnot checked\.$", re.I)
 ASKED_CLAIM = re.compile(r"\byou (?:said|asked|decided)\b", re.I)
@@ -144,8 +144,8 @@ def claims(raw):
 
 def owner_step(line):
     """True for a pending owner step: the owner must, needs to or will merge, approve, create or decide. Links, code and negated lines are not steps."""
-    bare = re.sub(r"[:,]?\s*(?:not )?checked\W*$", "", MARKUP.sub("", line), flags=re.I)  # the label is not the step
-    return OWNER_STEP.search(bare) is not None and NEGATED.search(bare) is None
+    bare = MARKUP.sub("", line)
+    return bool(OWNER_WORD.search(bare) and OWNER_ACTION.search(bare)) and NEGATED.search(bare) is None
 
 
 def nothing_needed(raw, needs_you):

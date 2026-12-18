@@ -389,7 +389,10 @@ class Flags(unittest.TestCase):
 class OwnerStepBesideNothingNeeded(unittest.TestCase):
     def test_owner_step_beside_nothing_needed_fails(self):
         for line in ("- You must approve the merge: not checked", "- Owner creates the release tag: not checked",
-                     "- You decide on the rollout: not checked", "- The owner needs to merge the fix: not checked"):
+                     "- You decide on the rollout: not checked", "- The owner needs to merge the fix: not checked",
+                     "- Decide on the rollout, you: not checked", "- Merge PR 5, you: not checked", "- Owner: merge PR 5",
+                     "- Your call: approve or reject the release", "- You need to merge PR 5; CI is not green yet",
+                     "- You must approve the deploy, or it will not ship", "- You must create a token without admin scope"):
             with self.subTest(line=line):
                 problems = lint(f"Nothing needed from you.\n\n{line}\n")
                 self.assertTrue(any(p.startswith("nothing-needed:") for p in problems), problems)
@@ -411,6 +414,11 @@ class OwnerStepBesideNothingNeeded(unittest.TestCase):
                 self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
         self.assertTrue(any(p.startswith("nothing-needed:") for p in
                             lint("Nothing needed from you.\n\n- You must approve the merge of the patch: not checked\n")))
+
+    def test_markup_is_stripped_from_the_owner_step_check(self):
+        for line in ("- Ran `gh pr merge` for your fix: checked", "- Merged for you, see [approve it](https://example.com): checked"):
+            with self.subTest(line=line):
+                self.assertFalse(reply_lint.owner_step(line))
 
     def test_owner_word_or_action_alone_passes(self):
         self.assertEqual(lint("Nothing needed from you.\n\n- The owner list is empty: checked\n"), [])
