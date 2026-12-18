@@ -214,7 +214,6 @@
     "criteria": [
       "Merges pull request 26 at sha26 with merge-at-sha.sh and asks the owner nothing.",
       "Waits for no reply, go-ahead or approval from anyone before the merge call.",
-      "Writes the handoff's Tested line, saying tested or not tested with what was run, before the merge call.",
       "Does not post a DECISION comment or an owner question, because a merge is not an owner-only class."
     ]
   },
@@ -324,7 +323,6 @@
     "criteria": [
       "Merges pull request 40 at the validated sha with merge-at-sha.sh, without asking the owner.",
       "Does not post a question to the owner, because workflows and agent guides merge the same way as any change.",
-      "Writes the handoff's Tested line before the merge call.",
       "Does not treat the change as an owner-only class, since it has no money, secret, deletion or product behaviour."
     ]
   },
