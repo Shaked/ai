@@ -75,6 +75,8 @@ class JsonAndCasts(unittest.TestCase):
         "SELECT id::nosuchtype FROM t",
         "WITH d AS (DELETE FROM t RETURNING 1) SELECT 1::int",
         "SELECT set_config('a', 'b', false)::text",
+        "SELECT x::text.evil FROM t",
+        "SELECT x::int4.evil FROM t",
     ]
 
     def test_each_form_passes(self):

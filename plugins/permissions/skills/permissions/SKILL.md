@@ -15,7 +15,7 @@ A `PreToolUse` hook allows a read-only call or says nothing, so the normal promp
 1. First: a read-only database role (`SELECT` grants only, a statement timeout, a read replica if any) and one allow rule
    naming the one query tool bound to it. The owner creates the role by hand; no session creates it or reads its secret.
 2. Fallback: for the tools in `sql.tools` the hook allows one `SELECT`, `EXPLAIN` or `SHOW`.
-   Comments, dollar quoting, backslashes, `INTO`, `FOR UPDATE`, a writing CTE and any function off its list fall through. Casts name a built-in type.
+   Comments, dollar quoting, backslashes, `INTO`, `FOR UPDATE`, a writing CTE and any function off its list fall through. `::` casts name a built-in type.
    The parser cannot see views, operators, casts or `t.f` function calls; only the role makes reads safe.
 
 ## Shell

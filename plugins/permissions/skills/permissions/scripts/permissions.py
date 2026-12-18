@@ -237,11 +237,13 @@ def func_ok(toks, i):
 
 
 def casts_ok(toks):
-    """Every '::' is followed by a built-in type name; ::regclass and anything else falls through."""
+    """Every '::' is followed by a built-in type name, not a schema-qualified one; ::regclass and anything else falls through."""
     for i in range(len(toks) - 1):
         if toks[i] == ("sym", ":") and toks[i + 1] == ("sym", ":"):
             after = toks[i + 2] if i + 2 < len(toks) else None
             if after is None or after[0] != "w" or after[1] not in CAST_TYPES:
+                return False
+            if i + 3 < len(toks) and toks[i + 3] == ("sym", "."):
                 return False
     return True
 
