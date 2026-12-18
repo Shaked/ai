@@ -598,6 +598,8 @@ class DetailsReview(unittest.TestCase):
         text = self.BASE + "<details>\n<summary>Build logs</summary>\n<details>\n<summary>Retry #12: should I keep it?</summary>\nlog\n</details>\n</details>\n"
         self.assertEqual(lint(text), [])
         self.assertEqual(lint(text, surface="github"), [])
+        top = self.BASE + "<details>\n<summary>See #12</summary>\nlog\n</details>\n"
+        self.assertIn("plain-name: name it in words: #12", lint(top))
 
     def test_a_block_reopened_on_the_same_line_keeps_its_content_unchecked(self):
         self.assertEqual(lint(self.BASE + "<details></details><details>\n#12\n</details>\n"), [])
