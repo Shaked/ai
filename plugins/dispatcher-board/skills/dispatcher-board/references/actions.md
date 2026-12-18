@@ -12,11 +12,11 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 | `BLOCKED:<issue>` | A running item has `labels.owner`: set its State cell `parked`, tell the owner once, restart only after the owner answers. |
 | `DONE:<issue>:pr<n>` | PR merged. Production check, handoff, close the issue, archive the session, then remove the row with `finished`. |
 | `CLOSED:<issue>:pr<n>` | PR closed unmerged. Remove the row, stop the session, leave the issue open. |
-| `GREEN:<issue>:pr<n>:<sha>:needs-review` | Checks green; `reviewed_sha` is not `<sha>`. Start the validator on exactly `<sha>`: `launch.py validator <issue> --sha <sha>`. |
+| `GREEN:<issue>:pr<n>:<sha>:needs-review` | Checks green; `<sha>` not reviewed or started. Start the validator on exactly `<sha>`: `launch.py validator <issue> --sha <sha>`, then `set` `review_started` (whole map). |
 | `GREEN:<issue>:pr<n>:<sha>:reviewed` | Checks green; PASS recorded for `<sha>`. Merge at `<sha>`. |
 | `RED:<issue>:pr<n>:<sha>` | A check outside `acceptedRed` failed. Send the failing names as a fix round. |
 | `PUSHED:<issue>:pr<n>:<sha>` | `review_started[<issue>]` is not `<sha>`: validator as GREEN, then `set` `review_started` (whole map). |
-| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes` (default 30). Verify any reported push. Act now: nudge, restart on the same branch, or ask consult to re-scope; report it once, with what was done; skip it while the session reports working. |
+| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes` (default 30). Verify any reported push. Act now: nudge, restart on the same branch, or ask consult to re-scope; report it once, with what was done; skip while the session reports working. |
 | `UNHOLD:<issue>` | `held_remove`, drop `labels.held`, add to Priority. |
 | `UNREADABLE:<issue>:<ref>` | Say so once on the issue; append it to `unreadable`. |
 | `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say what was done. |
@@ -44,4 +44,4 @@ For a choice the owner may want to stop (start, park, reorder): post templates/d
 ## Telegram record
 
 - `workflow`: dispatch `notify-dispatch.yml` per owner-updates SKILL.md, "In GitHub Actions".
-- Refused or failed: write "Telegram: not sent" in the health line and go on. Never retry in a loop, ask for a wider token, or touch a secret. A child session never sends.
+- Refused or failed: write "Telegram: not sent" in the health line and go on. Never retry in a loop or ask for a wider token. A child session never sends.

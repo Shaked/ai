@@ -912,6 +912,24 @@ class WaitsAndGap(PollCase):
         self.assertEqual(self.lines(), [])
 
 
+class GreenWithStartedReview(PollCase):
+    """A green head whose review already started (review_started) gets no second validator."""
+
+    def test_started_review_of_the_green_head_prints_no_needs_review(self):
+        state = self.state()
+        state["review_started"] = {"25": "sha25"}
+        self.set_state(state)
+        out = self.poll()
+        self.assertNotIn("GREEN:25:pr125:sha25:needs-review", out)
+        self.assertNotIn("PUSHED:25:pr125:sha25", out)
+
+    def test_started_review_of_an_older_head_still_needs_review(self):
+        state = self.state()
+        state["review_started"] = {"25": "sha1"}
+        self.set_state(state)
+        self.assertIn("GREEN:25:pr125:sha25:needs-review", self.poll())
+
+
 class ActionRows(unittest.TestCase):
     """actions.md has a row for each new line and states the task-label rule."""
 
@@ -926,6 +944,23 @@ class ActionRows(unittest.TestCase):
     def test_fresh_start_re_enables_the_poll_task(self):
         text = (PLUGIN / "skills/dispatcher-board/references/fresh-start.md").read_text()
         self.assertIn("re-enable the poll's scheduled task if disabled", text)
+
+    def test_a_quiet_turn_stamps_health_so_no_false_gap(self):
+        skill = (PLUGIN / "skills/dispatcher-board/SKILL.md").read_text()
+        self.assertIn("a quiet turn still runs it with `health`", skill)
+        self.assertIn("and posts nothing", skill)
+
+    def test_the_needs_review_row_records_the_review_it_starts(self):
+        lines = (PLUGIN / "skills/dispatcher-board/references/actions.md").read_text().split("\n")
+        row = next(line for line in lines if line.startswith("| `GREEN:<issue>:pr<n>:<sha>:needs-review`"))
+        self.assertIn("then `set` `review_started` (whole map)", row)
+
+    def test_notify_pointer_names_where_label_is_documented(self):
+        lines = (PLUGIN / "skills/dispatcher-board/references/config.md").read_text().split("\n")
+        row = next(line for line in lines if line.startswith("| `notify`"))
+        self.assertIn('owner-updates SKILL.md, "In GitHub Actions"', row)
+        owner = (PLUGIN.parent / "owner-updates/skills/owner-updates/SKILL.md").read_text()
+        self.assertIn("\n## In GitHub Actions\n", owner)
 
 
 if __name__ == "__main__":
