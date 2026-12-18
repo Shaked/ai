@@ -22,10 +22,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: plugin-tags
-  cancel-in-progress: false
-
 jobs:
   tag:
     runs-on: ubuntu-latest

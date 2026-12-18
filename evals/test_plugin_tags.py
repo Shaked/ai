@@ -191,6 +191,14 @@ class GitHubRefsTest(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", side_effect=missing):
             self.assertIsNone(refs.get("alpha-v0.2.0"))
 
+    def test_a_ref_read_other_than_200_or_404_raises(self):
+        refs = tags.GitHubRefs("owner/repo", "token")
+        for status in (403, 500):
+            failure = urllib.error.HTTPError("u", status, "failed", {}, None)
+            with self.subTest(status=status), mock.patch("urllib.request.urlopen", side_effect=failure):
+                with self.assertRaisesRegex(tags.TagError, f"HTTP {status}"):
+                    refs.get("alpha-v0.2.0")
+
     def test_create_posts_a_tag_ref_and_refuses_other_statuses(self):
         refs = tags.GitHubRefs("owner/repo", "token")
         with mock.patch("urllib.request.urlopen", return_value=self.response(201)) as call:
@@ -243,6 +251,15 @@ class WorkflowTextTest(unittest.TestCase):
     def test_only_contents_write_is_granted(self):
         self.assertEqual(WORKFLOW.count("permissions:"), 1, "one permissions block, at the top")
         self.assertEqual(self.top_permissions(), ["contents: write"])
+
+    def test_triggers_are_exactly_push_to_main_and_dispatch(self):
+        block = WORKFLOW.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertEqual(re.findall(r"(?m)^  (\w+):", block), ["push", "workflow_dispatch"])
+        self.assertIn("    branches: [main]", block)
+        self.assertNotIn("pull_request", WORKFLOW)
+
+    def test_no_concurrency_group_drops_queued_runs(self):
+        self.assertNotIn("concurrency:", WORKFLOW)
 
     def test_triggers_are_the_main_push_and_a_dispatch_with_sha_and_plugin(self):
         self.assertIn("branches: [main]", WORKFLOW)
