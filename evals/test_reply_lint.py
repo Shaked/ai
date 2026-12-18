@@ -403,6 +403,15 @@ class OwnerStepBesideNothingNeeded(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
 
+    def test_fix_round_one_examples_pass_and_the_pending_step_fails(self):
+        for line in ("- Disabled auto-merge for your patch: checked", "- Ran `gh pr merge` for your fix: checked",
+                     "- You no longer need to approve the release: checked",
+                     "- The merge queue for your repo is empty: checked"):
+            with self.subTest(line=line):
+                self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
+        self.assertTrue(any(p.startswith("nothing-needed:") for p in
+                            lint("Nothing needed from you.\n\n- You must approve the merge of the patch: not checked\n")))
+
     def test_owner_word_or_action_alone_passes(self):
         self.assertEqual(lint("Nothing needed from you.\n\n- The owner list is empty: checked\n"), [])
         self.assertEqual(lint("Nothing needed from you.\n\n- The patch was merged: checked\n"), [])
