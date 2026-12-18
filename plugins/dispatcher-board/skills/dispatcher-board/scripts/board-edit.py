@@ -203,6 +203,7 @@ def edit(body, spec, repo):
     st.setdefault("running", [])
     st.setdefault("known", [])
     st.setdefault("started_today", 0)
+    st.pop("daily_cap", None)  # Retired: the owner asked for no day cap (#173). The next edit drops a leftover.
     remove = set(spec.get("remove", [])) | set(spec.get("finished", []))
     states = spec.get("state", {})
     base = f"https://github.com/{repo}/issues/"

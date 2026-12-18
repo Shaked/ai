@@ -278,11 +278,9 @@ stack_line() {
 }
 stack_line
 
-FILL=$(jq -r --arg d "$(date -u +%F)" '
+FILL=$(jq -r '
   select(.stop | not)
-  | ((.max - ((.running // []) | length)) as $free
-    | ((.daily_cap // 1000000) - (if .day == $d then (.started_today // 0) else 0 end)) as $left
-    | [$free, $left] | min)
+  | (.max - ((.running // []) | length))
   | select(. > 0) | "FILL:\(.)"' <<<"$S")
 if [ -n "$FILL" ]; then
   echo "$FILL"

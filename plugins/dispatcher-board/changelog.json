@@ -45,6 +45,11 @@
       "version": "0.14.0",
       "summary": "Close-out archives the child of a closed or replaced PR and lists it in the health line; fresh-start reads this skill from main and updates the board's PINNED line.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.15.0",
+      "summary": "poll.sh no longer holds starts for a day count: FILL is the parallel limit minus running sessions. board-edit.py drops a leftover daily_cap from the board state on its next edit.",
+      "hosts": "nothing to do: the next board edit removes daily_cap"
     }
   ]
 }
