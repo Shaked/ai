@@ -22,13 +22,13 @@ FLAGS = ("--branch", "--sha", "--after", "--consult", "--runtime")
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 CONSULT = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+#issuecomment-\d+")
 LINKED = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)|(?<![\w./-])([\w.-]+/[\w.-]+)#\d+")
-NOT_A_REPOSITORY = frozenset({"orgs", "settings", "marketplace", "topics", "features", "sponsors", "apps", "users",
-                              "notifications", "explore", "search", "login", "join", "organizations", "enterprises",
-                              "collections", "trending", "codespaces", "dashboard", "new", "about", "security"})
+NOT_OWNERS = {"orgs", "settings", "apps", "user-attachments", "users", "enterprises", "marketplace", "sponsors",
+              "topics", "collections", "features", "notifications", "search", "explore", "login", "new", "join",
+              "organizations", "trending", "codespaces", "dashboard", "about", "security"}
 CHILD_RULES = ('Launch rules, added to every child prompt: do not use a question tool, sleep, poll or schedule wake-ups, '
                'or call send_message or add_repo. Write only in your clone and scratch directory. SPEC, FIX: and DECISION: '
                'comments on the issue bind you; re-read them before each push. If you are stuck, comment "## Blocked on you" '
-               "with the reason and the owner's next step, then end with BLOCKED <what>, <what would unblock>.")
+               "with the reason and the owner's next step, then end with BLOCKED <what>, <what would unblock>")
 
 
 def refuse(code):
@@ -127,7 +127,7 @@ def linked_repos(body, repo):
     found = []
     for url_name, short_name in LINKED.findall(body or ""):
         name = (url_name or short_name).rstrip(".").removesuffix(".git")
-        if name.split("/")[0].lower() in NOT_A_REPOSITORY:
+        if name.split("/")[0].lower() in NOT_OWNERS:
             continue
         if name.lower() != repo.lower() and name.lower() not in [seen.lower() for seen in found]:
             found.append(name)

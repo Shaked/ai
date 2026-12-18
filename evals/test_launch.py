@@ -19,7 +19,7 @@ SHA = "1234567890abcdef1234567890abcdef12345678"
 OTHER_SHA = "0" * 40
 CONSULT = "https://github.com/example/app/issues/26#issuecomment-900"
 RULES_START = "Launch rules, added to every child prompt"
-RULES_END = "then end with BLOCKED <what>, <what would unblock>.\n"
+RULES_END = "then end with BLOCKED <what>, <what would unblock>\n"
 
 STUB = f"""#!{sys.executable}
 import json, os, sys
@@ -411,6 +411,7 @@ class Attach(LaunchCase):
 
     def test_github_pages_that_are_not_repositories_are_never_attached(self):
         self.set_body("Project https://github.com/orgs/example/projects/1, profile https://github.com/settings/profile, "
+                      "asset https://github.com/user-attachments/assets/abc, app https://github.com/apps/claude, "
                       "and https://github.com/example/other/issues/3.")
         out, rc = self.launch("child", "26")
         self.assertEqual(rc, 0, out)
