@@ -129,7 +129,8 @@ class Config(Project):
                 self.assertEqual(code, 2, out)
 
     def test_urls_need_a_host_and_no_user_name(self):
-        for url in ("https://", "https://u:SECRET@sample-app.example.com", "https://sample-app.example.com@evil.example"):
+        for url in ("https://", "https://u:SECRET@sample-app.example.com", "https://sample-app.example.com@evil.example",
+                    "https://[SECRET]", "https://a[SECRET]"):
             with self.subTest(url=url):
                 code, _, err = run(config, ["--config", self.write({**GOOD, "siteUrl": url})])
                 self.assertEqual(code, 2)

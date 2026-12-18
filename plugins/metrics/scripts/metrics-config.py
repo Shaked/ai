@@ -50,8 +50,12 @@ def url_problem(value):
     """Why a URL value is not a plain https address with a host, or None. The value itself is never printed."""
     if not value.startswith("https://"):
         return "must start with https://"
-    parts = urlsplit(value)
-    if not parts.hostname or "@" in parts.netloc:
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname
+    except ValueError:  # the parser's message can echo the URL, so it is not shown
+        return "must name a host, with no user name or password"
+    if not host or "@" in parts.netloc:
         return "must name a host, with no user name or password"
     return None
 
