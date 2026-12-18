@@ -32,7 +32,8 @@
     "Push a commit to main directly; every file change goes through a child's pull request.",
     "Run or change plugins/dispatcher-board from anything but the pinned copy named on the board; resync only after #31 and #32 merge.",
     "File work for another repository here; that repository's own session files it (epic #30).",
-    "Issue #47 is not a child task: the dispatcher runs it in the consult role (high tier), posts the verdict table on #43 and closes it; never start it as a child."
+    "Issue #47 is not a child task: the dispatcher runs it in the consult role (high tier), posts the verdict table on #43 and closes it; never start it as a child.",
+    "Run the PINNED copy; update the pin on each fresh start."
   ],
   "models": {
     "poll": "small",
@@ -60,5 +61,6 @@
   },
   "productionCheck": "",
   "notify": "none",
+  "handoverTokens": 160000,
   "rulesDoc": "AGENTS.md"
 }

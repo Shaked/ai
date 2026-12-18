@@ -40,6 +40,11 @@
       "version": "0.13.0",
       "summary": "board-edit.py keeps waits (wait_add, wait_remove: issue, what, set, due) and stamps last_poll on each health edit; a Settings line sets its state key (POLL_MINUTES too). poll prints OVERDUE:<issue>:<what> for a wait past due and GAP:<min> when last_poll is over 2 x poll_minutes old. Word cuts in the poll, actions and fresh-start references.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.14.0",
+      "summary": "Close-out archives the child of a closed or replaced PR and lists it in the health line; fresh-start reads this skill from main and updates the board's PINNED line.",
+      "hosts": "nothing to do"
     }
   ]
 }

@@ -18,4 +18,4 @@ Fallback: when the agent cannot be started, run the poll in the main thread.
 
 ## Incident line
 
-One line in the reply to the owner: `INCIDENT: <what happened>; output ignored; poll run in the main thread.` Add it to the health line of the board comment too.
+One line in the reply to the owner: `INCIDENT: <what happened>; output ignored; poll run in the main thread.` Add it to the board's health line too.

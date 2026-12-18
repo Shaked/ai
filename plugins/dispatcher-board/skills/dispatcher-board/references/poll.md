@@ -14,7 +14,7 @@ One line in the board body:
 
 ## acceptedRed
 
-Only checks in `acceptedRed` count as ok when red. A bare name accepts any finished red of that check; `{name, conclusion}` accepts only that conclusion. Only the newest run of each check name counts (a check name means app plus name). A running check is never ok, so the PR stays off GREEN until it finishes.
+Only checks in `acceptedRed` count as ok when red. A bare name accepts any finished red of that check; `{name, conclusion}` accepts only that conclusion. Only the newest run of each check name counts (a check name means app plus name). A running check is never ok (no GREEN until it finishes).
 
 ## Picker
 
