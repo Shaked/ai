@@ -21,6 +21,11 @@ TEMPLATES = {"child": "templates/child-prompt.md", "validator": "templates/valid
 FLAGS = ("--branch", "--sha", "--after", "--consult", "--runtime")
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 CONSULT = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+#issuecomment-\d+")
+LINKED = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)|(?<![\w./-])([\w.-]+/[\w.-]+)#\d+")
+CHILD_RULES = ('Launch rules, added to every child prompt: do not use a question tool, sleep, poll or schedule wake-ups, '
+               'or call send_message or add_repo. Write only in your clone and scratch directory. SPEC, FIX: and DECISION: '
+               'comments on the issue bind you; re-read them before each push. If you are stuck, comment "## Blocked on you" '
+               "with the reason and the owner's next step, then end with BLOCKED <what>, <what would unblock>.")
 
 
 def refuse(code):
@@ -114,6 +119,16 @@ def never_list(extra):
     return " ".join(["Never " + b[0].lower() + b[1:] for b in bullets] + extra)
 
 
+def linked_repos(body, repo):
+    """Other repositories the issue links (a GitHub URL or owner/name#N), in order, each once, never the config repo."""
+    found = []
+    for url_name, short_name in LINKED.findall(body or ""):
+        name = (url_name or short_name).rstrip(".").removesuffix(".git")
+        if name.lower() != repo.lower() and name.lower() not in [seen.lower() for seen in found]:
+            found.append(name)
+    return found
+
+
 def pr_counts_command(branch):
     """The command that prints the branch's size, relative to the working directory when the skill lives there."""
     path = (SKILL / "scripts/pr-counts.py").resolve()
@@ -190,6 +205,7 @@ def main(argv):
     title = item.get("title") if isinstance(item.get("title"), str) else ""
     goal = re.search(r"^## Goal\s*\n(.+?)(?:\n\s*\n|\n## |\Z)", item.get("body") or "", re.M | re.S)
     goal = " ".join(goal.group(1).split()) if goal else title
+    attach = linked_repos(item.get("body"), repo)
 
     pr_number, head = "", ""
     if role == "validator":
@@ -235,11 +251,15 @@ def main(argv):
     if not isinstance(prompt, str) or not prompt:
         prompt = (SKILL / TEMPLATES[role]).read_text()
     filled, escalation = fill(prompt, values), record or "none"
+    if role == "child":
+        filled = f"{filled}\n\n{CHILD_RULES}"
     print(f"role: {role}\nissue: {issue}\ntier: {tier}\nmodel: {model}\neffort: {effort}\nruntime: {runtime}")
     print(f"escalation: {escalation}")
     if pr_number:
         print(f"pull request: {pr_number} at {head}")
     print(f"row: {role} {tier} {model} effort {effort} escalation {escalation}")
+    for name in attach:
+        print(f"ATTACH: {name}")
     print("--- prompt ---")
     print(filled)
 

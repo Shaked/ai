@@ -5,6 +5,11 @@
       "version": "0.6.0",
       "summary": "Changelog starts at this version. MAX_FIX_ROUNDS defaults to 1; pr-counts.py reports a branch's size.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.7.0",
+      "summary": "launch.py appends the child launch rules to every child prompt and prints an ATTACH line for each other repository the issue links.",
+      "hosts": "nothing to do: the dispatcher attaches the repositories launch.py prints"
     }
   ]
 }
