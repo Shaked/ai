@@ -50,6 +50,11 @@
       "version": "0.15.0",
       "summary": "poll.sh no longer holds starts for a day count: FILL is the parallel limit minus running sessions. board-edit.py drops a leftover daily_cap from the board state on its next edit.",
       "hosts": "nothing to do: the next board edit removes daily_cap"
+    },
+    {
+      "version": "0.16.0",
+      "summary": "poll prints no second GREEN needs-review line for a head whose review_started is that head; the needs-review row records review_started. A quiet turn stamps health, so no false GAP. The notify row points to owner-updates for label.",
+      "hosts": "nothing to do"
     }
   ]
 }

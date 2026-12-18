@@ -154,6 +154,7 @@ done
 # Running rows.
 jq -c '.running[]?' <<<"$S" | while read -r r; do
   i=$(jq -r .issue <<<"$r"); br=$(jq -r .branch <<<"$r"); rs=$(jq -r '.reviewed_sha // ""' <<<"$r"); st=$(jq -r .started <<<"$r")
+  rv=$(jq -r --arg i "$i" '(.review_started // {})[$i] // ""' <<<"$S")
   gh_get "$R/issues/$i" | jq -r '.labels[]?.name' | grep -Fqx -- "$OWNER_LABEL" && echo "BLOCKED:$i"
   P=$(gh_get --paginate "$R/pulls?state=all&head=$REPO_OWNER:$br&per_page=100" | jq -sc 'add // [] | .[0] | select(.) | {n:.number,s:.state,m:.merged_at,sha:.head.sha,u:.updated_at}')
   if [ -z "$P" ]; then
@@ -175,10 +176,12 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
         else "bad" end]
     | if length == 0 then "none" elif index("bad") != null then "red" elif index("run") != null then "run" else "green" end')
   case $C in
-    green) [ "$rs" = "$sha" ] && echo "GREEN:$i:pr$n:$sha:reviewed" || echo "GREEN:$i:pr$n:$sha:needs-review";;
+    # A head whose review already started (review_started[<issue>]) gets no second validator.
+    green) if [ "$rs" = "$sha" ]; then echo "GREEN:$i:pr$n:$sha:reviewed"
+       elif [ "$rv" != "$sha" ]; then echo "GREEN:$i:pr$n:$sha:needs-review"; fi;;
     red) echo "RED:$i:pr$n:$sha";;
     *) # Checks not done: a head the validator has not started on is a push to review now (review_started[<issue>]).
-       [ "$(jq -r --arg i "$i" '(.review_started // {})[$i] // ""' <<<"$S")" = "$sha" ] || echo "PUSHED:$i:pr$n:$sha"
+       [ "$rv" = "$sha" ] || echo "PUSHED:$i:pr$n:$sha"
        [ "$(age "$(jq -r .u <<<"$P")")" -gt "$stuck" ] && echo "IDLE:$i:pr$n";;
   esac
 done

@@ -2,7 +2,7 @@
 
 ## Validator on the exact head
 
-1. `launch.py validator <issue>` reads the PR's head sha and fills templates/validator-prompt.md from the config and the [build checklist](build-checklist.md). Start it read-only.
+1. `launch.py validator <issue>` fills templates/validator-prompt.md from the config and the [build checklist](build-checklist.md). Start it read-only.
 2. A verdict counts only for its sha; a moved head voids it, so review after a fix round.
 3. PASS: record the sha with the `reviewed` spec (`{"reviewed": {"<issue>": "<sha>"}}`), so the poll prints `GREEN ...:reviewed`.
 

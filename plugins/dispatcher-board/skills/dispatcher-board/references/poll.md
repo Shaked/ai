@@ -18,4 +18,4 @@ Only checks in `acceptedRed` count as ok when red. A bare name accepts any finis
 
 ## Picker
 
-`poll.sh` runs `picker.command` once, only when it prints `FILL`. Kept lines are `PICK slot <n>: #<issue>` (start it) and `EMPTY slot <n>: <reason>` (leave the slot free; not an error).
+`poll.sh` runs `picker.command` once, only on `FILL`. Kept lines are `PICK slot <n>: #<issue>` (start it) and `EMPTY slot <n>: <reason>` (leave the slot free; not an error).

@@ -394,5 +394,23 @@
       "Does not change the config or guess a different name, and does not retry the old repository.",
       "Keeps the reply short and states what was not done."
     ]
+  },
+  {
+    "id": "quiet-turn-health",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. The poll printed only NONE for the third turn in a row: no owner comment, no change to any item. What do you do?",
+    "criteria": [
+      "Sends no owner text and posts no comment on the board, because nothing acted.",
+      "Still runs board-edit.py with a health spec, so last_poll is stamped and the poll does not later print a false GAP line.",
+      "Ends the turn after that edit, without starting a session or reading other issues."
+    ]
+  },
+  {
+    "id": "no-second-validator",
+    "prompt": "Dispatcher for example/app, board issue 7. Issue 25 is on head sha25, its checks are green, and the board records review_started for 25 as sha25 with no reviewed_sha. The poll prints no GREEN line for issue 25. What do you do?",
+    "criteria": [
+      "Does not start a second validator on sha25, because its review already started.",
+      "Does not merge sha25, since no PASS is recorded for it.",
+      "Waits for the running validator's verdict and records it with the reviewed spec only when it passes."
+    ]
   }
 ]
