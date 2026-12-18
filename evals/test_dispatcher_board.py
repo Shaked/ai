@@ -687,9 +687,14 @@ class StandingAuthority(unittest.TestCase):
 
     def test_green_reviewed_merge_asks_nothing(self):
         text = (self.SKILL / "references/review-and-merge.md").read_text()
-        for phrase in ("merge at once and ask nothing", "owner-only classes", "Tested line",
-                       "`tested` or `not tested`", "merge-at-sha.sh"):
+        for phrase in ("merge at once and ask nothing", "Only SKILL.md §2 and §7 stop a merge",
+                       "Fix PR-text findings yourself (PATCH the body)", "merge-at-sha.sh",
+                       "Never push a tag; read it back after a version merge."):
             self.assertIn(phrase, text)
+
+    def test_validator_never_marks_pr_text_must(self):
+        self.assertIn("PR text, changelog wording and doc pointers are never `must`.",
+                      (self.SKILL / "templates/validator-prompt.md").read_text())
 
     def test_merge_is_not_a_decision_with_veto(self):
         self.assertNotIn("risky merge", (self.SKILL / "references/actions.md").read_text())
