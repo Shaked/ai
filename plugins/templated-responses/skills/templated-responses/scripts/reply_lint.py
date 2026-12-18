@@ -75,7 +75,7 @@ def folded(raw):
                     if tag.startswith("<details"):
                         depth += 1
                     elif tag.startswith("<summary"):
-                        summary = True
+                        summary = depth == 1
                     elif tag.startswith("</summary"):
                         summary = False
                     else:

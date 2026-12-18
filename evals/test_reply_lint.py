@@ -594,6 +594,11 @@ class DetailsReview(unittest.TestCase):
     def test_a_nested_block_keeps_its_content_unchecked(self):
         self.assertEqual(lint(self.BASE + "<details>\n<details>\ninner\n</details>\nouter #12\n</details>\n"), [])
 
+    def test_a_summary_inside_a_nested_block_stays_hidden(self):
+        text = self.BASE + "<details>\n<summary>Build logs</summary>\n<details>\n<summary>Retry #12: should I keep it?</summary>\nlog\n</details>\n</details>\n"
+        self.assertEqual(lint(text), [])
+        self.assertEqual(lint(text, surface="github"), [])
+
     def test_a_block_reopened_on_the_same_line_keeps_its_content_unchecked(self):
         self.assertEqual(lint(self.BASE + "<details></details><details>\n#12\n</details>\n"), [])
 
