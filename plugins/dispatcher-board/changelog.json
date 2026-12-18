@@ -30,6 +30,11 @@
       "version": "0.11.0",
       "summary": "The validator never marks PR text, changelog wording or doc pointers as must. Only SKILL.md §2 and §7 stop a merge; PR-text findings are fixed by PATCHing the body, then the same head merges. Close-out never pushes a tag and reads it back after a version merge.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.12.0",
+      "summary": "launch.py appends the child launch rules to every child prompt and prints an ATTACH line for each other repository the issue links; the child template drops its duplicated sleep, poll and stuck lines.",
+      "hosts": "nothing to do: the dispatcher attaches the repositories launch.py prints"
     }
   ]
 }

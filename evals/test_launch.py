@@ -18,6 +18,8 @@ BRANCH = "claude/task-26-launch"
 SHA = "1234567890abcdef1234567890abcdef12345678"
 OTHER_SHA = "0" * 40
 CONSULT = "https://github.com/example/app/issues/26#issuecomment-900"
+RULES_START = "Launch rules, added to every child prompt"
+RULES_END = "then end with BLOCKED <what>, <what would unblock>\n"
 
 STUB = f"""#!{sys.executable}
 import json, os, sys
@@ -331,10 +333,11 @@ class NeverListRendered(LaunchCase):
         self.config["extraNever"] = ["Push a commit to main directly."]
         self.config["childPrompt"] = "{never_list}"
         out, _ = self.launch("child", "26")
-        self.assertTrue(out.endswith("Push a commit to main directly.\n"), out[-80:])
+        self.assertIn("Push a commit to main directly.\n\n" + RULES_START, out)
         self.config["childPrompt"] = "{extra_never}"
         out, _ = self.launch("child", "26")
-        self.assertTrue(out.endswith("--- prompt ---\nPush a commit to main directly.\n"), out[-80:])
+        self.assertIn("--- prompt ---\nPush a commit to main directly.\n\n" + RULES_START, out)
+        self.assertTrue(out.endswith(RULES_END), out[-80:])
 
 
 class PrCountsCommand(LaunchCase):
@@ -346,6 +349,87 @@ class PrCountsCommand(LaunchCase):
         self.assertEqual(rc, 0, out)
         self.assertRegex(out, r"the counts `python3 -I [^`]*scripts/pr-counts\.py claude/task-26` prints")
         self.assertNotIn("{pr_counts}", out)
+
+
+class ChildRules(LaunchCase):
+    """Every child prompt, the host's or the bundled one, ends with the launch rules; no other role gets them."""
+
+    def test_a_host_child_prompt_gets_the_launch_rules_last(self):
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(RULES_START, out)
+        self.assertTrue(out.endswith(RULES_END), out[-120:])
+        for phrase in ("do not use a question tool", "sleep, poll or schedule wake-ups", "send_message or add_repo",
+                       "Write only in your clone and scratch directory", "SPEC, FIX: and DECISION:",
+                       'comment "## Blocked on you"', "BLOCKED <what>, <what would unblock>"):
+            self.assertIn(phrase, out)
+
+    def test_the_bundled_child_prompt_gets_the_launch_rules_last(self):
+        self.config.pop("childPrompt")
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Build exactly what the issue's Goal", out)
+        self.assertTrue(out.endswith(RULES_END), out[-120:])
+
+    def test_the_bundled_child_prompt_names_the_same_last_line(self):
+        self.config.pop("childPrompt")
+        out, _ = self.launch("child", "26")
+        self.assertIn("Last line, exactly: `PUSHED <sha> PR <n>` or `BLOCKED <what>, <what would unblock>`.", out)
+
+    def test_validator_and_planner_prompts_get_no_launch_rules(self):
+        for role in ("validator", "planner"):
+            with self.subTest(role=role):
+                out, rc = self.launch(role, "26")
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn(RULES_START, out)
+
+
+class Attach(LaunchCase):
+    """Each other repository the issue links is printed once as ATTACH: owner/name, before the prompt."""
+
+    def set_body(self, body):
+        self.routes[f"repos/{REPO}/issues/26"]["body"] = body
+
+    def test_linked_repositories_print_attach_lines_in_order(self):
+        self.set_body("Part of #117.\n\nSee https://github.com/example/other/issues/3 and example/third#4.\n"
+                      "Again https://github.com/example/other/pull/8, https://github.com/Example/APP/issues/2 "
+                      "and https://github.com/example/tools.git.")
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        attach = [line for line in out.splitlines() if line.startswith("ATTACH: ")]
+        self.assertEqual(attach, ["ATTACH: example/other", "ATTACH: example/third", "ATTACH: example/tools"])
+
+    def test_attach_lines_come_before_the_prompt(self):
+        self.set_body("See https://github.com/example/other/issues/3.")
+        out, _ = self.launch("child", "26")
+        self.assertLess(out.index("ATTACH: example/other"), out.index("--- prompt ---"))
+
+    def test_the_issue_repository_is_never_attached(self):
+        self.set_body("https://github.com/example/app/issues/9 and example/app#2")
+        out, _ = self.launch("child", "26")
+        self.assertNotIn("ATTACH:", out)
+
+    def test_github_pages_that_are_not_repositories_are_never_attached(self):
+        self.set_body("Project https://github.com/orgs/example/projects/1, profile https://github.com/settings/profile, "
+                      "asset https://github.com/user-attachments/assets/abc, app https://github.com/apps/claude, "
+                      "and https://github.com/example/other/issues/3.")
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        attach = [line for line in out.splitlines() if line.startswith("ATTACH: ")]
+        self.assertEqual(attach, ["ATTACH: example/other"])
+
+    def test_no_link_prints_no_attach_line(self):
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("ATTACH:", out)
+
+    def test_every_role_prints_its_attach_lines(self):
+        self.set_body("See https://github.com/example/other/issues/3.")
+        for role in ("validator", "planner"):
+            with self.subTest(role=role):
+                out, rc = self.launch(role, "26")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("ATTACH: example/other", out)
 
 
 class ReadOnly(LaunchCase):
