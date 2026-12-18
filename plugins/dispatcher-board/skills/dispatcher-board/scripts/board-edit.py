@@ -31,8 +31,12 @@ Spec keys, all optional:
   lines        {prefix: new line}    replace the first body line that starts with prefix
                                      (Settings and Priority lines, for example "MAX_SESSIONS:");
                                      table rows and the board-state line are never touched
+  needs        [lines]               rewrite the "## Needs you" section, one "- " line each (none:
+                                     "Nothing needs you."). Prints NEEDS:send when a day has not been
+                                     sent yet (needs_day) or a line is new; needs_hash records the section.
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -141,6 +145,22 @@ def check_hold_specs(spec):
     for e in spec.get("queued_add", []):
         if not (isinstance(e.get("not_before"), str) and STAMP.match(e["not_before"])):
             raise SystemExit("queued_add: not_before is required as YYYY-MM-DDTHH:MM:SSZ")
+    if not (isinstance(spec.get("needs", []), list) and all(isinstance(t, str) for t in spec.get("needs", []))):
+        raise SystemExit("needs must be a list of strings")
+
+
+NEEDS_HEAD = "## Needs you"
+NEEDS_NONE = "Nothing needs you."
+BREAKS = ("## ", "Health (", "<!-- board-state")
+
+
+def needs_span(lines):
+    """(start, end) of the Needs you section, or None: from its heading to the next heading, Health line or state block."""
+    start = next((i for i, line in enumerate(lines) if line == NEEDS_HEAD), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith(BREAKS)), len(lines))
+    return start, end
 
 
 def edit(body, spec, repo):
@@ -233,8 +253,24 @@ def edit(body, spec, repo):
         st["finished"] = [n for n in st.get("finished", []) if n not in spec["reported_add"]]
         st.pop("reported", None)
         st["last_digest"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    send = False
+    if "needs" in spec:
+        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        old = body.split("\n")
+        found = needs_span(old)
+        was = {line for line in old[found[0]:found[1]] if line.startswith("- ")} if found else set()
+        rendered = [f"- {text_line(t)}" for t in spec["needs"]]
+        block = [NEEDS_HEAD, ""] + (rendered or [NEEDS_NONE]) + [""]
+        span = needs_span(out)
+        if span is None:
+            span = next(((i, i) for i, line in enumerate(out) if line.startswith(BREAKS)), (len(out), len(out)))
+        out[span[0]:span[1]] = block
+        send = bool(rendered) and (st.get("needs_day") != today or any(line not in was for line in rendered))
+        if send:
+            st["needs_day"] = today
+        st["needs_hash"] = hashlib.sha256("\n".join(rendered).encode()).hexdigest()[:16]
     new = "\n".join(out).replace(m.group(0), "<!-- board-state " + json.dumps(st, separators=(",", ":")) + " -->")
-    return new, st
+    return new, st, send
 
 
 def main(argv):
@@ -244,10 +280,12 @@ def main(argv):
         spec = json.load(f)
     with open(argv[2]) as f:
         body = f.read()
-    new, st = edit(body, spec, repo_from_config())
+    new, st, send = edit(body, spec, repo_from_config())
     with open(argv[3], "w") as f:
         f.write(new)
     print(len(st["running"]), "running", st["started_today"])
+    if send:
+        print("NEEDS:send")
 
 
 if __name__ == "__main__":

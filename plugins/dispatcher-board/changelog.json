@@ -23,6 +23,11 @@
     },
     {
       "version": "0.10.0",
+      "summary": "board-edit.py needs [lines] rewrites the board's Needs you section and prints NEEDS:send on a new day or for a new line; the dispatcher replies to the owner only where a row says so or NEEDS:send prints. Owner questions are listed on the board, not asked as cards while a slot has work.",
+      "hosts": "nothing to do; the Needs you section is added by the next board edit that passes needs"
+    },
+    {
+      "version": "0.11.0",
       "summary": "The validator never marks PR text, changelog wording or doc pointers as must. Only SKILL.md §2 and §7 stop a merge; PR-text findings are fixed by PATCHing the body, then the same head merges. Close-out never pushes a tag and reads it back after a version merge.",
       "hosts": "nothing to do"
     }
