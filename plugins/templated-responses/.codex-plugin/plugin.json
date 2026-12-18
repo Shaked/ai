@@ -1,6 +1,6 @@
 {
   "name": "templated-responses",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Owner replies: action first, three checked lines, details behind a link.",
   "skills": "./skills/",
   "author": {

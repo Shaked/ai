@@ -185,10 +185,10 @@ def extra_rules(raw, previous, status):
 def lint(text, limit=120, lines=3, surface="chat", previous=None, status=False, needs_you=False):
     raw = prepare(text, surface).splitlines()
     extra = extra_rules(raw, previous, status)
-    if surface != "chat" and (alone := lone_question(raw, limit)) is not None:
-        return alone + plain_names(raw) + extra
-    cut = details_start(raw)
-    above = [x.strip() for x in raw[:cut] if x.strip()] or [""]
+    shown_raw = raw[:details_start(raw)]
+    if surface != "chat" and (alone := lone_question(shown_raw, limit)) is not None:
+        return alone + plain_names(shown_raw) + extra
+    above = [x.strip() for x in shown_raw if x.strip()] or [""]
     rest, problems = above[1:], []
     head = re.sub(r"[#*_:]", "", above[0]).strip().lower()
     if head == "what you need to do":
@@ -208,9 +208,9 @@ def lint(text, limit=120, lines=3, surface="chat", previous=None, status=False, 
                  if not (re.search(r"\b(not )?checked\W*$", x, re.I) or LINK.search(x))]
     if len(" ".join(above).split()) > limit:
         problems.append(f"over {limit} words above Details")
-    problems += plain_names(raw)
+    problems += plain_names(shown_raw)
     return problems + [f"question-in-body: ask with the question tool, not in the reply: {x.strip()}"
-                       for x in fenced_free(raw) if asking(x)] + extra
+                       for x in fenced_free(shown_raw) if asking(x)] + extra
 
 
 USAGE = ("usage: reply_lint.py [--surface chat|github|telegram|ask] [--previous FILE] [--needs-you FILE] [--status] "

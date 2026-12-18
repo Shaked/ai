@@ -3,6 +3,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -125,7 +126,10 @@ class Naming(unittest.TestCase):
     def test_fenced_code_is_not_named_checked(self):
         text = GOOD_DETAILS.replace("docker compose", "#12\ndocker compose")
         self.assertEqual(lint(text), [])
-        self.assertTrue(any("#12" in p for p in lint(text.replace("```bash", "bash").replace("```\n", "\n"))))
+        shown = GOOD_DETAILS.replace("<details>\n", "```bash\n#12 docker compose up\n```\n\n<details>\n")
+        self.assertFalse(any("name it in words" in p for p in lint(shown)))
+        unfenced = shown.replace("```bash\n#12", "bash\n#12").replace("up\n```\n", "up\n\n")
+        self.assertTrue(any("name it in words: #12" in p for p in lint(unfenced)))
 
 
 class Length(unittest.TestCase):
@@ -488,6 +492,48 @@ class NeedsYouFlag(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("--needs-you file cannot be read", proc.stderr)
         self.assertNotIn("missing-needs-list", proc.stderr + proc.stdout)
+
+JANITOR_SCRIPT = ROOT / "plugins/task-janitor/skills/task-janitor/scripts/janitor.mjs"
+JANITOR_SNAPSHOT = ROOT / "plugins/task-janitor/fixtures/janitor/snapshot.json"
+DETAILS = "<details>\n<summary>Report</summary>\n\n- #12 is in the list\nShould I keep it?\n\n</details>\n"
+
+
+def janitor_stack_reply():
+    """The janitor snapshot report in stack shape: checked lines above, the report inside Details."""
+    report = subprocess.run([shutil.which("node") or "node", str(JANITOR_SCRIPT), "report", str(JANITOR_SNAPSHOT),
+                             "--today", "2026-11-26"], capture_output=True, text=True, check=True).stdout
+    return ("Nothing needed from you.\n\n- Read 15 open issues: checked\n- 16 findings, none applied: checked\n\n"
+            "<details>\n<summary>Janitor report, 2026-11-26</summary>\n\n" + report + "\n</details>\n")
+
+
+class DetailsScope(unittest.TestCase):
+    """Naming, questions and the lone-question check read only the text above a Details block."""
+
+    def test_janitor_report_in_details_passes(self):
+        self.assertTrue(shutil.which("node"), "node 20 or later is needed to render the janitor report")
+        text = janitor_stack_reply()
+        self.assertIn("#11", text)
+        self.assertEqual(lint(text), [])
+        self.assertEqual(lint(text, surface="github"), [])
+
+    def test_bare_hash_number_above_details_fails(self):
+        text = "Nothing needed from you.\n\n- Read #12: checked\n\n" + DETAILS
+        self.assertIn("name it in words: #12", lint(text))
+
+    def test_question_above_details_fails(self):
+        text = "Nothing needed from you.\n\n- Shipped: checked\n\nShould I delete the old backups?\n\n" + DETAILS
+        self.assertTrue(any(p.startswith("question-in-body") for p in lint(text)), lint(text))
+
+    def test_hash_number_and_question_inside_details_pass(self):
+        text = "Nothing needed from you.\n\n- Shipped: checked\n\n" + DETAILS
+        self.assertEqual(lint(text), [])
+        self.assertEqual(lint(text, surface="github"), [])
+
+    def test_lone_question_ignores_details_text(self):
+        text = "Merge the release?\n- Yes: it ships.\n- No: it waits.\n\n" + DETAILS
+        self.assertEqual(lint(text, surface="github"), [])
+        self.assertEqual(lint(text, surface="ask"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
