@@ -20,6 +20,7 @@ Finish the work first. A format the user requires wins.
   they differ: name an item `#12 (tool text wording)`.
 - Never write `unchanged` or `still open` alone: say the item, its state, and what happens next.
 - A status question gets at most 60 words, the answer first. No internal ids.
+- Offer to do a thing only after trying it or its dry run this turn.
 
 ## Questions
 
@@ -27,8 +28,7 @@ A reply holds no question (lint rule `question-in-body`). Read pstack's `princip
 SKILL.md and follow it for reversible work. Ask the owner only about money, secrets, deleting data, or an intent no agent can know; the
 consult role answers the rest, and the reply says what it decided.
 
-- Use the question tool (where the host has `question-hook.mjs`, it lints each call; fix what it reports): one question
-  per call, each standing alone: what is decided, what each option does (recommended first, never letters only), what
+- Use the question tool: one question per call, each standing alone: what is decided, what each option does (recommended first, never letters only), what
   happens if nobody answers.
 - Visible or numeric choice (layout, wording, threshold, chart): Claude Code attaches a preview to each option (mock-up,
   before and after, exact text); a link to a small private interactive page goes in the first line when the owner must
@@ -38,6 +38,6 @@ consult role answers the rest, and the reply says what it decided.
 
 Only GitHub comments end with the Claude Code footer.
 
-Before sending, run `python3 <skill dir>/scripts/reply_lint.py < reply.md` from the host root (`<skill dir>` is this
-file's folder) and fix each line it prints. Required on Codex, with `--previous <last reply>`.
+Before sending, run `python3 <skill dir>/scripts/reply_lint.py < reply.md` from the host root and fix each line it prints.
+Required on Codex, with `--previous <last reply>`.
 Add `--surface telegram`, `github` or `ask` (a Codex question) for those posts.

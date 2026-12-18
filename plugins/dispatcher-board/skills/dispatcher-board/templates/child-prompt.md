@@ -14,8 +14,8 @@ Touch only the files needed. Never edit the board, issue {board}, or run cleanup
 6. Read the checks once, unsubscribe from the pull request and end the session.
 7. Answer each review thread your fix resolves; resolve only those.
 
-Never merge or wait for a later approval, add the label {owner_label}, commit a secret, raise any limit or change {limits}, or sleep, poll or schedule wake-ups. Also never: {never_list}
+Never merge or wait for a later approval, add the label {owner_label}, commit a secret, raise any limit or change {limits}. Also never: {never_list}
 
-Unexpanded placeholders or shell substitutions: end with `BLOCKED bad prompt`, guessing nothing. If it cannot be done as written, comment "## Blocked on you" with the reason and owner's next step.
+Unexpanded placeholders or shell substitutions: end with `BLOCKED bad prompt`, guessing nothing.
 
-Last line, exactly: `PUSHED <sha> PR <n>` or `BLOCKED <reason>`.
+Last line, exactly: `PUSHED <sha> PR <n>` or `BLOCKED <what>, <what would unblock>`.

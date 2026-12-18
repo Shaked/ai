@@ -5,6 +5,16 @@
       "version": "0.1.0",
       "summary": "Changelog starts at this version.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.1.1",
+      "summary": "Offer a thing only after trying it or its dry run this turn; cut two parentheticals.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.1.2",
+      "summary": "Lint: 'Nothing needed from you.' fails beside an owner step or a non-empty --needs-you file; checks claims and 'you said/asked/decided' need a link on the line; a PUSHED or BLOCKED last line skips the Stop lint at any length.",
+      "hosts": "nothing to do"
     }
   ]
 }

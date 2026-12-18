@@ -5,6 +5,7 @@
 3. Write the body with these sections, in this order:
    - Settings: `MAX_SESSIONS: 5`, `POLL_MINUTES: 60`, `STOP: no`, `VETO_HOURS`, `MAX_FIX_ROUNDS: 1`.
    - Priority: issue and PR numbers, most important first, then held items.
+   - Needs you: open owner decisions, one line each.
    - Running now: a table.
 
      ```
@@ -19,5 +20,4 @@
    <!-- board-state {"last_id":0,"stop":false,"max":5,"day":"","started_today":0,"known":[<board number>],"running":[],"held":[],"queued":[]} -->
    ```
 5. Add the hourly trigger with templates/trigger-prompt.md as its prompt, for the dispatcher session.
-6. Run the poll once by hand. It prints `NEW:<n>` for each open issue and `FILL:<max>`. Add those issues with `known_add` before starting anything.
-7. Run board-edit.py with no arguments to print the spec keys.
+6. Run board-edit.py with no arguments to print the spec keys.
