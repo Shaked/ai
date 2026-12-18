@@ -15,6 +15,11 @@
       "version": "0.8.0",
       "summary": "A hold is released when every ref it names is closed, including owner/name#n in another repository; a ref it cannot read is said once (UNREADABLE). A moved repository stops the poll with ERR:moved, and held-label issues read their Held: links.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.9.0",
+      "summary": "poll reads \"waits on\" as a dependency, prints READY:<n> after FILL for each task-labelled issue with no open dependency, PUSHED:<issue>:pr<n>:<sha> when a head with checks not done has no review_started, and NOGATE:<n> for a held-label issue with no Held: link.",
+      "hosts": "nothing to do"
     }
   ]
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generic dispatcher-board poll. Read only: every GitHub call is a GET.
 # Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ERR:gh <path> ERR:moved <name|?> ID: NEW: BLOCKED:
-# DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: UNREADABLE:<issue>:<ref> DUE: DIGEST: DEPS: STACK: FILL: (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
+# DONE: CLOSED: GREEN: RED: IDLE: PUSHED:<issue>:pr<n>:<sha> UNHOLD: UNREADABLE:<issue>:<ref> DUE: DIGEST: DEPS: NOGATE:<n> STACK: FILL: READY:<n> (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
 # Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable), STACK_SCRIPT (stack-config.py to run, tests).
 # Config keys: ../references/config.md.
 
@@ -45,6 +45,8 @@ BPFX=$(cfg '.botPrefix // ""')
 ALLOWED=$(cfg '.botAllowed // []')
 OWNER_LABEL=$(cfg '.labels.owner // "owner"')
 HELD_LABEL=$(cfg '.labels.held // "held"')
+TASK_LABEL=$(cfg '.labels.task // "task"')
+PARKED_LABEL=$(cfg '.labels.parked // "parked"')
 PICKER=$(cfg '.picker.command // ""')
 RULES=$(jq -c '
   if .acceptedRed == null then []
@@ -137,11 +139,13 @@ def held_refs:
 
 # One read of the open list serves NEW (issues the board does not know; never the board itself)
 # and DEPS (below). An open pull request counts as an open dependency too. refs: the Held: links.
-OPEN=$(gh_get --paginate "$R/issues?state=open&per_page=100" | jq -sc --argjson b "$BOARD" --arg hl "$HELD_LABEL" "$REF_DEFS"'
+OPEN=$(gh_get --paginate "$R/issues?state=open&per_page=100" | jq -sc --argjson b "$BOARD" --arg hl "$HELD_LABEL" --arg tl "$TASK_LABEL" --arg pl "$PARKED_LABEL" --arg ol "$OWNER_LABEL" "$REF_DEFS"'
   add // [] | {all: [.[].number],
     issues: [.[] | select(.pull_request | not) | select(.number != $b)
-      | {n: .number, deps: [(.body // "") | match("depends on[^\n]*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber],
-         held: any((.labels // [])[]; .name == $hl), refs: held_refs}]}')
+      | {n: .number, deps: [(.body // "") | match("(depends on|waits on)[^\n]*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber],
+         held: any((.labels // [])[]; .name == $hl), refs: held_refs,
+         task: any((.labels // [])[]; .name == $tl), parked: any((.labels // [])[]; .name == $pl),
+         owner: any((.labels // [])[]; .name == $ol)}]}')
 jq -r '.issues[].n' <<<"$OPEN" | while read -r n; do
   jq -e --argjson n "$n" '.known // [] | index($n)' <<<"$S" >/dev/null || echo "NEW:$n"
 done
@@ -172,7 +176,9 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
   case $C in
     green) [ "$rs" = "$sha" ] && echo "GREEN:$i:pr$n:$sha:reviewed" || echo "GREEN:$i:pr$n:$sha:needs-review";;
     red) echo "RED:$i:pr$n:$sha";;
-    *) [ "$(age "$(jq -r .u <<<"$P")")" -gt "$stuck" ] && echo "IDLE:$i:pr$n";;
+    *) # Checks not done: a head the validator has not started on is a push to review now (review_started[<issue>]).
+       [ "$(jq -r --arg i "$i" '(.review_started // {})[$i] // ""' <<<"$S")" = "$sha" ] || echo "PUSHED:$i:pr$n:$sha"
+       [ "$(age "$(jq -r .u <<<"$P")")" -gt "$stuck" ] && echo "IDLE:$i:pr$n";;
   esac
 done
 
@@ -214,11 +220,11 @@ while IFS= read -r h; do
   held_release "$(jq -r .issue <<<"$h")" "$(jq -r '.not_before // ""' <<<"$h")" \
     "$(jq -c "$REF_DEFS"'[(.deps // [])[] | if type == "number" then tostring else . end | if okref then . else "!" end]' <<<"$h")"
 done < <(jq -c '.held[]?' <<<"$S")
-# Held-label issues the board does not hold: their Held: links are the refs. No link: stays held.
+# Held-label issues the board does not hold: their Held: links are the refs. No link: NOGATE (no blocking number).
 HELD_ISSUES=$(jq -c '[.held[]?.issue]' <<<"$S")
 while IFS= read -r x; do
   refs=$(jq -c .refs <<<"$x")
-  [ "$(jq length <<<"$refs")" -gt 0 ] || continue
+  [ "$(jq length <<<"$refs")" -gt 0 ] || { echo "NOGATE:$(jq -r .n <<<"$x")"; continue; }
   held_release "$(jq -r .n <<<"$x")" "" "$refs"
 done < <(jq -c --argjson h "$HELD_ISSUES" '.issues[] | select(.held) | select(.n as $n | $h | index($n) | not)' <<<"$OPEN")
 
@@ -275,5 +281,13 @@ if [ -n "$FILL" ]; then
   if [ -n "$PICKER" ]; then
     timeout 120 bash -c "$PICKER" </dev/null 2>/dev/null | grep -E '^(PICK|EMPTY) slot [0-9]+:'
   fi
+  # READY: a task-labelled issue FILL may start: no open dependency; not running, held, parked, owner, neverPick or a tracker.
+  jq -r --argjson run "$(jq -c '[.running[]?.issue]' <<<"$S")" --argjson hold "$(jq -c '[.held[]?.issue]' <<<"$S")" \
+    --argjson skip "$(jq -c '(.neverPick // []) + (.trackers // [])' <<<"$CONF")" '
+    . as $o | [$o.issues[] | . as $i
+      | select($i.task and (($i.held or $i.parked or $i.owner) | not))
+      | select([$run, $hold, $skip] | add | index($i.n) | not)
+      | select([$i.deps[] | select(. != $i.n) | select(. as $d | $o.all | index($d))] | length == 0)
+      | $i.n] | sort[] | "READY:\(.)"' <<<"$OPEN"
 fi
 exit 0
