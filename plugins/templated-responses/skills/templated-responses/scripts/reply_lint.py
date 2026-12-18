@@ -25,6 +25,8 @@ CHECKS_CLAIM = re.compile(r"\bchecks pass(?:es|ed)?\b|\bmerged at validated head
 NOT_CHECKED_END = re.compile(r"\bnot checked\.$", re.I)
 ASKED_CLAIM = re.compile(r"\byou (?:said|asked|decided)\b", re.I)
 URL = re.compile(r"https?://\S+")
+DETAILS_OPEN = re.compile(r"<details(?=[ >])", re.I)
+SPLIT_TAGS = re.compile(r"(<summary(?=[ >])[^>]*>|</summary\s*>|</details\s*>)", re.I)
 
 
 def setting(name, default, low=1, high=400, root=Path(".")):
@@ -53,13 +55,41 @@ def prepare(text, surface):
     return text
 
 
-def fenced_free(raw):
-    fenced = False
-    for line in raw:
-        if line.strip().startswith(("```", "~~~")):
+def folded(raw):
+    """(number, text, summary) for each line the owner reads without opening a Details block: text outside
+    blocks, summary text, and text after a closing tag. Code fences and block content are not read."""
+    fenced = inside = summary = False
+    for number, line in enumerate(raw, 1):
+        text = line.strip()
+        if text.startswith(("```", "~~~")):
             fenced = not fenced
         elif not fenced:
-            yield line
+            if not inside and DETAILS_OPEN.match(text):
+                inside = True
+            if not inside:
+                if text:
+                    yield number, text, False
+                continue
+            for index, part in enumerate(SPLIT_TAGS.split(text)):
+                if index % 2:
+                    if part.lower().startswith("<summary"):
+                        summary = True
+                    elif part.lower().startswith("</summary"):
+                        summary = False
+                    else:
+                        inside = summary = False
+                elif (summary or not inside) and part.strip():
+                    yield number, part.strip(), summary
+
+
+def shown(raw):
+    """Text the owner reads without opening Details: outside blocks and summaries, code fences aside."""
+    return [text for _, text, _ in folded(raw)]
+
+
+def outside(raw):
+    """Text outside Details blocks, code fences aside; summaries are left out."""
+    return [text for _, text, summary in folded(raw) if not summary]
 
 
 def asking(line):
@@ -68,34 +98,37 @@ def asking(line):
     return len(re.findall(r"\?(?=[\"')\]*_]*(?:\s|$))", line))
 
 
-def lone_question(raw, limit):
-    """Problems of a lone question with its options, or None."""
-    rows = [x.strip() for x in fenced_free(raw) if x.strip()]
+def lone_question(rows, limit):
+    """Problems of a lone question with its options, or None. rows: the text outside Details, code fences aside."""
+    rows = [x for x in rows if x]
     if not rows or not re.sub(r"[#*_]", "", rows[0]).strip().endswith("?"):
         return None
     problems = [f"one question, then only options: {x}" for i, x in enumerate(rows)
                 if asking(x) > 1 or i and (asking(x) or not re.match(r"([-*]|\d+[.)])\s", x) or re.search(r"checked\W*$", x, re.I))]
-    return problems + [f"over {limit} words"] * (len(" ".join(rows).split()) > limit)
+    return problems + [f"length: over {limit} words"] * (len(" ".join(rows).split()) > limit)
 
 
-def plain_names(raw):
+def plain_names(texts):
     problems = []
-    for line in fenced_free(raw):
+    for line in texts:
         text = LINK.sub(lambda k: f"[{k.group(1)}]", line)
         for m in LABEL.finditer(text):
             box = next((k for k in re.finditer(r"\[([^\]]*)\]", text) if k.start() <= m.start() < k.end()), None)
             if not (re.match(r"\s*\(", text[m.end():]) or (box and len(box.group(1).split()) > 2)):
-                problems.append(f"name it in words: {m.group(0)}")
+                problems.append(f"plain-name: name it in words: {m.group(0)}")
     return problems
 
 
 def details_start(raw):
-    return next((i for i, x in enumerate(raw) if x.strip().lower().startswith("<details")), len(raw))
-
-
-def shown(raw):
-    """Lines the owner reads first: above any Details block and outside code fences."""
-    return list(fenced_free(raw[:details_start(raw)]))
+    """Index of the first line that opens a Details block outside code fences, or the line count."""
+    fenced = False
+    for i, x in enumerate(raw):
+        text = x.strip()
+        if text.startswith(("```", "~~~")):
+            fenced = not fenced
+        elif not fenced and DETAILS_OPEN.match(text):
+            return i
+    return len(raw)
 
 
 def opener(line):
@@ -108,22 +141,12 @@ def structural(line):
     return not text or text.startswith(STRUCTURE) or LINK.fullmatch(text) is not None or opener(text)
 
 
-def numbered(raw):
-    """(line number, line) above any Details block and outside code fences."""
-    fenced = False
-    for number, line in enumerate(raw[:details_start(raw)], 1):
-        if line.strip().startswith(("```", "~~~")):
-            fenced = not fenced
-        elif not fenced:
-            yield number, line
-
-
 def repeated(raw, previous):
-    """Number of the first line above Details that equals a line of the previous reply, or None."""
+    """Number of the first shown line that equals a line of the previous reply, or None."""
     if previous is None:
         return None
-    before = {x.strip() for x in shown(previous.splitlines())}
-    return next((n for n, x in numbered(raw) if x.strip() in before and not structural(x)), None)
+    before = set(shown(previous.splitlines()))
+    return next((n for n, x, _ in folded(raw) if x in before and not structural(x)), None)
 
 
 def linked(line):
@@ -186,8 +209,8 @@ def lint(text, limit=120, lines=3, surface="chat", previous=None, status=False, 
     raw = prepare(text, surface).splitlines()
     extra = extra_rules(raw, previous, status)
     shown_raw = raw[:details_start(raw)]
-    if surface != "chat" and (alone := lone_question(shown_raw, limit)) is not None:
-        return alone + plain_names(shown_raw) + extra
+    if surface != "chat" and (alone := lone_question(outside(raw), limit)) is not None:
+        return alone + plain_names(shown(raw)) + extra
     above = [x.strip() for x in shown_raw if x.strip()] or [""]
     rest, problems = above[1:], []
     head = re.sub(r"[#*_:]", "", above[0]).strip().lower()
@@ -196,21 +219,21 @@ def lint(text, limit=120, lines=3, surface="chat", previous=None, status=False, 
         while rest and re.match(r"\d+[.)]\s+\S", rest[0]):
             steps.append(rest.pop(0))
         if not steps:
-            problems.append("no numbered steps")
-        problems += [f"step has no link: {s}" for s in steps if not LINK.search(s)]
+            problems.append("action-first: no numbered steps")
+        problems += [f"action-link: step has no link: {s}" for s in steps if not LINK.search(s)]
     elif head == "nothing needed from you.":
         problems += nothing_needed(raw, needs_you)
     else:
-        problems.append("open with 'What you need to do' or 'Nothing needed from you.'")
+        problems.append("action-first: open with 'What you need to do' or 'Nothing needed from you.'")
     if sum(not LINK.fullmatch(x) for x in rest) > lines:
         problems.append(f"more than {lines} what-happened lines")
     problems += [f"no checked label or link: {x}" for x in rest
                  if not (re.search(r"\b(not )?checked\W*$", x, re.I) or LINK.search(x))]
     if len(" ".join(above).split()) > limit:
-        problems.append(f"over {limit} words above Details")
-    problems += plain_names(shown_raw)
-    return problems + [f"question-in-body: ask with the question tool, not in the reply: {x.strip()}"
-                       for x in fenced_free(shown_raw) if asking(x)] + extra
+        problems.append(f"length: over {limit} words above Details")
+    problems += plain_names(shown(raw))
+    return problems + [f"question-in-body: ask with the question tool, not in the reply: {x}"
+                       for x in shown(raw) if asking(x)] + extra
 
 
 USAGE = ("usage: reply_lint.py [--surface chat|github|telegram|ask] [--previous FILE] [--needs-you FILE] [--status] "
