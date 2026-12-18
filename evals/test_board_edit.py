@@ -286,7 +286,7 @@ class BoardEditTest(unittest.TestCase):
         return new, self.real_state(new), out
 
     def test_needs_sends_on_a_new_day(self):
-        body = self.raw({"needs_day": "2000-01-01"})
+        body = "## Needs you\n\n- Issue 44: delete exports?\n\n" + self.raw({"needs_day": "2000-01-01"})
         new, state, out = self.needs_run(body, {"needs": ["Issue 44: delete exports?"]})
         self.assertEqual(out.split()[-1], "NEEDS:send")
         self.assertEqual(state["needs_day"], datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"))

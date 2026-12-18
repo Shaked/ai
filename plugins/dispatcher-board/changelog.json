@@ -18,6 +18,11 @@
     },
     {
       "version": "0.9.0",
+      "summary": "poll reads \"waits on\" as a dependency, prints READY:<n> after FILL for each task-labelled issue with no open dependency, PUSHED:<issue>:pr<n>:<sha> when a head with checks not done has no review_started, and NOGATE:<n> for a held-label issue with no Held: link.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.10.0",
       "summary": "board-edit.py needs [lines] rewrites the board's Needs you section and prints NEEDS:send on a new day or for a new line; the dispatcher replies to the owner only where a row says so or NEEDS:send prints. Owner questions are listed on the board, not asked as cards while a slot has work.",
       "hosts": "nothing to do; the Needs you section is added by the next board edit that passes needs"
     }
