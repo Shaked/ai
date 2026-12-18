@@ -18,6 +18,12 @@ NOT_CHECKED = re.compile(r"\bnot checked\W*$", re.I)
 OPENERS = ("what you need to do", "nothing needed from you.")
 STRUCTURE = ("```", "~~~", "<details", "<summary", "</details", "---")
 LIST_OR_BLOCK = re.compile(r"([-*]|\d+[.)])\s|#{1,6}\s|```|~~~|<details")
+OWNER_WORD = re.compile(r"\b(?:you|your|owner)\b", re.I)
+OWNER_ACTION = re.compile(r"\b(?:merge|approve|create|decide)s?\b", re.I)  # a step still to do, not a past one
+CHECKS_CLAIM = re.compile(r"\bchecks pass(?:es|ed)?\b|\bmerged at validated head\b", re.I)
+NOT_CHECKED_END = re.compile(r"\bnot checked\.$", re.I)
+ASKED_CLAIM = re.compile(r"\byou (?:said|asked|decided)\b", re.I)
+URL = re.compile(r"https?://\S+")
 
 
 def setting(name, default, low=1, high=400, root=Path(".")):
@@ -119,9 +125,36 @@ def repeated(raw, previous):
     return next((n for n, x in numbered(raw) if x.strip() in before and not structural(x)), None)
 
 
-def extra_rules(raw, previous, status):
-    """Rules for every surface: internal ids, no news, work in progress, repeated lines, status answers."""
+def linked(line):
+    return LINK.search(line) is not None or URL.search(line) is not None
+
+
+def claims(raw):
+    """Problems with a checks claim or a 'you said' line that has no link on the line."""
     problems = []
+    for x in shown(raw):
+        bare = MARKUP.sub("", x)  # code, quotes and link text are not claims
+        if CHECKS_CLAIM.search(bare) and not linked(x) and not NOT_CHECKED_END.search(x.rstrip()):
+            problems.append(f"checks-link: a checks claim needs a checks link on its line, else end it 'Not checked.': {x.strip()}")
+        if ASKED_CLAIM.search(bare) and not linked(x):
+            problems.append(f"quote-link: 'you said', 'you asked' and 'you decided' need a link to the message on the line: {x.strip()}")
+    return problems
+
+
+def nothing_needed(raw, needs_you):
+    """Problems of an opener 'Nothing needed from you.': an owner step beside it, or a non-empty needs-you list."""
+    problems = []
+    if needs_you:
+        problems.append("nothing-needed: the needs-you list is not empty, so open with 'What you need to do'")
+    if any(OWNER_WORD.search(x) and OWNER_ACTION.search(x) for x in shown(raw)):
+        problems.append("nothing-needed: an owner step (you or owner with merge, approve, create or decide) beside "
+                        "'Nothing needed from you.': open with 'What you need to do'")
+    return problems
+
+
+def extra_rules(raw, previous, status):
+    """Rules for every surface: internal ids, no news, work in progress, repeated lines, status answers, claims."""
+    problems = claims(raw)
     if any(INTERNAL_ID.search(LINK.sub(r"[\1]", x)) for x in raw):
         problems.append("internal-id: name the item in words, not its id or a session link")
     visible = shown(raw)
@@ -142,7 +175,7 @@ def extra_rules(raw, previous, status):
     return problems
 
 
-def lint(text, limit=120, lines=3, surface="chat", previous=None, status=False):
+def lint(text, limit=120, lines=3, surface="chat", previous=None, status=False, needs_you=False):
     raw = prepare(text, surface).splitlines()
     extra = extra_rules(raw, previous, status)
     if surface != "chat" and (alone := lone_question(raw, limit)) is not None:
@@ -158,7 +191,9 @@ def lint(text, limit=120, lines=3, surface="chat", previous=None, status=False):
         if not steps:
             problems.append("no numbered steps")
         problems += [f"step has no link: {s}" for s in steps if not LINK.search(s)]
-    elif head != "nothing needed from you.":
+    elif head == "nothing needed from you.":
+        problems += nothing_needed(raw, needs_you)
+    else:
         problems.append("open with 'What you need to do' or 'Nothing needed from you.'")
     if sum(not LINK.fullmatch(x) for x in rest) > lines:
         problems.append(f"more than {lines} what-happened lines")
@@ -171,22 +206,34 @@ def lint(text, limit=120, lines=3, surface="chat", previous=None, status=False):
                        for x in fenced_free(raw) if asking(x)] + extra
 
 
-USAGE = "usage: reply_lint.py [--surface chat|github|telegram|ask] [--previous FILE] [--status] < reply.md"
+USAGE = ("usage: reply_lint.py [--surface chat|github|telegram|ask] [--previous FILE] [--needs-you FILE] [--status] "
+         "< reply.md")
 
 
 def options(args):
     """Parsed flags, or None. Errors never echo what was typed."""
-    chosen = {"surface": "chat", "previous": None, "status": False}
+    chosen = {"surface": "chat", "previous": None, "needs-you": None, "status": False}
     rest = list(args)
     while rest:
         flag = rest.pop(0)
         if flag == "--status":
             chosen["status"] = True
-        elif flag in ("--surface", "--previous") and rest:
+        elif flag in ("--surface", "--previous", "--needs-you") and rest:
             chosen[flag[2:]] = rest.pop(0)
         else:
             return None
     return chosen if chosen["surface"] in SURFACES else None
+
+
+def read_small(name):
+    """Text of a small regular file, or None when it cannot be read."""
+    try:
+        path = Path(name)
+        if not path.is_file() or path.stat().st_size > MAX_BYTES:
+            raise OSError
+        return path.read_text()
+    except (OSError, UnicodeDecodeError):
+        return None
 
 
 if __name__ == "__main__":
@@ -195,15 +242,17 @@ if __name__ == "__main__":
         sys.exit(USAGE)
     previous = None
     if chosen["previous"] is not None:
-        try:
-            path = Path(chosen["previous"])
-            if not path.is_file() or path.stat().st_size > MAX_BYTES:
-                raise OSError
-            previous = path.read_text()
-        except (OSError, UnicodeDecodeError):
+        previous = read_small(chosen["previous"])
+        if previous is None:
             sys.exit("reply_lint: the --previous file cannot be read")
+    needs_you = False
+    if chosen["needs-you"] is not None:
+        listed = read_small(chosen["needs-you"])
+        if listed is None:
+            sys.exit("reply_lint: the --needs-you file cannot be read")
+        needs_you = bool(listed.strip())
     problems = lint(sys.stdin.read(), setting("max_words", 120, 20), setting("max_lines", 3), chosen["surface"],
-                    previous=previous, status=chosen["status"])
+                    previous=previous, status=chosen["status"], needs_you=needs_you)
     if problems:
         print("\n".join(problems))
     sys.exit(bool(problems))

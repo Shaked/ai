@@ -204,8 +204,8 @@ def run(event, env):
         rows = turns(event)
         text = last_message(event, rows)
         lines = [x for x in text.splitlines() if x.strip()]
-        if event.get("stop_hook_active") or not lines or (len(lines) <= 2 and HANDOFF.match(lines[-1].strip())):
-            return None
+        if event.get("stop_hook_active") or not lines or HANDOFF.match(lines[-1].strip()):
+            return None  # a handoff line ends the message at any length
         problems = verdict(lint, text, "chat", root, previous=previous_reply(rows), status=status_question(rows))
         if not problems:
             return None
