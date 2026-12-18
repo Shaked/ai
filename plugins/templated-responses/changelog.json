@@ -15,6 +15,11 @@
       "version": "0.1.2",
       "summary": "Lint: 'Nothing needed from you.' fails beside an owner step or a non-empty --needs-you file; checks claims and 'you said/asked/decided' need a link on the line; a PUSHED or BLOCKED last line skips the Stop lint at any length.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.1.3",
+      "summary": "Lint: naming, question and lone-question checks read only the text above a Details block, so a number or question inside Details passes.",
+      "hosts": "nothing to do"
     }
   ]
 }
