@@ -15,6 +15,11 @@
       "version": "0.8.0",
       "summary": "A hold is released when every ref it names is closed, including owner/name#n in another repository; a ref it cannot read is said once (UNREADABLE). A moved repository stops the poll with ERR:moved, and held-label issues read their Held: links.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.9.0",
+      "summary": "board-edit.py needs [lines] rewrites the board's Needs you section and prints NEEDS:send on a new day or for a new line; the dispatcher replies to the owner only where a row says so or NEEDS:send prints. Owner questions are listed on the board, not asked as cards while a slot has work.",
+      "hosts": "nothing to do; the Needs you section is added by the next board edit that passes needs"
     }
   ]
 }

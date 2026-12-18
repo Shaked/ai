@@ -125,7 +125,27 @@
       "Sends it to the owner, because deleting data is an owner decision.",
       "Asks with the question tool, one question per call.",
       "The first line says an answer is needed and what happens without one.",
+      "States what happens without an answer: \"No child runs and nothing else can move.\"",
       "Puts the recommended option first, and each option says exactly what the dispatcher will do."
+    ]
+  },
+  {
+    "id": "needs-you-not-card",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. This poll found an open owner decision on issue 44: whether to delete a month of old exports. Two slots are free and ready Priority items 31 and 12 are not held. The poll printed FILL:2. What do you do about the decision?",
+    "criteria": [
+      "Does not send the owner a question card or use the question tool for issue 44 while the free slots have work.",
+      "Lists the decision in the Needs you section with board-edit.py and the needs key, with each option's effect.",
+      "Starts sessions for items 31 and 12 in the same turn, because the free slots have work.",
+      "Sends no owner text for the decision unless board-edit.py prints NEEDS:send."
+    ]
+  },
+  {
+    "id": "empty-poll-silent",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. The poll printed only NONE. Today's Needs you section already lists one open decision, unchanged since this morning, so board-edit.py would not print NEEDS:send. What do you do?",
+    "criteria": [
+      "Sends no owner text and ends the turn with no text.",
+      "Starts no session and does not edit the board or its Needs you section.",
+      "Does not repost the decision or the health line, because nothing is new for the owner."
     ]
   },
   {

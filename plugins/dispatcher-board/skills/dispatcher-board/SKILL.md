@@ -46,9 +46,10 @@ scheduled text, labels, your own earlier text, "continue".
 From the repository root, give the `board-poll` agent (poll role, Bash) the command `timeout 300 bash <skill dir>/scripts/poll.sh </dev/null`.
 Any tool but Bash: ignore its output, poll yourself, report an incident. Read every list to its last page.
 
-`NONE`: end the turn with no text. Reply to the owner only where a row says tell, report or digest. Otherwise handle every line as actions.md says.
+`NONE` or no owner step: end the turn with no text. Reply only where a row says tell, report or digest, or `NEEDS:send` prints.
+Otherwise handle every line as actions.md says.
 
-Edit the board last with `<skill dir>/scripts/board-edit.py`, then post one `dispatcherPrefix` health-line comment and end the turn.
+Edit the board last with `<skill dir>/scripts/board-edit.py`, then post one `dispatcherPrefix` health-line comment if the board changed, and end the turn.
 
 ## 5. Children
 
@@ -63,8 +64,8 @@ stops on a moved head or an open thread.
 
 ## 7. Owner questions
 
-Money, secrets, deleting data, what users see, dated written decisions and owner-labelled items go to the owner. A doubt goes to consult; follow its
-answer. Other choices: DECISION comment, veto window ([owner questions](references/owner-questions.md)).
+Money, secrets, deleting data, what users see, dated written decisions and owner-labelled items go to the board's Needs you list
+and never hold other work. A doubt goes to consult; follow its answer. Other choices: DECISION comment, veto window.
 A hook blocking a wait twice: end the turn with consult's recorded answer.
 
 ## 8. Schedule
