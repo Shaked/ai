@@ -130,7 +130,7 @@ class Config(Project):
 
     def test_urls_need_a_host_and_no_user_name(self):
         for url in ("https://", "https://u:SECRET@sample-app.example.com", "https://sample-app.example.com@evil.example",
-                    "https://[SECRET]", "https://a[SECRET]"):
+                    "https://[SECRET]", "https://a[SECRET]", "https://h:SECRET", "https://[::1]:SECRET"):
             with self.subTest(url=url):
                 code, _, err = run(config, ["--config", self.write({**GOOD, "siteUrl": url})])
                 self.assertEqual(code, 2)

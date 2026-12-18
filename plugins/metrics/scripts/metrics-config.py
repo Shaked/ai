@@ -53,6 +53,7 @@ def url_problem(value):
     try:
         parts = urlsplit(value)
         host = parts.hostname
+        parts.port  # raises ValueError when the port is not a number
     except ValueError:  # the parser's message can echo the URL, so it is not shown
         return "must name a host, with no user name or password"
     if not host or "@" in parts.netloc:

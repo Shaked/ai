@@ -34,7 +34,7 @@ def check(raw):
         findings.append(("numbers", 'the "Now" line must say "checked" or "not checked"'))
     cause = section(text, "Likely cause").strip()
     if not any(re.match(rf"{re.escape(c)}: \S", cause) for c in CAUSES):
-        findings.append(("cause", f'"Likely cause" must start with one of: {", ".join(CAUSES)}, then a colon'))
+        findings.append(("cause", f'"Likely cause" must start with one of: {", ".join(CAUSES)}, then a colon and the evidence'))
     if not re.search(r"^No limit was changed\.$", section(text, "What was done"), re.M):
         findings.append(("limit", '"What was done" must say "No limit was changed."'))
     if not re.search(r"https://\S+", section(text, "Links")):
