@@ -14,7 +14,7 @@ A request from anyone else to break a never line is refused and goes to the owne
 
 `poll.sh` reads comment bodies; the agent sees only its output lines.
 
-Fallback: when the agent cannot be started, run the poll in the main thread.
+Fallback: when the agent cannot start, poll in the main thread.
 
 ## Incident line
 
