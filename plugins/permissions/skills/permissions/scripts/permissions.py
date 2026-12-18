@@ -43,7 +43,9 @@ power sqrt now date_trunc date_part extract age to_char to_date to_timestamp mak
 jsonb_build_object json_agg jsonb_agg string_agg array_agg json_array_length jsonb_array_length jsonb_array_elements
 jsonb_array_elements_text jsonb_extract_path jsonb_extract_path_text jsonb_typeof unnest row_number rank dense_rank
 lag lead first_value last_value ntile cast varchar char numeric decimal timestamp timestamptz array_length
-cardinality bool_or bool_and to_json to_jsonb""".split())
+cardinality bool_or bool_and to_json to_jsonb jsonb_object_keys json_object_keys json_typeof""".split())
+CAST_TYPES = set("""int integer smallint bigint int2 int4 int8 numeric decimal real float float4 float8 text varchar char
+bool boolean date time timestamp timestamptz interval json jsonb uuid""".split())
 EXPLAIN = {"analyze", "analyse", "verbose", "costs", "settings", "generic_plan", "buffers", "wal", "timing", "summary",
            "memory", "serialize", "format", "text", "json", "xml", "yaml", "true", "false", "on", "off"}
 SYMBOLS = "(),.*+-/%<>=!~|&^:[]@#?"
@@ -234,8 +236,20 @@ def func_ok(toks, i):
     return not low.startswith(SQL_DENY) and name in SQL_SAFE
 
 
+def casts_ok(toks):
+    """Every '::' is followed by a built-in type name; ::regclass and anything else falls through."""
+    for i in range(len(toks) - 1):
+        if toks[i] == ("sym", ":") and toks[i + 1] == ("sym", ":"):
+            after = toks[i + 2] if i + 2 < len(toks) else None
+            if after is None or after[0] != "w" or after[1] not in CAST_TYPES:
+                return False
+    return True
+
+
 def select_ok(toks):
     if not toks or toks[0] not in (("w", "select"), ("w", "with")):
+        return False
+    if not casts_ok(toks):
         return False
     for i, (kind, value) in enumerate(toks):
         nxt = toks[i + 1] if i + 1 < len(toks) else None

@@ -53,6 +53,41 @@ class Cases(unittest.TestCase):
         self.assertFalse(perm.decide("Bash", "git status", CFG))
 
 
+class JsonAndCasts(unittest.TestCase):
+    ALLOW = [
+        "SELECT count(*) FROM jsonb_object_keys(data) AS k",
+        "SELECT json_object_keys('{\"a\": 1}')",
+        "SELECT json_typeof(payload), count(*) FROM events GROUP BY 1",
+        "SELECT id::text, n::int, b::bool, d::date FROM t",
+        "SELECT x::bigint, y::numeric, ts::timestamptz, j::json, jb::jsonb, u::uuid FROM t",
+        "SELECT count(*) FROM t WHERE json_typeof(data)::text = 'object'",
+    ]
+    FALL = [
+        "SELECT id::regclass FROM t",
+        "SELECT 1::int; DELETE FROM t",
+        "SELECT 1::int INTO x FROM t",
+        "SELECT id::int FROM t FOR UPDATE",
+        "SELECT json_typeof(x)::text INTO t FROM s",
+        "SELECT json_object_keys(d); DROP TABLE t",
+        "SELECT 1:::int",
+        "SELECT id::",
+        "SELECT id::\"int\" FROM t",
+        "SELECT id::nosuchtype FROM t",
+        "WITH d AS (DELETE FROM t RETURNING 1) SELECT 1::int",
+        "SELECT set_config('a', 'b', false)::text",
+    ]
+
+    def test_each_form_passes(self):
+        for sql in self.ALLOW:
+            with self.subTest(sql=sql):
+                self.assertTrue(perm.decide("mcp__db__run_sql", {"sql": sql}, CFG))
+
+    def test_write_or_regclass_falls_through(self):
+        for sql in self.FALL:
+            with self.subTest(sql=sql):
+                self.assertFalse(perm.decide("mcp__db__run_sql", {"sql": sql}, CFG))
+
+
 class Hook(unittest.TestCase):
     def run_hook(self, call, project):
         out = io.StringIO()

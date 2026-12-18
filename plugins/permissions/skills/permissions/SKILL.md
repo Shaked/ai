@@ -14,8 +14,8 @@ A `PreToolUse` hook allows a read-only call or says nothing, so the normal promp
 
 1. First: a read-only database role (`SELECT` grants only, a statement timeout, a read replica if any) and one allow rule
    naming the one query tool bound to it. The owner creates the role by hand; no session creates it or reads its secret.
-2. Fallback: for the tools in `sql.tools` the hook allows exactly one `SELECT`, `EXPLAIN` or `SHOW`.
-   Comments, dollar quoting, backslashes, `INTO`, `FOR UPDATE`, a writing CTE and any function off its short list fall through.
+2. Fallback: for the tools in `sql.tools` the hook allows one `SELECT`, `EXPLAIN` or `SHOW`.
+   Comments, dollar quoting, backslashes, `INTO`, `FOR UPDATE`, a writing CTE and any function off its list fall through. Casts name a built-in type.
    The parser cannot see views, operators, casts or `t.f` function calls; only the role makes reads safe.
 
 ## Shell
@@ -23,8 +23,8 @@ A `PreToolUse` hook allows a read-only call or says nothing, so the normal promp
 One simple command, no operator, expansion or glob: git reads (`diff`, `log`, `show`, `blame` need `--no-textconv` first; `diff` also `--no-ext-diff`;
 `log` and `show` also `--no-show-signature`), `gh api` GET (`-f` or `-F` need an explicit `-X GET`; never `graphql`),
 `ls cat head tail wc stat du find grep`, and `commands`.
-Secret-like paths, absolute paths and `..` fall through, as do extra Bash inputs such as `_host`.
-A symlink inside the project that points outside it is read through; the read-only role or the sandbox is the boundary.
+Secret-like paths, absolute paths, `..` and extra Bash inputs such as `_host` fall through.
+A project symlink pointing outside it is read through; the read-only role or the sandbox is the boundary.
 Git reads run helpers set in the repository's own `.git/config` (fsmonitor, filters, gpg); that untracked file is trusted like `commands`.
 
 ## Config
@@ -35,5 +35,5 @@ Git reads run helpers set in the repository's own `.git/config` (fsmonitor, filt
 {"commands": ["python3 evals/run.py --check"], "sql": {"role": "<tool>", "tools": {"<tool>": "<input field>"}}}
 ```
 
-`python3 -I <skill dir>/scripts/permissions.py rules claude` prints the role tool's allow entry; `rules codex` prints prefix rules.
-Codex prefix rules allow extra flags after a configured command; the hook does not.
+`python3 -I <skill dir>/scripts/permissions.py rules claude` prints the role tool's allow entry; `rules codex` prints prefix rules,
+which allow extra flags after a configured command; the hook does not.
