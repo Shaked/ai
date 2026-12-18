@@ -185,7 +185,8 @@ def owner_step(line):
     or decide, or a clause that opens with one of those verbs, 'please' allowed. Code, quotes and links are not read;
     negated spans run to the end of their clause and are cut, so a pending step in a later clause still counts."""
     bare = NEGATED.sub(" ", MARKUP.sub("", line))
-    return bool(OWNER_WORD.search(bare) and OWNER_ACTION.search(bare)) or OWNER_IMPERATIVE.search(bare) is not None
+    clauses = re.split(r"[,;.!?]|\b(?:" + CLAUSE_WORDS + r")\b", bare, flags=re.I)
+    return any(OWNER_WORD.search(c) and OWNER_ACTION.search(c) for c in clauses) or OWNER_IMPERATIVE.search(bare) is not None
 
 
 def nothing_needed(raw, needs_you):

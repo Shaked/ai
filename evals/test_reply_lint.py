@@ -458,6 +458,8 @@ class OwnerStepLoopholes(unittest.TestCase):
                      "- You must not re-approve the deploy: checked", "- Auto-merge is on for your patch: checked",
                      "- You do not need to approve the merge: checked",
                      "- You do not need to merge or approve anything: checked",
+                     "- You do not need to approve; the bot merges it: checked",
+                     "- You do not need to approve, CI merges it: checked",
                      "- You no longer need to approve or merge the release: checked",
                      "- You don't have to merge or approve anything: checked"):
             with self.subTest(line=line):
