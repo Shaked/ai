@@ -1,0 +1,53 @@
+# Tags the plugin versions a merge to main raised, at that merge's commit. Only scripts/plugin-tags.py writes tags.
+# Every input reaches the shell only through env and "$VAR", never ${{ }} in run.
+name: plugin-tags
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/*/.claude-plugin/plugin.json"
+      - "plugins/*/.codex-plugin/plugin.json"
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit to tag
+        required: true
+        type: string
+      plugin:
+        description: Plugin directory name; tags its version at that commit
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugin-tags
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0  # the script reads the commit before the push
+          persist-credentials: false
+      - name: Tag the raised versions
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSHED_SHA: ${{ github.sha }}
+          DISPATCH_SHA: ${{ inputs.sha }}
+          TAG_PLUGIN: ${{ inputs.plugin }}
+          TAG_BEFORE: ${{ github.event.before }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            export TAG_SHA="$DISPATCH_SHA"
+          else
+            export TAG_SHA="$PUSHED_SHA"
+          fi
+          python3 scripts/plugin-tags.py
