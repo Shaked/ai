@@ -389,10 +389,19 @@ class Flags(unittest.TestCase):
 class OwnerStepBesideNothingNeeded(unittest.TestCase):
     def test_owner_step_beside_nothing_needed_fails(self):
         for line in ("- You must approve the merge: not checked", "- Owner creates the release tag: not checked",
-                     "- Decide on the rollout, you: not checked"):
+                     "- You decide on the rollout: not checked", "- The owner needs to merge the fix: not checked"):
             with self.subTest(line=line):
                 problems = lint(f"Nothing needed from you.\n\n{line}\n")
                 self.assertTrue(any(p.startswith("nothing-needed:") for p in problems), problems)
+
+    def test_completed_work_and_negated_owner_lines_pass(self):
+        for line in ("- Disabled auto-merge for your patch: checked",
+                     "- You no longer need to approve the release: checked",
+                     "- Approval by you was not needed: checked",
+                     "- Merged for you, see [the approve step](https://example.com/approve): checked",
+                     "- The `merge` for your patch is done: checked"):
+            with self.subTest(line=line):
+                self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
 
     def test_owner_word_or_action_alone_passes(self):
         self.assertEqual(lint("Nothing needed from you.\n\n- The owner list is empty: checked\n"), [])

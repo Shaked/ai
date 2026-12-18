@@ -18,8 +18,9 @@ NOT_CHECKED = re.compile(r"\bnot checked\W*$", re.I)
 OPENERS = ("what you need to do", "nothing needed from you.")
 STRUCTURE = ("```", "~~~", "<details", "<summary", "</details", "---")
 LIST_OR_BLOCK = re.compile(r"([-*]|\d+[.)])\s|#{1,6}\s|```|~~~|<details")
-OWNER_WORD = re.compile(r"\b(?:you|your|owner)\b", re.I)
-OWNER_ACTION = re.compile(r"\b(?:merge|approve|create|decide)s?\b", re.I)  # a step still to do, not a past one
+OWNER_STEP = re.compile(r"\b(?:you|owner)\b[^.:;]*?\b(?:must|needs?|to|should|will|have to|has to)\s+(?:\w+\s+){0,2}?"
+                        r"(?:merge|approve|create|decide)s?\b|\b(?:you|owner)\s+(?:merges?|approves?|creates?|decides?)\b", re.I)
+NEGATED = re.compile(r"\b(?:no longer|not|n't|never|without)\b", re.I)  # 'no longer need to approve' is done, not a step
 CHECKS_CLAIM = re.compile(r"\bchecks pass(?:es|ed)?\b|\bmerged at validated head\b", re.I)
 NOT_CHECKED_END = re.compile(r"\bnot checked\.$", re.I)
 ASKED_CLAIM = re.compile(r"\byou (?:said|asked|decided)\b", re.I)
@@ -141,12 +142,18 @@ def claims(raw):
     return problems
 
 
+def owner_step(line):
+    """True for a pending owner step: the owner must, needs to or will merge, approve, create or decide. Links, code and negated lines are not steps."""
+    bare = re.sub(r"[:,]?\s*(?:not )?checked\W*$", "", MARKUP.sub("", line), flags=re.I)  # the label is not the step
+    return OWNER_STEP.search(bare) is not None and NEGATED.search(bare) is None
+
+
 def nothing_needed(raw, needs_you):
     """Problems of an opener 'Nothing needed from you.': an owner step beside it, or a non-empty needs-you list."""
     problems = []
     if needs_you:
         problems.append("nothing-needed: the needs-you list is not empty, so open with 'What you need to do'")
-    if any(OWNER_WORD.search(x) and OWNER_ACTION.search(x) for x in shown(raw)):
+    if any(owner_step(x) for x in shown(raw)):
         problems.append("nothing-needed: an owner step (you or owner with merge, approve, create or decide) beside "
                         "'Nothing needed from you.': open with 'What you need to do'")
     return problems
