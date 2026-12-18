@@ -799,6 +799,11 @@ class ReadyLine(PollCase):
         self.assertEqual(out[out.index("FILL:2"):], ["FILL:2", "READY:12"])
         self.assertIn("NOGATE:15", out)
 
+    def test_an_idea_is_not_ready(self):
+        self.config["ideas"] = [12]
+        self.open_list(self.task(12), self.task(14))
+        self.assertEqual(self.tail(), ["FILL:3", "READY:14"])
+
     def test_stop_or_a_full_day_prints_no_ready(self):
         self.open_list(self.task(12))
         state = self.state()

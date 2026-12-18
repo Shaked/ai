@@ -281,9 +281,9 @@ if [ -n "$FILL" ]; then
   if [ -n "$PICKER" ]; then
     timeout 120 bash -c "$PICKER" </dev/null 2>/dev/null | grep -E '^(PICK|EMPTY) slot [0-9]+:'
   fi
-  # READY: a task-labelled issue FILL may start: no open dependency; not running, held, parked, owner, neverPick or a tracker.
+  # READY: a task-labelled issue FILL may start: no open dependency; not running, held, parked, owner, neverPick, a tracker or an idea.
   jq -r --argjson run "$(jq -c '[.running[]?.issue]' <<<"$S")" --argjson hold "$(jq -c '[.held[]?.issue]' <<<"$S")" \
-    --argjson skip "$(jq -c '(.neverPick // []) + (.trackers // [])' <<<"$CONF")" '
+    --argjson skip "$(jq -c '(.neverPick // []) + (.trackers // []) + (.ideas // [])' <<<"$CONF")" '
     . as $o | [$o.issues[] | . as $i
       | select($i.task and (($i.held or $i.parked or $i.owner) | not))
       | select([$run, $hold, $skip] | add | index($i.n) | not)
