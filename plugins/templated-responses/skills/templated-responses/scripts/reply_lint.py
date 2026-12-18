@@ -20,10 +20,14 @@ STRUCTURE = ("```", "~~~", "<details", "<summary", "</details", "---")
 LIST_OR_BLOCK = re.compile(r"([-*]|\d+[.)])\s|#{1,6}\s|```|~~~|<details")
 OWNER_WORD = re.compile(r"\b(?:you|your|yours|yourself|yourselves|owners?)\b", re.I)
 OWNER_ACTION = re.compile(r"(?<![-\w])(?:re-)?(?:merge|approve|create|decide)s?(?![-\w]|\s+queue\b)", re.I)
-OWNER_IMPERATIVE = re.compile(r"(?:^|[-*:;.!]\s+|\d+[.)]\s+)(?:please\s+)?(?:re-)?(?:merge|approve|create|decide)s?"
-                              r"(?![-\w]|\s+queue\b|\s+(?:of|is|was|were)\b)", re.I)
-NEGATED = re.compile(r"\b(?:no longer|not|never|don't|no|without) (?:\w+ ){0,2}(?:re-)?(?:merge|approve|create|decide)"
-                     r"|\bnothing\b(?:\s+\w+){0,3}\s+(?:re-)?(?:merge|approve|create|decide)", re.I)
+CLAUSE_WORDS = "until|before|after|when|whenever|while|if|once|unless|but|so|because|since"
+OWNER_TAIL = "you|your|yours|owners?"
+OWNER_IMPERATIVE = re.compile(r"(?:^|[-*:;.,!]\s+|\d+[.)]\s+)(?:re-)?(?:merge|approve|create|decide)(?=\s+(?:the|a|an|this|that|it|them|whether|on|PR)\b)"
+                              r"|\bplease\s+(?:re-)?(?:merge|approve|create|decide)s?(?![-\w]|\s+queue\b)", re.I)
+NEGATED = re.compile(r"\b(?:no longer|not|never|don't|no|without) (?:(?!(?:" + CLAUSE_WORDS + r")\b)\w+ ){0,2}(?:re-)?(?:merge|approve|create|decide)"
+                     r"(?:\s+(?!(?:" + CLAUSE_WORDS + "|" + OWNER_TAIL + r")\b)[^\s,;:.!?]+)*"
+                     r"|\bnothing\b(?:\s+(?!(?:" + CLAUSE_WORDS + r")\b)\w+){0,4}\s+(?:re-)?(?:merge|approve|create|decide)"
+                     r"(?:\s+(?!(?:" + CLAUSE_WORDS + "|" + OWNER_TAIL + r")\b)[^\s,;:.!?]+)*", re.I)
 CHECKS_CLAIM = re.compile(r"\bchecks pass(?:es|ed)?\b|\bmerged at validated head\b", re.I)
 NOT_CHECKED_END = re.compile(r"\bnot checked\.$", re.I)
 ASKED_CLAIM = re.compile(r"\byou (?:said|asked|decided)\b", re.I)
@@ -179,7 +183,7 @@ def claims(raw):
 def owner_step(line):
     """True for a pending owner step: an owner word (you, your, yours, yourself, owner, owners) with merge, approve, create
     or decide, or a clause that opens with one of those verbs, 'please' allowed. Code, quotes and links are not read;
-    negated spans are cut, so a pending step in a later clause still counts."""
+    negated spans run to the end of their clause and are cut, so a pending step in a later clause still counts."""
     bare = NEGATED.sub(" ", MARKUP.sub("", line))
     return bool(OWNER_WORD.search(bare) and OWNER_ACTION.search(bare)) or OWNER_IMPERATIVE.search(bare) is not None
 

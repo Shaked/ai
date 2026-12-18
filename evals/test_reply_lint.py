@@ -437,11 +437,14 @@ class OwnerStepBesideNothingNeeded(unittest.TestCase):
 class OwnerStepLoopholes(unittest.TestCase):
     def test_please_and_bare_imperatives_are_owner_steps(self):
         for line in ("- Please merge PR 5: not checked", "Please merge PR 5", "- Decide whether to ship: not checked",
-                     "- Approve the rollout, then tell us: not checked", "1. Create the release tag: not checked"):
+                     "- Approve the rollout, then tell us: not checked", "1. Create the release tag: not checked",
+                     "- CI is green, please approve the deploy: not checked", "- When CI passes, merge PR 5: not checked"):
             with self.subTest(line=line):
                 problems = lint(f"Nothing needed from you.\n\n{line}\n")
                 self.assertTrue(any(p.startswith("nothing-needed:") for p in problems), problems)
-        for line in ("- Merge of the patch done: checked", "- Merged the patch: checked", "- Decided the rollout: checked"):
+        for line in ("- Merge of the patch done: checked", "- Merged the patch: checked", "- Decided the rollout: checked",
+                     "- Merge done: checked", "- Merge commit is signed: checked", "- Merges to main are frozen: checked",
+                     "- Patch 5: merge blocked by CI: checked", "- Decide: checked"):
             with self.subTest(line=line):
                 self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
 
@@ -452,13 +455,19 @@ class OwnerStepLoopholes(unittest.TestCase):
                 problems = lint(f"Nothing needed from you.\n\n{line}\n")
                 self.assertTrue(any(p.startswith("nothing-needed:") for p in problems), problems)
         for line in ("- You no longer need to re-approve the deploy: checked",
-                     "- You must not re-approve the deploy: checked", "- Auto-merge is on for your patch: checked"):
+                     "- You must not re-approve the deploy: checked", "- Auto-merge is on for your patch: checked",
+                     "- You do not need to approve the merge: checked",
+                     "- You do not need to merge or approve anything: checked",
+                     "- You no longer need to approve or merge the release: checked",
+                     "- You don't have to merge or approve anything: checked"):
             with self.subTest(line=line):
                 self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
 
     def test_pending_step_after_a_negated_clause_fails(self):
         for line in ("- Not ready to merge, you must approve the deploy: not checked",
-                     "- Nothing to merge, you must approve the deploy: not checked"):
+                     "- Nothing to merge, you must approve the deploy: not checked",
+                     "- You must not merge before you approve the deploy: not checked",
+                     "- Don't merge until you approve the deploy: not checked"):
             with self.subTest(line=line):
                 problems = lint(f"Nothing needed from you.\n\n{line}\n")
                 self.assertTrue(any(p.startswith("nothing-needed:") for p in problems), problems)
@@ -472,7 +481,7 @@ class OwnerStepLoopholes(unittest.TestCase):
     def test_owner_word_covers_owners_and_yourself(self):
         self.assertTrue(reply_lint.OWNER_WORD.search("Owners must approve it"))
         self.assertTrue(reply_lint.OWNER_WORD.search("Yourself: approve it"))
-        for line in ("- Owners must approve the deploy: not checked", "- Yourself: approve the rollout: not checked",
+        for line in ("- Owners must approve the deploy: not checked", "- Yourself to approve the rollout: not checked",
                      "- Yours to merge: not checked"):
             with self.subTest(line=line):
                 self.assertTrue(reply_lint.owner_step(line))
