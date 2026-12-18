@@ -10,6 +10,36 @@
       "version": "0.5.0",
       "summary": "setup update applies config migrations, records stackVersion, and check prints a behind line.",
       "hosts": "run `setup update` once to record stackVersion in .claude/stack.json."
+    },
+    {
+      "version": "0.5.1",
+      "summary": "audit calls and report read this session's own transcript (--transcript auto); report --self and --baseline FILE add the Baseline table.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.6.0",
+      "summary": "stack.json takes assistants: a name to roles (poll, status, notify, audit); set and start-dispatcher read them, and a poll holder replaces the check-ins.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.6.1",
+      "summary": "audit calls harvests this session's own list results from its transcript and pages through them; report reads them; the Baseline table shows every entry; transcript files behind a link are not read.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.7.0",
+      "summary": "setup export renders an assistant's roles as read-only skill folders with scripts/assistant-read.py (GitHub GETs, no token, no writes); --zip for upload.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.7.1",
+      "summary": "audit calls and report read nothing dated after --now: events, rows and transcript lines after it are not counted, and a page cut is not dated after it.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.8.0",
+      "summary": "set repo changes the repository in stack.json and in the dispatcher board config; init and set repo print one APPS line (repo, board, members, stackVersion) for the apps list.",
+      "hosts": "nothing to do"
     }
   ]
 }

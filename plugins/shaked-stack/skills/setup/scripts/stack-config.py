@@ -1,7 +1,8 @@
-"""Stack config: init | set | check | update | requires | render-rule | session | start-dispatcher | agents-md. Stdlib only, no network. Run with python3 -I."""
+"""Stack config: init | set | check | update | requires | render-rule | session | start-dispatcher | agents-md | export. Stdlib only, no network. Run with python3 -I."""
 
 import argparse
 import glob
+import io
 import json
 import os
 import re
@@ -9,9 +10,11 @@ import shutil
 import stat
 import sys
 import tempfile
+import zipfile
 
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
-OPTIONAL = ("reply", "members", "stackVersion")
+OPTIONAL = ("reply", "members", "stackVersion", "assistants")
+ASSISTANT_ROLES = ("poll", "status", "notify", "audit")  # never child, validator or merge
 ALIASES = {"telegram-updates": "owner-updates"}  # removed with the shim in 0.3.0
 RUNTIMES = ("claude", "codex")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -49,12 +52,19 @@ REPO, MARKET, IGNORE = "Shaked/ai", "shaked-plugins", ".claude/worktrees/"
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "cloud-plugins.sh")
 START = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "start-dispatcher.md")
 BOARD_SCRIPTS = ("poll.sh", "board-edit.py", "merge-at-sha.sh")
+BOARD_CONFIG = "dispatcher-board.json"
 REPO_NAME = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 SKILL_DIR = re.compile(r"^/[A-Za-z0-9._/+~-]*$")
 BLANKS = re.compile(r"(?:[ \t]*\r?\n)*")
 FIRST_LINE = "Requires the stack and its required skills."
 VIRTUAL = ("/proc", "/sys")  # their files report as regular files but are not text
-QUIET = ("set", "update", "start-dispatcher", "agents-md")  # a command word anywhere: argparse must not echo a typed word
+QUIET = ("set", "update", "start-dispatcher", "agents-md", "export")  # a command word anywhere: argparse must not echo a typed word
+ASSISTANT_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "assistant-skill.txt")
+ASSISTANT_READ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assistant-read.py")
+EXPORT_WORDS = ("hook", "sessionstart", "pretooluse", "bash(", "mcp__", "send_later", "${", "<skill dir>", "agents.md")
+PLACEHOLDERS = ("<folder>", "<role>", "<assistant>", "<command>")  # the template's own slots; a rendered skill keeps none
+TIER_NAMES = re.compile(r"\b(?:" + "|".join(sorted({n for t in TIERS.values() for n in t.values()}, key=len, reverse=True)) + r")\b", re.I)
+EXPORT_FILES = re.compile(r"^stack-(?:poll|status|notify|audit)/(?:SKILL\.md|scripts/[A-Za-z0-9._-]+\.py)$")
 HOOK_COMMAND = 'bash "$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh"'
 HOOK = {"matcher": "startup|resume", "hooks": [{"type": "command", "command": HOOK_COMMAND, "timeout": 180}]}
 
@@ -78,15 +88,96 @@ def init(args):
         have = load(args.path, quiet=True)
         missing = [k for k in KEYS if not isinstance(have, dict) or k not in have]
         return fail(f"ERR:exists {args.path}; not overwritten; missing keys: {', '.join(missing) or 'none'}")
+    cfg = defaults(args)
     try:
-        data = (json.dumps(defaults(args), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        data = (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         os.makedirs(os.path.dirname(os.path.abspath(args.path)), exist_ok=True)
         with open(args.path, "xb") as f:
             f.write(data)
     except (OSError, ValueError):
         return fail("ERR:config not writable")
     print(f"wrote {args.path}")
+    print(apps_line(cfg, args.path))
     return 0
+
+
+def repo_ok(value):
+    """owner/name, the repository pattern the dispatcher reads, with no . or .. part."""
+    return isinstance(value, str) and REPO_NAME.fullmatch(value) is not None \
+        and all(part not in (".", "..") for part in value.split("/"))
+
+
+def board_path(path):
+    """The dispatcher board config beside the stack config (.claude/dispatcher-board.json by default)."""
+    return os.path.join(os.path.dirname(os.path.abspath(path)), BOARD_CONFIG)
+
+
+def skip_ws(text, i):
+    while i < len(text) and text[i] in " \t\r\n":
+        i += 1
+    return i
+
+
+def top_value_span(text, key):
+    """(start, end) of the last top-level value of key in the JSON object text (already valid JSON), or None."""
+    dec, found, i = json.JSONDecoder(), None, skip_ws(text, 0) + 1
+    i = skip_ws(text, i)
+    while i < len(text) and text[i] != "}":
+        name, i = dec.raw_decode(text, i)
+        i = skip_ws(text, i) + 1  # the colon
+        start = skip_ws(text, i)
+        _, i = dec.raw_decode(text, start)
+        if name == key:
+            found = (start, i)
+        i = skip_ws(text, i)
+        i = skip_ws(text, i + 1) if i < len(text) and text[i] == "," else i
+    return found
+
+
+def board_repo_bytes(path, repo):
+    """The board config bytes with only its repo value changed, or None when the file is absent or not a JSON object."""
+    raw = read_bytes_or_none(board_path(path))
+    try:
+        text = raw.decode("utf-8") if raw is not None else None
+        data = json.loads(text) if text is not None else None
+    except ValueError:  # UnicodeDecodeError is a ValueError
+        return None
+    if not isinstance(data, dict):
+        return None
+    value = json.dumps(repo, ensure_ascii=False)
+    span = top_value_span(text, "repo")
+    if span:
+        new = text[:span[0]] + value + text[span[1]:]
+    else:
+        brace = text.index("{") + 1  # the object's own brace: only whitespace comes before it
+        new = text[:brace] + ' "repo": ' + value + ("," if data else "") + text[brace:]
+    try:
+        if json.loads(new).get("repo") != repo:
+            return None
+    except ValueError:
+        return None
+    return new.encode("utf-8")
+
+
+def is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def apps_line(cfg, path):
+    """The one line the apps list (dependency tool, part a) stores: repo, board, members, stackVersion."""
+    raw = read_bytes_or_none(board_path(path))
+    try:
+        board = json.loads(raw.decode("utf-8")).get("board") if raw is not None else None
+    except (ValueError, AttributeError):
+        board = None
+    members = cfg.get("members", [])
+    entry = {
+        "repo": cfg.get("repo"),
+        "board": board if is_int(board) else None,
+        "members": [member_name(n) for n in members] if isinstance(members, list) else [],
+        "stackVersion": cfg.get("stackVersion", {}),
+    }
+    return "APPS " + json.dumps(entry, separators=(",", ":"), ensure_ascii=False)
 
 
 def load(path, quiet=False):
@@ -164,6 +255,21 @@ def member_name(name):
     return ALIASES.get(name, name) if isinstance(name, str) else name
 
 
+def assistant_name(name):
+    return isinstance(name, str) and len(name) <= 32 and WORD.fullmatch(name) is not None
+
+
+def assistant_roles(roles):
+    return isinstance(roles, list) and bool(roles) and all(isinstance(r, str) and r in ASSISTANT_ROLES for r in roles) and len(set(roles)) == len(roles)
+
+
+def assistant_problems(value):
+    """`assistants`: each name maps to unique roles; at most one assistant holds poll. Names and roles are never echoed."""
+    if not isinstance(value, dict) or not value or not all(assistant_name(n) and assistant_roles(r) for n, r in value.items()):
+        return ["assistants"]
+    return ["assistants poll"] if sum("poll" in r for r in value.values()) > 1 else []
+
+
 def problems(cfg):
     if not isinstance(cfg, dict):
         return ["config"]
@@ -183,6 +289,8 @@ def problems(cfg):
         out.append("telegram")
     if "stackVersion" in cfg and not stack_version_ok(cfg["stackVersion"]):
         out.append("stackVersion")
+    if "assistants" in cfg:
+        out += assistant_problems(cfg["assistants"])
     if any(IDLIKE.search(v) for v in strings(cfg)):
         out.append("id-shaped value")
     roles, tiers = cfg.get("roles"), cfg.get("tiers")
@@ -257,6 +365,11 @@ def check(args):
 def apply_set(cfg, key, value):
     """Change one answer in cfg. Return (error line or None, whether a role changed). Never echoes key or value."""
     parts, on = key.split("."), {"on": True, "off": False}.get(value)
+    if parts == ["repo"]:
+        if not repo_ok(value):
+            return "ERR:set value", False
+        cfg["repo"] = value
+        return None, False
     if parts == ["telegram"] or (len(parts) == 3 and parts[:2] == ["telegram", "kinds"] and parts[2] in KINDS):
         if on is None:
             return "ERR:set value", False
@@ -280,6 +393,21 @@ def apply_set(cfg, key, value):
         if isinstance(names, list):
             names = [member_name(n) for n in names]
         cfg["members"] = names if on and parts[1] in names else [*names, parts[1]] if on else [n for n in names if n != parts[1]]
+    elif len(parts) == 2 and parts[0] == "assistants":
+        name = parts[1]
+        if not assistant_name(name):
+            return "ERR:set unknown key", False
+        names = cfg.get("assistants", {})
+        if value == "off":
+            names = {k: v for k, v in names.items() if k != name}
+        elif assistant_roles(value.split(",")):
+            names = {**names, name: value.split(",")}
+        else:
+            return "ERR:set value", False
+        if names:
+            cfg["assistants"] = names
+        else:
+            cfg.pop("assistants", None)
     elif len(parts) == 3 and parts[0] == "roles" and parts[1] in ROLES and parts[2] in ("tier", "effort", "fallback"):
         spec, field = cfg["roles"][parts[1]], parts[2]
         if field == "fallback" and value == "none":
@@ -339,7 +467,12 @@ def set_key(args):
             before = f.read()
     except OSError:
         return fail("ERR:config not writable")
+    board = board_repo_bytes(args.path, cfg["repo"]) if args.key == "repo" else None  # only the repo value changes
     if not write_file(args.path, (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode("utf-8")):
+        return fail("ERR:config not writable")
+    if board is not None and not write_file(board_path(args.path), board):
+        if not write_file(args.path, before):  # else a failed set leaves both files as they were
+            return fail("ERR:config not writable; config changed and not restored")
         return fail("ERR:config not writable")
     if rule and not write_file(rule, rule_text(cfg, args.runtime).encode("utf-8")):
         if not write_file(args.path, before):  # else a failed set leaves both files as they were
@@ -348,6 +481,8 @@ def set_key(args):
     print(f"set {args.key}")
     if rule:
         print(f"wrote {rule}")
+    if args.key == "repo":
+        print(apps_line(cfg, args.path))
     return 0
 
 
@@ -557,11 +692,102 @@ def start_dispatcher(args):
             text = f.read()
     except OSError:
         return fail("ERR:start template unreadable")
-    text = text.split("\n\n")[0] + "\n" if args.runtime == "codex" else text
+    paragraphs = text.split("\n\n")  # prompt, tool lines, polling line; the last one only when a poll holder exists
+    text = (paragraphs[0] if args.runtime == "codex" else "\n\n".join(paragraphs[:2])) + "\n"
+    holder = next((name for name, roles in cfg.get("assistants", {}).items() if "poll" in roles), None)
+    if holder:
+        text += "\n" + paragraphs[2].replace("<assistant>", holder)
     text = text.replace("<repo>", repo).replace("<board>", str(number)).replace("<dir>", folder.rstrip("/"))
     if IDLIKE.search(text):
         return fail("ERR:start redacted")
     print(text, end="")
+    return 0
+
+
+def assistant_command(role, repo, board):
+    """The command a role's SKILL.md runs; its script sits beside the SKILL.md, in scripts/."""
+    run = "python3 -I scripts/assistant-read.py"
+    if role == "poll":
+        return f"{run} poll --repo {repo} --board {board} --minutes 35"
+    if role == "status":
+        return f"{run} status --repo {repo} --board {board}"
+    if role == "notify":
+        return f"{run} notify --repo {repo} --label owner --hours 24"
+    return f"{run} audit --repo {repo} --hours 168"
+
+
+def export_lint(text):
+    """True when the template prose names a runtime feature, a model tier or a secret shape. Values from the config are not linted here."""
+    low = text.lower()
+    return any(word in low for word in EXPORT_WORDS) or bool(TIER_NAMES.search(text)) or bool(IDLIKE.search(text))
+
+
+def export(args):
+    """Render each role of one assistant as stack-<role>/SKILL.md with a copy of assistant-read.py; lint all, then write."""
+    cfg = load(args.path)
+    if cfg is None:
+        return 1
+    if problems(cfg):
+        return fail("ERR:config invalid; run check")
+    roles = cfg.get("assistants", {}).get(args.assistant)
+    if not isinstance(roles, list):
+        return fail("ERR:export assistant")
+    board = None
+    if {"poll", "status"} & set(roles):
+        data = read_json(args.board_config)
+        number = data.get("board") if isinstance(data, dict) else None
+        if type(number) is not int or number < 1 or data.get("repo") != cfg["repo"]:
+            return fail("ERR:export board")
+        board = number
+    out = os.path.abspath(args.out)
+    if os.path.lexists(out) and (not os.path.isdir(out) or os.listdir(out)):
+        return fail("ERR:export out not empty")
+    try:
+        with open(ASSISTANT_TEMPLATE, encoding="utf-8") as f:
+            template = f.read()
+        with open(ASSISTANT_READ, "rb") as f:
+            script = f.read()
+    except OSError:
+        return fail("ERR:export template unreadable")
+    repo = cfg["repo"]  # it goes into a shell command the assistant runs: a plain owner/name, no dot parts
+    if not REPO_NAME.fullmatch(repo) or {".", ".."} & set(repo.split("/")):
+        return fail("ERR:export repo")
+    prose = template
+    for slot in PLACEHOLDERS:
+        prose = prose.replace(slot, "")
+    texts = {}
+    for role in roles:
+        folder = f"stack-{role}"
+        texts[f"{folder}/SKILL.md"] = (template.replace("<folder>", folder).replace("<role>", role)
+                                       .replace("<assistant>", args.assistant)
+                                       .replace("<command>", assistant_command(role, repo, board)))
+    names = [*texts, *(f"stack-{role}/scripts/assistant-read.py" for role in roles)]
+    if export_lint(prose) or not all(EXPORT_FILES.fullmatch(name) for name in names):
+        return fail("ERR:export lint")
+    if any(IDLIKE.search(text) or any(slot in text for slot in PLACEHOLDERS) for text in texts.values()):
+        return fail("ERR:export lint")
+    files = {name: text.encode("utf-8") for name, text in texts.items()}
+    files.update({f"stack-{role}/scripts/assistant-read.py": script for role in roles})
+    if args.zip:
+        for role in roles:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
+                for name in sorted(n for n in files if n.startswith(f"stack-{role}/")):
+                    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))  # fixed time: the same bytes every run
+                    info.external_attr = 0o644 << 16
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    archive.writestr(info, files[name])
+            files[f"stack-{role}.zip"] = buf.getvalue()
+    try:
+        os.makedirs(out, exist_ok=True)
+        for name in sorted(files):
+            path = os.path.join(out, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            if not write_file(path, files[name]):
+                return fail("ERR:export not writable")
+            print(f"wrote {name}")
+    except OSError:
+        return fail("ERR:export not writable")
     return 0
 
 
@@ -925,6 +1151,13 @@ def main(argv=None):
             s.add_argument("--rules", action="append", help="another file whose text the stack repeats; may be given again")
             s.add_argument("--trim", action="store_true", help="print the file without the repeated paragraphs; never writes")
         s.set_defaults(fn=fn)
+    s = sub.add_parser("export")
+    s.add_argument("--assistant", required=True, help="a name under assistants in the config")
+    s.add_argument("--out", required=True, help="an empty folder to write into")
+    s.add_argument("--zip", action="store_true", help="also write stack-<role>.zip per role")
+    s.add_argument("--path", default=".claude/stack.json")
+    s.add_argument("--board-config", default=".claude/dispatcher-board.json")
+    s.set_defaults(fn=export)
     s = sub.add_parser("update")
     s.add_argument("--path", default=".claude/stack.json")
     s.add_argument("--runtime", choices=RUNTIMES, default="claude")

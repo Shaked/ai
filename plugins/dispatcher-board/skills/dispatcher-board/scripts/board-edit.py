@@ -20,17 +20,23 @@ Spec keys, all optional:
   reviewed     {"<issue>": "<sha>"}  set reviewed_sha on that running entry (after a PASS)
   held_add     [{issue, not_before, deps}]   add to held (replaces an entry for the same issue);
                                      not_before YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, deps integers
+                                     or "owner/name#n" strings (another repository)
   held_remove  [issue numbers]       drop those entries from held
   queued_add   [{issue, not_before, ...}]    add to queued (replaces an entry for the same issue);
                                      not_before required, YYYY-MM-DDTHH:MM:SSZ
   queued_remove [issue numbers]      drop those entries from queued
   known_add    [issue numbers]       add to the known list when missing
-  set          {key: value}          set keys in the state block (last_id, fix_rounds, ...)
+  set          {key: value}          set keys in the state block (last_id, fix_rounds, ...);
+                                     unreadable: "<issue>:<owner/name#n>" strings, at most 200
   lines        {prefix: new line}    replace the first body line that starts with prefix
                                      (Settings and Priority lines, for example "MAX_SESSIONS:");
                                      table rows and the board-state line are never touched
+  needs        [lines]               rewrite the "## Needs you" section, one "- " line each (none:
+                                     "Nothing needs you."). Prints NEEDS:send when a day has not been
+                                     sent yet (needs_day) or a line is new; needs_hash records the section.
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -100,7 +106,25 @@ def is_int(v):
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+REF = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[1-9][0-9]{0,6}")
+UNREAD = re.compile(r"[0-9]{1,9}:(.*)")
+
+
+def is_ref(v):
+    """owner/name#n: no . or .. part in the repository name, issue number 1 to 7 digits."""
+    return isinstance(v, str) and REF.fullmatch(v) is not None \
+        and all(part not in (".", "..") for part in v.split("#")[0].split("/"))
+
+
+def is_unreadable(v):
+    m = UNREAD.fullmatch(v) if isinstance(v, str) else None
+    return m is not None and is_ref(m.group(1))
+
+
 def check_hold_specs(spec):
+    unread = spec.get("set", {}).get("unreadable")
+    if unread is not None and not (isinstance(unread, list) and len(unread) <= 200 and all(is_unreadable(u) for u in unread)):
+        raise SystemExit("set.unreadable must be a list of <issue>:<owner/name#n> strings, at most 200")
     for key in ("remove", "finished", "reported_add", "known_add"):
         if not all(is_int(n) for n in spec.get(key, [])):
             raise SystemExit(f"{key}: issue numbers must be integers")
@@ -116,11 +140,27 @@ def check_hold_specs(spec):
     for e in spec.get("held_add", []):
         if "not_before" in e and not (isinstance(e["not_before"], str) and DAY.match(e["not_before"])):
             raise SystemExit("held_add: not_before must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ")
-        if "deps" in e and not (isinstance(e["deps"], list) and all(is_int(d) for d in e["deps"])):
-            raise SystemExit("held_add: deps must be a list of integer issue numbers")
+        if "deps" in e and not (isinstance(e["deps"], list) and all(is_int(d) or is_ref(d) for d in e["deps"])):
+            raise SystemExit("held_add: deps must be a list of integer issue numbers or owner/name#n strings")
     for e in spec.get("queued_add", []):
         if not (isinstance(e.get("not_before"), str) and STAMP.match(e["not_before"])):
             raise SystemExit("queued_add: not_before is required as YYYY-MM-DDTHH:MM:SSZ")
+    if not (isinstance(spec.get("needs", []), list) and all(isinstance(t, str) for t in spec.get("needs", []))):
+        raise SystemExit("needs must be a list of strings")
+
+
+NEEDS_HEAD = "## Needs you"
+NEEDS_NONE = "Nothing needs you."
+BREAKS = ("## ", "Health (", "<!-- board-state")
+
+
+def needs_span(lines):
+    """(start, end) of the Needs you section, or None: from its heading to the next heading, Health line or state block."""
+    start = next((i for i, line in enumerate(lines) if line == NEEDS_HEAD), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith(BREAKS)), len(lines))
+    return start, end
 
 
 def edit(body, spec, repo):
@@ -213,8 +253,24 @@ def edit(body, spec, repo):
         st["finished"] = [n for n in st.get("finished", []) if n not in spec["reported_add"]]
         st.pop("reported", None)
         st["last_digest"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    send = False
+    if "needs" in spec:
+        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        old = body.split("\n")
+        found = needs_span(old)
+        was = {line for line in old[found[0]:found[1]] if line.startswith("- ")} if found else set()
+        rendered = [f"- {text_line(t)}" for t in spec["needs"]]
+        block = [NEEDS_HEAD, ""] + (rendered or [NEEDS_NONE]) + [""]
+        span = needs_span(out)
+        if span is None:
+            span = next(((i, i) for i, line in enumerate(out) if line.startswith(BREAKS)), (len(out), len(out)))
+        out[span[0]:span[1]] = block
+        send = bool(rendered) and (st.get("needs_day") != today or any(line not in was for line in rendered))
+        if send:
+            st["needs_day"] = today
+        st["needs_hash"] = hashlib.sha256("\n".join(rendered).encode()).hexdigest()[:16]
     new = "\n".join(out).replace(m.group(0), "<!-- board-state " + json.dumps(st, separators=(",", ":")) + " -->")
-    return new, st
+    return new, st, send
 
 
 def main(argv):
@@ -224,10 +280,12 @@ def main(argv):
         spec = json.load(f)
     with open(argv[2]) as f:
         body = f.read()
-    new, st = edit(body, spec, repo_from_config())
+    new, st, send = edit(body, spec, repo_from_config())
     with open(argv[3], "w") as f:
         f.write(new)
     print(len(st["running"]), "running", st["started_today"])
+    if send:
+        print("NEEDS:send")
 
 
 if __name__ == "__main__":

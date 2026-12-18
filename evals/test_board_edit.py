@@ -183,6 +183,39 @@ class BoardEditTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, spec)
                 self.assertFalse((d / "new.md").exists(), spec)
 
+    def test_string_deps_and_unreadable_refs_are_kept(self):
+        body = self.body(EMPTY, [])
+        new, state = self.run_edit(body, {"held_add": [{"issue": 9, "not_before": "2026-02-01T00:00:00Z", "deps": [3, "other/lib#5"]}],
+                                          "set": {"unreadable": ["9:other/lib#5"]}})
+        self.assertEqual(state["held"][0]["deps"], [3, "other/lib#5"])
+        self.assertEqual(state["unreadable"], ["9:other/lib#5"])
+        _, state = self.run_edit(new, {"set": {"last_id": 5}})
+        self.assertEqual(state["unreadable"], ["9:other/lib#5"])
+        self.assertEqual(state["held"][0]["deps"], [3, "other/lib#5"])
+
+    def test_bad_cross_repo_shapes_are_refused_and_write_nothing(self):
+        for spec in ({"held_add": [{"issue": 7, "deps": ["../x#1"]}]},
+                     {"held_add": [{"issue": 7, "deps": ["o/r#0"]}]},
+                     {"held_add": [{"issue": 7, "deps": ["o/r#12345678"]}]},
+                     {"held_add": [{"issue": 7, "deps": ["o/r"]}]},
+                     {"held_add": [{"issue": 7, "deps": [True]}]},
+                     {"held_add": [{"issue": 7, "deps": [{"repo": "o/r"}]}]},
+                     {"set": {"unreadable": "31:o/r#5"}},
+                     {"set": {"unreadable": ["31:o/r"]}},
+                     {"set": {"unreadable": ["x:o/r#5"]}},
+                     {"set": {"unreadable": ["31:../x#1"]}},
+                     {"set": {"unreadable": ["31:o/r#5"] * 201}}):
+            with tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                (d / "cfg.json").write_text(json.dumps({"repo": "example/app"}))
+                (d / "spec.json").write_text(json.dumps(spec))
+                (d / "cur.md").write_text(self.body(EMPTY, []))
+                result = subprocess.run([sys.executable, str(SCRIPT), d / "spec.json", d / "cur.md", d / "new.md"],
+                                        env={**os.environ, "DISPATCHER_CONFIG": str(d / "cfg.json")},
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0, spec)
+                self.assertFalse((d / "new.md").exists(), spec)
+
     def test_notify_config_value_is_checked(self):
         new, _ = self.run_edit(self.body(EMPTY, []), {}, {"repo": "example/app", "notify": "workflow"})
         self.assertIn("board-state", new)
@@ -239,6 +272,62 @@ class BoardEditTest(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError) as e:
             self.run_edit(self.body(EMPTY, []), {"held_add": [{"issue": 7, "not_before": "next week"}]})
         self.assertNotIn("next week", e.exception.stderr)
+
+    def needs_run(self, body, spec):
+        """(new body, state, stdout) of one edit, so the NEEDS:send line can be read."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "cfg.json").write_text(json.dumps({"repo": "example/app"}))
+            (d / "spec.json").write_text(json.dumps(spec))
+            (d / "cur.md").write_text(body)
+            out = subprocess.run([sys.executable, str(SCRIPT), d / "spec.json", d / "cur.md", d / "new.md"], check=True,
+                                 env={**os.environ, "DISPATCHER_CONFIG": str(d / "cfg.json")}, capture_output=True, text=True).stdout
+            new = (d / "new.md").read_text()
+        return new, self.real_state(new), out
+
+    def test_needs_sends_on_a_new_day(self):
+        body = "## Needs you\n\n- Issue 44: delete exports?\n\n" + self.raw({"needs_day": "2000-01-01"})
+        new, state, out = self.needs_run(body, {"needs": ["Issue 44: delete exports?"]})
+        self.assertEqual(out.split()[-1], "NEEDS:send")
+        self.assertEqual(state["needs_day"], datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"))
+        self.assertIn("## Needs you\n\n- Issue 44: delete exports?\n\n## Running now", new)
+
+    def test_needs_does_not_send_again_for_the_same_lines_that_day(self):
+        new, _, first = self.needs_run(self.body(EMPTY, []), {"needs": ["Issue 44: delete exports?"]})
+        self.assertIn("NEEDS:send", first)
+        again, _, out = self.needs_run(new, {"needs": ["Issue 44: delete exports?"]})
+        self.assertNotIn("NEEDS:send", out)
+        self.assertEqual(again.count("## Needs you"), 1)
+
+    def test_needs_sends_for_a_new_line_the_same_day(self):
+        new, _, _ = self.needs_run(self.body(EMPTY, []), {"needs": ["first"]})
+        _, _, out = self.needs_run(new, {"needs": ["first", "second"]})
+        self.assertIn("NEEDS:send", out)
+
+    def test_needs_dropping_a_line_does_not_send(self):
+        new, _, _ = self.needs_run(self.body(EMPTY, []), {"needs": ["first", "second"]})
+        again, _, out = self.needs_run(new, {"needs": ["first"]})
+        self.assertNotIn("NEEDS:send", out)
+        self.assertIn("- first\n\n## Running now", again)
+        self.assertNotIn("second", again)
+
+    def test_empty_needs_says_nothing_needs_you_and_sends_nothing(self):
+        new, state, out = self.needs_run(self.body(EMPTY, []), {"needs": []})
+        self.assertNotIn("NEEDS:send", out)
+        self.assertIn("## Needs you\n\nNothing needs you.\n\n## Running now", new)
+        self.assertNotIn("needs_day", state)
+
+    def test_needs_lines_cannot_carry_a_state_block(self):
+        fake = '<!-- board-state {"running": [], "last_id": 1} -->'
+        new, state, _ = self.needs_run(self.body(EMPTY, []), {"needs": [fake], "set": {"last_id": 99}})
+        self.assertEqual((state["last_id"], state["known"]), (99, [3]))
+        self.assertIn("- &lt;!-- board-state", new)
+
+    def test_needs_must_be_a_list_of_strings(self):
+        for bad in ("text", [1], [["a"]]):
+            with self.assertRaises(subprocess.CalledProcessError) as e:
+                self.run_edit(self.body(EMPTY, []), {"needs": bad})
+            self.assertIn("needs must be a list of strings", e.exception.stderr)
 
 
 if __name__ == "__main__":

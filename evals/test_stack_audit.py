@@ -40,8 +40,8 @@ LINTER = load_module(LINT, "reply_lint_under_test")
 BUDGET = load_module(ROOT / "evals/test_skill_budget.py", "budget_under_test")
 
 
-def run(*args, script=SCRIPT, cwd=ROOT, python=sys.executable):
-    done = subprocess.run([python, "-I", str(script), *map(str, args)], capture_output=True, cwd=cwd, timeout=120)
+def run(*args, script=SCRIPT, cwd=ROOT, python=sys.executable, env=None):
+    done = subprocess.run([python, "-I", str(script), *map(str, args)], capture_output=True, cwd=cwd, timeout=120, env=env)
     return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
 
 
@@ -115,16 +115,16 @@ class Tree:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text) if isinstance(text, str) else path.write_bytes(text)
 
-    def report(self, *extra):
+    def report(self, *extra, env=None):
         self.write("sessions-1.json", json.dumps({"ccr": {"data": self.rows}}))
-        return run("report", self.dir, "--days", "3", "--now", "2026-12-13T00:00:00Z", "--root", self.dir / "root", *extra)
+        return run("report", self.dir, "--days", "3", "--now", "2026-12-13T00:00:00Z", "--root", self.dir / "root", *extra, env=env)
 
-    def calls(self, *extra):
+    def calls(self, *extra, env=None):
         self.write("sessions-1.json", json.dumps({"ccr": {"data": self.rows}}))
-        return run("calls", self.dir, "--days", "3", "--now", "2026-12-13T00:00:00Z", *extra)
+        return run("calls", self.dir, "--days", "3", "--now", "2026-12-13T00:00:00Z", *extra, env=env)
 
-    def out(self, *extra):
-        code, out, err = self.report(*extra)
+    def out(self, *extra, env=None):
+        code, out, err = self.report(*extra, env=env)
         self.case.assertEqual((code, err), (0, ""), err)
         return out
 
@@ -145,13 +145,14 @@ class Calls(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(out, (FX / "calls.golden.jsonl").read_text())
         for line in out.splitlines():
-            self.assertEqual(sorted(json.loads(line)), ["args", "pages", "save", "title", "tool", "why"])
+            self.assertEqual(sorted(json.loads(line)), ["args", "title", "tool", "why"])  # no save path: results come from the transcript
 
     def test_calls_pin_self_parents_and_named_sessions(self):
         def whys(*args):
             code, out, _ = run("calls", REL, "--days", "3", "--now", NOW, *args)
             self.assertEqual(code, 0)
-            return {json.loads(l)["args"]["session_id"]: json.loads(l)["why"] for l in out.splitlines() if l.startswith("{")}
+            return {json.loads(l)["args"]["session_id"]: json.loads(l)["why"] for l in out.splitlines()
+                    if l.startswith("{") and json.loads(l)["why"] != "listing"}
         plain = whys()
         self.assertEqual(plain["session_fxdisp"], "dispatcher")  # a parent of another session is read as a dispatcher
         self.assertEqual(plain["session_fxhand"], "hand-started")
@@ -167,14 +168,14 @@ class Calls(unittest.TestCase):
         code, out, _ = run("calls", REL, "--days", "3", "--self", "session_fxdisp", "--now", NOW, "--max-sessions", "3")
         lines = out.splitlines()
         self.assertEqual(lines[-1], "skipped 4")
-        found = [json.loads(l) for l in lines[:-1]]
+        found = [json.loads(l) for l in lines[:-1] if json.loads(l)["why"] != "listing"]
         self.assertEqual(len({c["args"]["session_id"] for c in found}), 3)
-        caps = {(c["args"]["session_id"], Path(c["save"]).name): c["pages"] for c in found}
-        self.assertEqual(caps[("session_fxdisp", "U-1.json")], 40)  # the deep cap for a dispatcher
+        self.assertIn(("session_fxdisp", "list_events", ["user"]),
+                      [(c["args"]["session_id"], c["tool"], c["args"].get("kinds")) for c in found])
         _, out, _ = run("calls", REL, "--days", "3", "--now", NOW)
         hand = [json.loads(l) for l in out.splitlines() if l.startswith("{") and json.loads(l)["why"] == "hand-started"]
-        self.assertEqual([c["pages"] for c in hand], [2, 1])
         self.assertTrue(all(c["args"].get("limit", 1) <= 100 for c in hand))
+        self.assertTrue(all("before_id" not in c["args"] for c in hand))  # no page is chained before a result is harvested
 
     def test_calls_read_the_boundary_with_get_session_when_the_row_lacks_it(self):
         tree = Tree(self)
@@ -882,7 +883,7 @@ class RealShapes(unittest.TestCase):
         tree.session("mid", parent="top", bucket="BLOCKED", needs="Waiting for approval")
         tree.session("leaf", parent="mid")
         found = [json.loads(l) for l in tree.calls()[1].splitlines() if "session_mid" in l]
-        self.assertEqual(sorted(Path(c["save"]).name for c in found), ["A-1.json", "R-1.json"])  # N4: no G or B for a child
+        self.assertEqual(sorted(c["args"]["kinds"][0] for c in found), ["assistant", "result"])  # N4: no G or B for a child
         self.assertNotIn(["user"], [c["args"].get("kinds") for c in found])  # a child's messages are the dispatcher's
         pinned = [json.loads(l) for l in tree.calls("--pin", "session_mid")[1].splitlines() if "session_mid" in l]
         self.assertNotIn(["user"], [c["args"].get("kinds") for c in pinned])  # a pinned child has no user pages either
@@ -1020,12 +1021,640 @@ class RealShapes(unittest.TestCase):
         tree.session("disp")
         tree.session("kid", parent="disp", bucket="BLOCKED")
         found = [json.loads(l) for l in tree.calls("--self", "session_disp")[1].splitlines() if "session_disp" in l]
-        self.assertEqual([(c["tool"], c["pages"]) for c in found if c["args"].get("kinds") == ["user"]], [("list_events", 40)])
+        self.assertEqual([(c["tool"], c["args"].get("before_id")) for c in found if c["args"].get("kinds") == ["user"]], [("list_events", None)])
         tree = Tree(self)
         tree.session("own")
         tree.page("own", "U", [tree.say("2026-12-12T08:31:00Z", "Newest one.")], more=True, number=1)
         tree.page("own", "U", [tree.say("2026-12-11T08:17:00Z", "Oldest one.")], more=True, number=2)
         self.assertIn("older than 2026-12-11 08:17 UTC not read", tree.out())
+
+
+SESSION = "3f2a9c1e-7b4d-4e8a-9c2f-5d6e7f8a9b0c"  # a made-up session id: the transcript's name and CLAUDE_CODE_SESSION_ID
+SAME = "Please always consult the strongest model before merging anything"
+
+
+def owner_line(n, ts, content, **fields):
+    """One transcript line (bytes): a user line at ts with a uuid from n and the given fields."""
+    item = {"type": "user", "uuid": "00000000-0000-4000-9000-%012d" % n, "timestamp": ts, "message": {"role": "user", "content": content}}
+    item.update(fields)
+    return (json.dumps(item) + "\n").encode()
+
+
+class Transcript(unittest.TestCase):
+    """This session's own transcript (B1): read only from $CLAUDE_CODE_SESSION_ID's file, and only from temporary folders."""
+
+    def home(self, lines=(), mtime=None, subagent=None):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        folder.mkdir(parents=True)
+        path = folder / (SESSION + ".jsonl")
+        path.write_bytes(b"".join(lines))
+        if mtime is not None:
+            os.utime(path, (mtime, mtime))
+        if subagent is not None:
+            (folder / SESSION / "subagents").mkdir(parents=True)
+            (folder / SESSION / "subagents" / "agent-1.jsonl").write_bytes(b"".join(subagent))
+        return home
+
+    def env(self, home, sid=SESSION):
+        return {"HOME": str(home), "CLAUDE_CODE_SESSION_ID": sid, "PATH": os.environ.get("PATH", "")}
+
+    def tree(self):
+        tree = Tree(self)
+        tree.session("self")
+        return tree
+
+    def lines_of(self, out):
+        return out.splitlines()
+
+    def test_self_comes_from_the_transcript_and_counts_owner_lines_only(self):  # T1
+        lines = [
+            owner_line(1, "2026-12-12T01:00:00Z", SAME),
+            owner_line(2, "2026-12-12T02:00:00Z", SAME),
+            owner_line(3, "2026-12-12T03:00:00Z", SAME, isSynthetic=True),
+            owner_line(4, "2026-12-12T03:10:00Z", SAME, isSidechain=True),
+            owner_line(5, "2026-12-12T03:20:00Z", [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]),
+            owner_line(6, "2026-12-12T03:30:00Z", "All user messages:\n- " + SAME, isCompactSummary=True),
+            owner_line(7, "2026-12-01T03:00:00Z", SAME),
+            b'{"type": "user", "timestamp":\n',
+        ]
+        home = self.home(lines, subagent=[owner_line(8, "2026-12-12T05:00:00Z", SAME)])
+        tree = self.tree()
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        found = repeats(out)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0][1], "2")  # the two owner lines, and nothing else
+        self.assertIn("- transcript lines that are not valid JSON: 1", self.lines_of(out))
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertNotIn("session_self", out)  # calls prints nothing for self when its transcript is read
+
+    def test_a_saved_self_page_and_the_transcript_count_a_message_once(self):  # P2 review finding on #142
+        tree = self.tree()
+        tree.page("self", "U", [tree.say("2026-12-12T01:00:00Z", SAME)])  # the same owner message, saved from an earlier calls run
+        home = self.home([owner_line(1, "2026-12-12T01:00:00Z", SAME)])
+        out = tree.out("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual(repeats(out), [])  # one message is not a repeat
+
+    def test_no_transcript_is_a_note_and_calls_exits_3(self):  # T2
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        tree = self.tree()
+        self.assertEqual(tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home)),
+                         (3, "", "ERR:no transcript of this session\n"))
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertIn("- this session's transcript was not found", self.lines_of(out))
+        self.assertEqual(tree.calls()[0], 0)  # without --transcript, calls keeps its own behaviour
+        self.assertEqual(tree.report("--transcript", "auto")[0], 2)  # a transcript needs its --self
+
+    def test_a_transcript_that_starts_after_the_window_is_a_note(self):  # T3
+        home = self.home([owner_line(1, "2026-12-12T05:00:00Z", SAME), owner_line(2, "2026-12-12T06:00:00Z", SAME)])
+        lines = self.lines_of(self.tree().out("--self", "session_self", "--transcript", "auto", env=self.env(home)))
+        self.assertIn("- this session's transcript starts at 2026-12-12 05:00 UTC", lines)
+        home = self.home([owner_line(1, "2026-12-09T23:00:00Z", SAME), owner_line(2, "2026-12-12T06:00:00Z", SAME)])
+        lines = self.lines_of(self.tree().out("--self", "session_self", "--transcript", "auto", env=self.env(home)))
+        self.assertFalse([x for x in lines if "starts at" in x])  # a transcript that reaches the window start is not a note
+        old = AUDIT.parse_ts("2026-12-01T00:00:00Z").timestamp()
+        home = self.home([owner_line(1, "2026-12-12T06:00:00Z", SAME)], mtime=old)  # not written in the window: not this session's
+        self.assertEqual(self.tree().calls("--self", "session_self", "--transcript", "auto", env=self.env(home))[0], 3)
+
+    def test_baseline_counts_hits_gone_entries_public_names_and_bad_entries(self):  # T9
+        tree = self.tree()
+        tree.owner(["Please consult the strongest model", "Merge when the checks pass"], sid="own")
+        tree.write("baseline.json", json.dumps([
+            {"name": "consult, don't ask me", "task": "#31", "pattern": r"\bconsult\w*"},
+            {"name": "never said", "task": "#40", "pattern": "zzz-never"},
+            {"name": "broken", "task": "#41", "pattern": "(["}]))
+        path = str(tree.dir / "baseline.json")
+        code, out, err = tree.report("--baseline", path)
+        self.assertEqual((code, err), (0, ""), err)
+        rows = table(out, "Baseline")
+        self.assertEqual([r[0] for r in rows], ["consult, don't ask me", "never said"])
+        self.assertEqual((rows[0][2], rows[0][3]), ("1", "2026-12-12"))
+        self.assertEqual((rows[1][2], rows[1][3]), ("0 (gone)", "-"))
+        self.assertIn("- baseline entries that are not valid: 1", self.lines_of(out))
+        public = tree.out("--public", "--baseline", path)
+        self.assertIn("`theme 1`", public)
+        self.assertNotIn("consult, don't ask me", public)
+
+    def test_a_long_line_and_a_fifo_are_skipped_and_a_bad_id_is_not_found(self):  # T10
+        big = b'{"pad":"' + b"a" * (9 << 20) + b'"}\n'
+        home = self.home([owner_line(1, "2026-12-12T01:00:00Z", "Consult the model before merge"), big,
+                          owner_line(2, "2026-12-12T02:00:00Z", "Consult the model again")])
+        tree = self.tree()
+        tree.write("baseline.json", json.dumps([{"name": "consult", "task": "#1", "pattern": r"\bconsult\b"}]))
+        path = str(tree.dir / "baseline.json")
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", "--baseline", path, env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertIn("- transcript lines over 8 MiB (skipped): 1", self.lines_of(out))
+        self.assertEqual(table(out, "Baseline")[0][2], "2")  # the reading goes on after the long line
+        fifo_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, fifo_dir, True)
+        fifo = fifo_dir / (SESSION + ".jsonl")
+        os.mkfifo(fifo)
+        out = tree.out("--self", "session_self", "--transcript", str(fifo), env=self.env(home))
+        self.assertIn("- transcript files that are not regular files: 1", self.lines_of(out))
+        self.assertIn("- this session's transcript was not found", self.lines_of(out))
+        other = fifo_dir / "other.jsonl"  # a PATH whose name is not this session's is not read
+        other.write_bytes(b"".join([owner_line(3, "2026-12-12T02:00:00Z", SAME)]))
+        self.assertIn("- this session's transcript was not found", self.lines_of(tree.out("--self", "session_self", "--transcript", str(other), env=self.env(home))))
+        for sid in ("not-a-uuid", "../" + SESSION):
+            self.assertEqual(tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home, sid))[0], 3, sid)
+
+
+OTHER = "5b1d7e2a-3c4f-4a6b-8d9e-0f1a2b3c4d5e"  # a made-up session id: another session's folder
+
+
+def call_lines(n, when, tool, args, content):
+    """The two transcript lines (bytes) of one MCP call: the assistant's tool_use, and the user's tool_result carrying content."""
+    use = {"type": "assistant", "timestamp": when, "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "toolu_%03d" % n, "name": "mcp__claude-code-remote__" + tool, "input": args}]}}
+    back = {"type": "user", "timestamp": when, "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "toolu_%03d" % n, "content": content}]}}
+    return [(json.dumps(use) + "\n").encode(), (json.dumps(back) + "\n").encode()]
+
+
+def envelope(items, more=False, first=None, last=None):
+    """A page as the MCP tools return it: the ccr envelope with its ids when given."""
+    node = {"data": items, "has_more": more}
+    if first is not None:
+        node.update(first_id=first, last_id=last)
+    return json.dumps({"ccr": node})
+
+
+def listed(sid, updated):
+    return {"id": "session_" + sid, "title": sid, "status_bucket": "SESSION_STATUS_BUCKET_WORKING", "updated_at": updated,
+            "connection_status": "connected"}
+
+
+class Harvested(unittest.TestCase):
+    """B2: the results of this session's own list calls, read from its transcript (T4 to T8), and the two review fixes."""
+
+    def home(self, lines):
+        return Transcript.home(self, lines)
+
+    def env(self, home):
+        return Transcript.env(self, home)
+
+    def tree(self):
+        tree = Tree(self)
+        tree.session("self")
+        return tree
+
+    def calls_of(self, out, sid):
+        return [json.loads(l) for l in out.splitlines() if l.startswith("{") and json.loads(l)["args"].get("session_id") == sid]
+
+    def test_an_inline_result_is_harvested_and_classified(self):  # T4
+        tree = self.tree()
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED")
+        ask = tree.ask("2026-12-12T11:00:00Z", "r1")
+        home = self.home(call_lines(1, "2026-12-12T11:00:00Z", "list_events",
+                                    {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100}, envelope([ask])))
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertNotIn(AUDIT.RESULT_KINDS, [c["args"].get("kinds") for c in self.calls_of(out, "session_kid")])  # harvested: not asked again
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertEqual(table(out, "Blocked children")[0][1], "permission prompt")
+
+    def test_a_spilled_result_is_read_only_inside_this_sessions_tool_results(self):  # T5
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("disp")
+        for name in ("ok", "out", "dots", "link"):
+            tree.session(name, title=name, parent="disp", bucket="BLOCKED")
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        mine, other, elsewhere = folder / SESSION / "tool-results", folder / OTHER / "tool-results", home / "elsewhere"
+        mine.mkdir(parents=True)
+        other.mkdir(parents=True)
+        elsewhere.mkdir()
+
+        def body(name):  # the file Claude Code writes for a too-large result: a JSON array of text blocks
+            return json.dumps([{"type": "text", "text": envelope([tree.ask("2026-12-12T11:00:00Z", "r-" + name)])}])
+        (mine / "ok.txt").write_text(body("ok"))
+        (other / "out.json").write_text(body("out"))
+        (other / "dots.json").write_text(body("dots"))
+        (elsewhere / "link.json").write_text(body("link"))
+        os.symlink(elsewhere / "link.json", mine / "link.json")
+        pointers = {"ok": mine / "ok.txt", "out": other / "out.json",
+                    "dots": "%s/%s/tool-results/../../%s/tool-results/dots.json" % (folder, SESSION, OTHER), "link": mine / "link.json"}
+        lines = []
+        for n, (name, pointer) in enumerate(pointers.items(), 1):
+            lines += call_lines(n, "2026-12-12T11:00:00Z", "list_events",
+                                {"session_id": "session_" + name, "kinds": AUDIT.RESULT_KINDS, "limit": 100},
+                                "Result too large. saved to: %s" % pointer)
+        (folder / (SESSION + ".jsonl")).write_bytes(b"".join(lines))
+        env = {"HOME": str(home), "CLAUDE_CODE_SESSION_ID": SESSION, "PATH": os.environ.get("PATH", "")}
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=env)
+        self.assertEqual((code, err), (0, ""), err)
+        asked = {c["args"]["session_id"] for c in self.calls_of_all(out) if c["args"].get("kinds") == AUDIT.RESULT_KINDS}
+        self.assertEqual(asked, {"session_out", "session_dots", "session_link"})  # only the followed one is harvested
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=env)
+        self.assertEqual((code, err), (0, ""), err)
+        classes = {r[0]: r[1] for r in table(out, "Blocked children")}
+        self.assertEqual(classes["ok"], "permission prompt")
+        self.assertNotEqual(classes["out"], "permission prompt")
+        self.assertIn("- spilled results outside this session's tool-results (not read): 3", out.splitlines())
+
+    def calls_of_all(self, out):
+        return [json.loads(l) for l in out.splitlines() if l.startswith("{") and json.loads(l)["why"] != "listing"]
+
+    def test_a_result_older_than_the_row_is_read_again(self):  # T6
+        tree = self.tree()
+        tree.session("own", updated="2026-12-12T10:00:00Z")
+        for stamp, printed in (("2026-12-12T09:00:00Z", True), ("2026-12-12T11:00:00Z", False)):
+            home = self.home(call_lines(1, stamp, "list_events",
+                                        {"session_id": "session_own", "kinds": AUDIT.RESULT_KINDS, "limit": 100}, envelope([])))
+            code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+            self.assertEqual((code, err), (0, ""), err)
+            asked = [c["args"].get("kinds") for c in self.calls_of(out, "session_own")]
+            self.assertEqual(AUDIT.RESULT_KINDS in asked, printed, stamp)
+
+    def user_pages(self, tree, sid, specs):
+        """Lines of one user series: specs are (when, more, first, before) per page, in order, each a call and its result."""
+        lines = []
+        for n, (when, more, first, before) in enumerate(specs, 1):
+            args = {"session_id": sid, "kinds": AUDIT.USER_KINDS, "limit": 100}
+            if before:
+                args["before_id"] = before
+            lines += call_lines(100 + n, "2026-12-12T11:00:00Z", "list_events", args,  # the call is after the row's update (10:00)
+                                envelope([tree.say(when, "message %d" % n)], more, first, "last%d" % n))
+        return lines
+
+    def before_calls(self, out, sid):
+        return [c["args"]["before_id"] for c in self.calls_of(out, sid) if c["args"].get("kinds") == AUDIT.USER_KINDS and "before_id" in c["args"]]
+
+    def test_a_hand_started_session_reads_two_pages_and_stops_at_the_window_and_has_more(self):  # T7
+        tree = self.tree()
+        tree.session("hand")
+        cases = {
+            "one page with more reads the second": ([("2026-12-12T08:00:00Z", True, "f1", None)], ["f1"]),
+            "the second page is the cap": ([("2026-12-12T08:00:00Z", True, "f1", None),
+                                            ("2026-12-12T07:00:00Z", True, "f2", "f1")], []),
+            "no more: stops": ([("2026-12-12T08:00:00Z", False, "f1", None)], []),
+            "oldest event before the window: stops": ([("2026-12-09T10:00:00Z", True, "f1", None)], []),
+        }
+        for name, (specs, expected) in cases.items():
+            home = self.home(self.user_pages(tree, "session_hand", specs))
+            code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+            self.assertEqual((code, err), (0, ""), err)
+            self.assertEqual(self.before_calls(out, "session_hand"), expected, name)
+
+    def test_a_dispatcher_reads_five_pages_then_stops(self):  # T7, the deep cap
+        tree = self.tree()
+        tree.session("disp")
+        tree.session("kid", parent="disp")
+        specs = [("2026-12-12T0%d:00:00Z" % (8 - n), True, "f%d" % n, "f%d" % (n - 1) if n > 1 else None) for n in range(1, 6)]
+        for pages, expected in ((4, ["f4"]), (5, [])):
+            home = self.home(self.user_pages(tree, "session_disp", specs[:pages]))
+            code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+            self.assertEqual((code, err), (0, ""), err)
+            self.assertEqual(self.before_calls(out, "session_disp"), expected, pages)
+
+    def listing(self, pages):
+        """Lines of list_sessions pages: each (when, rows, more) is a call and its result; each page's last id is its own."""
+        lines = []
+        for n, (when, rows, more) in enumerate(pages, 1):
+            args = {"mine": True, "limit": 100}
+            if n > 1:
+                args["after_id"] = "session_L%d" % (n - 1)
+            lines += call_lines(200 + n, when, "list_sessions", args,
+                                envelope(rows, more, "session_L%d" % n, "session_L%d" % n))
+        return lines
+
+    def listing_calls(self, out):
+        return [json.loads(l)["args"] for l in out.splitlines() if l.startswith("{") and json.loads(l)["why"] == "listing"]
+
+    def test_the_listing_reads_the_next_page_while_rows_are_in_the_window(self):  # T8
+        tree = self.tree()
+        fresh = ("2026-12-12T23:30:00Z", [listed("L1", "2026-12-12T10:00:00Z")], True)
+        old_rows = ("2026-12-12T23:30:00Z", [listed("L1", "2026-11-01T00:00:00Z")], True)
+        cases = [
+            ("a page within the hour with rows in the window asks for the next", [fresh], [{"mine": True, "limit": 100, "after_id": "session_L1"}]),
+            ("the next page ends the listing when it has no more", [fresh, ("2026-12-12T23:31:00Z", [listed("L2", "2026-12-12T10:00:00Z")], False)], []),
+            ("no row in the window ends the listing", [old_rows], []),
+            ("a page older than the hour is asked again", [("2026-12-12T20:00:00Z", [listed("L1", "2026-12-12T10:00:00Z")], True)],
+             [{"mine": True, "limit": 100}]),
+        ]
+        for name, pages, expected in cases:
+            home = self.home(self.listing(pages))
+            code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+            self.assertEqual((code, err), (0, ""), err)
+            self.assertEqual(self.listing_calls(out), expected, name)
+        ten = [("2026-12-12T23:30:00Z", [listed("L%d" % n, "2026-12-12T10:00:00Z")], True) for n in range(1, 11)]
+        home = self.home(self.listing(ten))
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual(self.listing_calls(out), [], "ten pages is the cap")
+
+    def test_a_pretty_printed_result_is_harvested(self):  # review finding: whitespace after the brace
+        tree = self.tree()
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED")
+        body = json.dumps(json.loads(envelope([tree.ask("2026-12-12T11:00:00Z", "r2")])), indent=2)
+        home = self.home(call_lines(1, "2026-12-12T11:00:00Z", "list_events",
+                                    {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100}, body))
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertNotIn(AUDIT.RESULT_KINDS, [c["args"].get("kinds") for c in self.calls_of(out, "session_kid")])
+
+    def test_a_children_listing_is_not_the_audits_own_listing(self):  # review finding: the listing scope is part of the key
+        tree = self.tree()
+        children = ("2026-12-12T23:30:00Z", [listed("L1", "2026-12-12T10:00:00Z")], False)
+        lines = call_lines(300, children[0], "list_sessions", {"mine": True, "children": True, "limit": 100},
+                           envelope(children[1], children[2], "session_L1", "session_L1"))
+        home = self.home(lines)
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertEqual(self.listing_calls(out), [{"mine": True, "limit": 100}])  # the audit's own listing was not harvested
+
+    def test_a_bare_spilled_envelope_is_still_read(self):  # the bare form, beside the array form of T5
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED")
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        mine = folder / SESSION / "tool-results"
+        mine.mkdir(parents=True)
+        (mine / "bare.txt").write_text(envelope([tree.ask("2026-12-12T11:00:00Z", "r-bare")]))
+        lines = call_lines(1, "2026-12-12T11:00:00Z", "list_events",
+                           {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100},
+                           "Result too large. saved to: %s" % (mine / "bare.txt"))
+        (folder / (SESSION + ".jsonl")).write_bytes(b"".join(lines))
+        env = {"HOME": str(home), "CLAUDE_CODE_SESSION_ID": SESSION, "PATH": os.environ.get("PATH", "")}
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=env)
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertNotIn(AUDIT.RESULT_KINDS, [c["args"].get("kinds") for c in self.calls_of(out, "session_kid")])
+
+    def test_an_inline_page_that_mentions_a_saved_path_is_harvested(self):  # owner FIX 2: inline first
+        tree = self.tree()
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED")
+        note = tree.say("2026-12-12T11:00:00Z", "the draft was saved to /tmp/a.json")
+        home = self.home(call_lines(1, "2026-12-12T11:00:00Z", "list_events",
+                                    {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100},
+                                    envelope([note, tree.ask("2026-12-12T11:00:00Z", "r-note")])))
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertNotIn(AUDIT.RESULT_KINDS, [c["args"].get("kinds") for c in self.calls_of(out, "session_kid")])
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual(table(out, "Blocked children")[0][1], "permission prompt")
+        self.assertFalse([x for x in out.splitlines() if "spilled results" in x])
+
+    def test_a_link_to_another_transcript_is_not_read(self):  # owner FIX 1: a link inside the projects folder
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        folder.mkdir(parents=True)
+        (folder / (OTHER + ".jsonl")).write_bytes(owner_line(1, "2026-12-12T01:00:00Z", SAME))
+        os.symlink(folder / (OTHER + ".jsonl"), folder / (SESSION + ".jsonl"))
+        tree = self.tree()
+        self.assertEqual(tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))[0], 3)
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertIn("- this session's transcript was not found", out.splitlines())
+
+    def test_a_linked_subagents_folder_is_refused(self):  # owner FIX 1: the subagents route through a link
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        folder.mkdir(parents=True)
+        (folder / (SESSION + ".jsonl")).write_bytes(owner_line(1, "2026-12-12T01:00:00Z", SAME))
+        elsewhere = folder / "elsewhere"
+        (elsewhere / "subagents").mkdir(parents=True)
+        (elsewhere / "subagents" / "agent-1.jsonl").write_bytes(owner_line(2, "2026-12-12T02:00:00Z", SAME))
+        os.symlink(elsewhere, folder / SESSION)
+        tree = self.tree()
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertIn("- transcript files behind a link or outside the projects folder (not read): 1", out.splitlines())
+        self.assertEqual(repeats(out), [])  # the subagent's line is not read: one owner message in the main file, no repeat
+
+    def test_an_empty_page_is_stored_and_not_asked_again(self):  # round 2 item 1: the real empty page leaves data out
+        tree = self.tree()
+        tree.session("disp")
+        tree.session("kid", parent="disp", bucket="BLOCKED")
+        empty = {"has_more": True, "first_id": "e1", "last_id": "e2"}
+        for name, page in (("no data key", empty), ("data []", dict(empty, data=[]))):
+            with self.subTest(name):
+                home = self.home(call_lines(1, "2026-12-12T11:00:00Z", "list_events",
+                                            {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100},
+                                            json.dumps({"ccr": page})))
+                code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+                self.assertEqual((code, err), (0, ""), err)
+                self.assertNotIn(AUDIT.RESULT_KINDS, [c["args"].get("kinds") for c in self.calls_of(out, "session_kid")])
+
+    def test_an_empty_page_with_more_still_pages_back(self):  # round 2 item 2: first_id is the whole page's
+        tree = self.tree()
+        tree.session("disp")
+        tree.session("kid", parent="disp")
+        first = tree.say("2026-12-12T08:00:00Z", "first page")
+        lines = call_lines(101, "2026-12-12T11:00:00Z", "list_events", {"session_id": "session_disp", "kinds": AUDIT.USER_KINDS, "limit": 100},
+                           envelope([first], True, "f1", "l1"))
+        lines += call_lines(102, "2026-12-12T11:00:00Z", "list_events",
+                            {"session_id": "session_disp", "kinds": AUDIT.USER_KINDS, "limit": 100, "before_id": "f1"},
+                            json.dumps({"ccr": {"has_more": True, "first_id": "f2", "last_id": "l2"}}))  # a filter matched nothing here
+        home = self.home(lines)
+        code, out, err = tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertEqual(self.before_calls(out, "session_disp"), ["f2"])  # the walk goes on past the empty page
+
+    def test_a_hard_linked_transcript_is_not_read(self):  # round 2 item 3: a hard link names another transcript
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = home / ".claude" / "projects" / "-tmp-proj"
+        folder.mkdir(parents=True)
+        (folder / (OTHER + ".jsonl")).write_bytes(owner_line(1, "2026-12-12T01:00:00Z", SAME))
+        os.link(folder / (OTHER + ".jsonl"), folder / (SESSION + ".jsonl"))
+        tree = self.tree()
+        self.assertEqual(tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))[0], 3)
+        linked = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, linked, True)
+        os.link(folder / (OTHER + ".jsonl"), linked / (SESSION + ".jsonl"))  # the same through PATH
+        self.assertEqual(tree.calls("--self", "session_self", "--transcript", str(linked / (SESSION + ".jsonl")), env=self.env(home))[0], 3)
+
+    def test_a_symlinked_project_folder_is_not_read(self):  # review fix 1
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        elsewhere = home / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / (SESSION + ".jsonl")).write_bytes(owner_line(1, "2026-12-12T01:00:00Z", SAME))
+        (home / ".claude" / "projects").mkdir(parents=True)
+        os.symlink(elsewhere, home / ".claude" / "projects" / "-tmp-proj")
+        tree = self.tree()
+        self.assertEqual(tree.calls("--self", "session_self", "--transcript", "auto", env=self.env(home))[0], 3)
+        code, out, err = tree.report("--self", "session_self", "--transcript", "auto", env=self.env(home))
+        self.assertEqual((code, err), (0, ""), err)
+        self.assertIn("- this session's transcript was not found", out.splitlines())
+
+    def test_the_baseline_table_keeps_every_entry_past_rows(self):  # review fix 2
+        tree = self.tree()
+        tree.owner(["Please consult the strongest model"], sid="own")
+        tree.write("baseline.json", json.dumps([{"name": "entry %d" % i, "task": "#%d" % i, "pattern": "consult"} for i in range(31)]))
+        out = tree.out("--rows", "1", "--baseline", str(tree.dir / "baseline.json"))
+        self.assertEqual(len(table(out, "Baseline")), 30)  # the cap of 30 entries, not --rows
+        self.assertIn("- baseline entries over the 30 entry cap: 1", out.splitlines())
+
+
+NOW_BOUND = "2026-12-12T12:00:00Z"  # the --now of these tests; LATER is after it
+LATER = "2026-12-13T09:00:00Z"
+REPEAT = "Always run the full test suite before you open a pull request."
+
+
+class NowBound(unittest.TestCase):
+    """--now is an upper bound for every read (issue 146): content dated after it is not counted anywhere, so a folder or transcript
+    with such content replays exactly as the same one without it."""
+
+    def run_on(self, folder, command, *extra, env=None):
+        code, out, err = run(command, folder, "--days", "3", "--now", NOW_BOUND, *extra, env=env)
+        self.assertEqual((code, err), (0, ""), err)
+        return out
+
+    def report(self, folder, *extra, env=None):
+        return self.run_on(folder, "report", "--root", folder / "root", *extra, env=env)
+
+    def folder(self, late):
+        """A saved folder: an owner with a repeated message, a dispatcher with a stalled child, a stalled session started by hand, and a
+        session with no child. With late, each also has content dated after NOW_BOUND, which must not show."""
+        tree = Tree(self)
+        tree.session("own")
+        tree.session("disp")
+        tree.session("kid", title="Kid", parent="disp", bucket="BLOCKED", needs="Waiting for approval", updated="2026-12-12T10:00:00Z")
+        tree.session("hand", title="Hand", bucket="BLOCKED", needs="Waiting for approval", updated="2026-12-12T10:00:00Z")
+        tree.session("lonely", title="Lonely", updated="2026-12-12T09:00:00Z")
+        tree.page("own", "U", [tree.say("2026-12-12T01:00:00Z", REPEAT), tree.say("2026-12-12T02:00:00Z", REPEAT)]
+                  + ([tree.say(LATER, REPEAT), tree.say(LATER, REPEAT)] if late else []))
+        tree.page("hand", "U", [tree.say("2026-12-12T03:00:00Z", "Fix the failing build")]
+                  + ([tree.say(LATER, "Fix the failing build")] if late else []))
+        tree.page("hand", "R", [tree.ask("2026-12-12T11:30:00Z", "h1", command="npm test")])
+        tree.page("kid", "R", [tree.ask("2026-12-12T11:00:00Z", "r1")]
+                  + ([tree.item("control_response", LATER, request_id="r1")] if late else []))
+        if late:
+            tree.session("late", title="Lateteam", parent="disp", bucket="BLOCKED", needs="Waiting for approval", updated=LATER)
+            tree.session("lonelykid", title="Lonelykid", parent="lonely", bucket="BLOCKED", needs="Waiting for approval", updated=LATER)
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        tree.write("baseline.json", json.dumps([{"name": "wrap up", "task": "T1", "pattern": "full test suite"}]))
+        return tree.dir
+
+    def test_content_dated_after_now_is_not_counted_anywhere(self):  # issue 146, the Acceptance line
+        plain, late = self.folder(False), self.folder(True)
+        for extra in ((), ("--public",)):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.report(late, "--baseline", str(late / "baseline.json"), *extra),
+                                 self.report(plain, "--baseline", str(plain / "baseline.json"), *extra))
+        self.assertEqual(self.run_on(late, "calls"), self.run_on(plain, "calls"))
+        out = self.report(late, "--baseline", str(late / "baseline.json"))
+        for text in ("Lateteam", "Lonelykid", "2026-12-13"):
+            self.assertNotIn(text, out)
+        self.assertEqual((repeats(out)[0][1], repeats(out)[0][3]), ("2", "2026-12-12"))  # the two messages in the window, nothing after now
+        self.assertEqual(table(out, "Baseline"), [["wrap up", "T1", "2", "2026-12-12"]])
+        self.assertEqual([r[0] for r in table(out, "Blocked children")], ["Kid"])  # the late reply does not close the window's request
+
+    def test_a_page_cut_is_not_dated_after_now(self):
+        tree = Tree(self)
+        tree.session("own")
+        tree.page("own", "U", [tree.say(LATER, REPEAT), tree.say(LATER, "Something else")], more=True)
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        out = self.report(tree.dir)
+        self.assertIn("back to date unknown: checked", out)  # nothing in the window was read: the cut has no date
+        self.assertNotIn("2026-12-13", out)
+
+    def test_a_row_updated_after_now_is_not_seen_so_the_older_row_counts(self):
+        tree = Tree(self)
+        tree.session("own")
+        tree.session("kid", title="Kid", parent="own", bucket="BLOCKED", needs="Waiting for approval", updated="2026-12-12T10:00:00Z")
+        tree.session("kid", title="Kid", parent="own", bucket="WORKING", updated=LATER)
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        out = self.report(tree.dir)
+        self.assertEqual([r[0] for r in table(out, "Blocked children")], ["Kid"])
+
+    def test_transcript_lines_dated_after_now_are_not_read(self):
+        base = [owner_line(1, "2026-12-12T01:00:00Z", REPEAT), owner_line(2, "2026-12-12T02:00:00Z", REPEAT)]
+        late = [owner_line(3, LATER, REPEAT), owner_line(4, LATER, "A message after now")]
+        tree = Tree(self)
+        tree.session("self")
+        outs = []
+        for lines in (base, base + late):
+            home = Transcript.home(self, lines)
+            outs.append(self.report(tree.dir, "--self", "session_self", "--transcript", "auto", env=Transcript.env(self, home)))
+        self.assertEqual(outs[0], outs[1])
+        self.assertEqual((repeats(outs[1])[0][1], repeats(outs[1])[0][3]), ("2", "2026-12-12"))
+        only_later = self.report(tree.dir, "--self", "session_self", "--transcript", "auto",
+                                 env=Transcript.env(self, Transcript.home(self, late)))
+        empty = self.report(tree.dir, "--self", "session_self", "--transcript", "auto", env=Transcript.env(self, Transcript.home(self, [])))
+        self.assertEqual(only_later, empty)  # a transcript with only later lines starts nowhere: no start note
+
+    def test_a_result_dated_after_now_is_not_harvested(self):
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("disp")
+        tree.session("kid", title="Kid", parent="disp", bucket="BLOCKED", needs="Waiting for approval", updated="2026-12-12T10:00:00Z")
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        args = {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100}
+        ask = tree.ask("2026-12-12T11:00:00Z", "r1")
+
+        def kid_results(when):
+            home = Transcript.home(self, call_lines(1, when, "list_events", args, envelope([ask])))
+            out = self.run_on(tree.dir, "calls", "--self", "session_self", "--transcript", "auto", env=Transcript.env(self, home))
+            return [c for c in (json.loads(l) for l in out.splitlines() if l.startswith("{")) if c["args"] == args]
+
+        self.assertEqual(kid_results("2026-12-12T11:00:00Z"), [])  # read inside the window: not asked again
+        self.assertEqual(kid_results(LATER), [])  # dated after now: answered all the same, so a rerun of calls does not ask again
+
+    def test_a_harvested_page_dated_after_now_is_not_counted(self):
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("own")
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        args = {"session_id": "session_own", "kinds": AUDIT.USER_KINDS, "limit": 100}
+        in_window = [tree.say("2026-12-12T01:00:00Z", REPEAT), tree.say("2026-12-12T02:00:00Z", REPEAT)]
+
+        def report_with(page_when, items):
+            home = Transcript.home(self, call_lines(1, page_when, "list_events", args, envelope(items)))
+            return self.report(tree.dir, "--self", "session_self", "--transcript", "auto", env=Transcript.env(self, home))
+
+        late_page = report_with(LATER, in_window + [tree.say(LATER, REPEAT)])  # the page was read after now and holds a later message
+        self.assertEqual(late_page, report_with(LATER, in_window))
+        self.assertEqual((repeats(late_page)[0][1], repeats(late_page)[0][3]), ("2", "2026-12-12"))
+
+    def test_a_rerun_of_calls_ends_when_its_calls_were_logged_after_now(self):
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("disp")
+        tree.session("kid", title="Kid", parent="disp", bucket="BLOCKED", needs="Waiting for approval", updated="2026-12-12T10:00:00Z")
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        args = {"session_id": "session_kid", "kinds": AUDIT.RESULT_KINDS, "limit": 100}
+
+        def kid_calls(lines):
+            out = self.run_on(tree.dir, "calls", "--self", "session_self", "--transcript", "auto",
+                              env=Transcript.env(self, Transcript.home(self, lines)))
+            return [c for c in (json.loads(l) for l in out.splitlines() if l.startswith("{")) if c["args"] == args]
+
+        self.assertEqual(len(kid_calls([])), 1)  # the first run asks for the child's results
+        logged = call_lines(1, LATER, "list_events", args, envelope([tree.ask("2026-12-12T11:00:00Z", "r1")]))
+        self.assertEqual(kid_calls(logged), [])  # the rerun, with that call and its result logged after now, prints none
+
+    def test_a_listed_row_dated_after_now_is_not_seen(self):
+        tree = Tree(self)
+        tree.session("self")
+        tree.session("own")
+        tree.write("sessions-1.json", json.dumps({"ccr": {"data": tree.rows}}))
+        listing = [listed("own", "2026-12-12T10:00:00Z")]  # the same row as the saved listing: only the late row differs
+        with_row = self.report(tree.dir, "--self", "session_self", "--transcript", "auto", env=Transcript.env(
+            self, Transcript.home(self, call_lines(2, "2026-12-12T11:00:00Z", "list_sessions", {"mine": True, "limit": 100},
+                                                   envelope(listing + [listed("latecomer", LATER)])))))
+        without = self.report(tree.dir, "--self", "session_self", "--transcript", "auto", env=Transcript.env(
+            self, Transcript.home(self, call_lines(2, "2026-12-12T11:00:00Z", "list_sessions", {"mine": True, "limit": 100},
+                                                   envelope(listing)))))
+        self.assertEqual(with_row, without)
+        self.assertNotIn("latecomer", with_row)
 
 
 class Usage(unittest.TestCase):

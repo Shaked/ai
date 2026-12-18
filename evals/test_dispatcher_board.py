@@ -78,7 +78,7 @@ class OutputKinds(PollCase):
         self.assertEqual(self.poll(), [
             "ID:101", "NEW:12", "BLOCKED:21", "IDLE:21:no-pr", "DONE:22:pr122", "CLOSED:23:pr123",
             "GREEN:24:pr124:sha24:reviewed", "GREEN:25:pr125:sha25:needs-review",
-            "RED:26:pr126:sha26", "IDLE:27:pr127", "UNHOLD:31", "DUE:51",
+            "RED:26:pr126:sha26", "PUSHED:27:pr127:sha27", "IDLE:27:pr127", "UNHOLD:31", "DUE:51",
         ])
 
     def test_instruction_comments_use_last_id(self):
@@ -280,6 +280,157 @@ class DependsAndPaging(PollCase):
         self.assertIn("ID:230", self.poll())
         calls = [json.loads(line) for line in (self.dir / "calls.log").read_text().splitlines()]
         self.assertTrue(any("--paginate" in c and f"{R}/issues/7/comments?per_page=100" in c for c in calls))
+
+
+class HeldAcrossRepos(PollCase):
+    """A hold is released by refs in any repository the poll can read; a ref it cannot read is said once and keeps the hold."""
+
+    LONG_AGO = "2020-01-01T00:00:00Z"
+
+    def setUp(self):
+        super().setUp()
+        self.held_state([])  # the fixture's own holds would print lines of their own
+
+    def calls(self):
+        return [json.loads(line) for line in (self.dir / "calls.log").read_text().splitlines()]
+
+    def paths(self):
+        return [arg for call in self.calls() for arg in call]
+
+    def open_list(self, *items):
+        self.routes[f"{R}/issues?state=open&per_page=100"] = list(items)
+
+    def held_state(self, held, unreadable=None):
+        state = self.state()
+        state.update(running=[], held=held)
+        if unreadable is not None:
+            state["unreadable"] = unreadable
+        self.set_state(state)
+
+    def test_cross_repo_dep_closed_releases_the_hold(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "closed"}
+        self.held_state([{"issue": 31, "not_before": self.LONG_AGO, "deps": ["other/lib#5"]}])
+        self.assertIn("UNHOLD:31", self.poll())
+
+    def test_cross_repo_dep_still_open_keeps_the_hold_silently(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "open"}
+        self.held_state([{"issue": 31, "not_before": self.LONG_AGO, "deps": ["other/lib#5"]}])
+        out = self.poll()
+        self.assertNotIn("UNHOLD:31", out)
+        self.assertFalse([x for x in out if x.startswith(("UNREADABLE", "ERR:"))])
+
+    def test_unreadable_cross_repo_dep_is_said_once(self):
+        self.held_state([{"issue": 31, "not_before": self.LONG_AGO, "deps": ["other/lib#5"]}])
+        self.assertIn("UNREADABLE:31:other/lib#5", self.poll())
+        self.held_state([{"issue": 31, "not_before": self.LONG_AGO, "deps": ["other/lib#5"]}], unreadable=["31:other/lib#5"])
+        out = self.poll()
+        self.assertFalse([x for x in out if x.startswith("UNREADABLE")])
+        self.assertNotIn("UNHOLD:31", out)
+
+    def test_held_label_issue_with_all_three_link_forms_is_released(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "closed"}
+        self.routes["repos/other/lib/issues/6"] = {"state": "closed"}
+        self.open_list({"number": 40, "labels": [{"name": "held"}],
+                        "body": "Waits.\nHeld: #41, other/lib#5\nheld: https://github.com/other/lib/pull/6"})
+        self.assertIn("UNHOLD:40", self.poll())
+
+    def test_held_label_issue_with_an_open_link_stays_held(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "open"}
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Held: other/lib#5"})
+        out = self.poll()
+        self.assertFalse([x for x in out if x.startswith(("UNHOLD", "UNREADABLE"))])
+
+    def test_held_label_issue_without_links_is_never_released(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Waits for the owner."})
+        self.assertFalse([x for x in self.poll() if x.startswith(("UNHOLD", "UNREADABLE"))])
+
+    def test_held_label_unreadable_link_is_said_once(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Held: other/lib#9"})
+        self.assertIn("UNREADABLE:40:other/lib#9", self.poll())
+        state = self.state()
+        state["unreadable"] = ["40:other/lib#9"]
+        self.set_state(state)
+        self.assertFalse([x for x in self.poll() if x.startswith("UNREADABLE")])
+
+    def test_a_label_that_only_contains_held_is_not_the_held_label(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "closed"}
+        self.open_list({"number": 40, "labels": [{"name": "unheld"}], "body": "Held: other/lib#5"})
+        out = self.poll()
+        self.assertFalse([x for x in out if x.startswith(("UNHOLD", "UNREADABLE"))])
+        self.assertFalse([a for a in self.paths() if a == "repos/other/lib/issues/5"])
+
+    def test_same_repository_link_that_cannot_be_read_is_an_error_line_not_unreadable(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Held: example/app#999"})
+        out = self.poll()
+        self.assertIn("ERR:gh repos/example/app/issues/999", out)
+        self.assertFalse([x for x in out if x.startswith("UNREADABLE")])
+        self.open_list({"number": 40, "labels": [{"name": "held"}],
+                        "body": "Held: https://github.com/Example/App/issues/999"})
+        out = self.poll()
+        self.assertIn("ERR:gh repos/example/app/issues/999", out)
+        self.assertFalse([x for x in out if x.startswith("UNREADABLE")])
+
+    def test_hostile_refs_in_held_lines_are_ignored_and_never_read(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}],
+                        "body": "Held: ../x#1 o/r#0 o/r#12345678 o\u0001/r#5"})
+        out = self.poll()
+        self.assertFalse([x for x in out if x.startswith(("UNHOLD", "UNREADABLE"))])
+        self.assertFalse([a for a in self.paths() if "../" in a or "/r/" in a or a.endswith(("/issues/0", "/issues/5"))])
+
+    def test_bad_dep_in_state_keeps_the_hold(self):
+        self.held_state([{"issue": 31, "not_before": self.LONG_AGO, "deps": ["../x#1"]}])
+        self.assertNotIn("UNHOLD:31", self.poll())
+        self.assertFalse([a for a in self.paths() if "../" in a])
+
+    def test_twenty_refs_are_read_and_more_than_twenty_stay_held_unread(self):
+        for n in range(101, 122):
+            self.routes[f"{R}/issues/{n}"] = {"state": "closed"}
+        refs = " ".join(f"#{n}" for n in range(101, 121))
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": f"Held: {refs}"})
+        self.assertIn("UNHOLD:40", self.poll())
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Held: " + " ".join(f"#{n}" for n in range(101, 122))})
+        self.assertFalse([x for x in self.poll() if x.startswith("UNHOLD")])
+        self.assertFalse([a for a in self.paths() if a.endswith("/issues/121")])
+
+    def test_one_hundred_reads_per_poll_then_the_rest_stay_held(self):
+        for n in range(101, 121):
+            self.routes[f"{R}/issues/{n}"] = {"state": "closed"}
+        refs = " ".join(f"#{n}" for n in range(101, 121))
+        self.open_list(*({"number": 40 + k, "labels": [{"name": "held"}], "body": f"Held: {refs}"} for k in range(6)))
+        out = self.poll()
+        self.assertEqual([x for x in out if x.startswith("UNHOLD:")], [f"UNHOLD:{40 + k}" for k in range(5)])
+
+
+class MovedRepo(PollCase):
+    """A repository that moved stops the poll with one line naming the new name, or ? when the name is unknown."""
+
+    def test_moved_repo_prints_the_new_name_and_nothing_else(self):
+        self.routes[R] = {"full_name": "Other/name"}
+        self.assertEqual(self.poll(), ["ERR:moved Other/name"])
+
+    def test_same_name_in_another_case_is_not_a_move(self):
+        self.routes[R] = {"full_name": "Example/App"}
+        out = self.poll()
+        self.assertIn("UNHOLD:31", out)
+        self.assertFalse([x for x in out if x.startswith("ERR:")])
+
+    def test_hostile_full_name_gives_a_question_mark(self):
+        for name in ("../x", "a/b/c", "", "o/.", "o/r s", "o\u0007/r"):
+            self.routes[R] = {"full_name": name}
+            self.assertEqual(self.poll(), ["ERR:moved ?"], name)
+
+    def test_proxy_refusal_that_names_the_move_gives_a_question_mark(self):
+        script = self.dir / "gh-moved"
+        for text in ("HTTP 403: repository was renamed or transferred", "HTTP 301 Moved Permanently", "HTTP 301"):
+            script.write_text(f"#!/bin/sh\necho '{text}' >&2\nexit 1\n")
+            script.chmod(0o755)
+            self.assertEqual(self.poll(GH=str(script)), ["ERR:moved ?"], text)
+
+    def test_other_failure_is_an_error_line_and_the_poll_goes_on(self):
+        del self.routes[R]
+        out = self.poll()
+        self.assertIn(f"ERR:gh {R}", out)
+        self.assertIn("UNHOLD:31", out)
 
 
 def iso(when):
@@ -566,6 +717,175 @@ class BuildChecklist(unittest.TestCase):
             self.assertIn(phrase, text)
         flags = [line for line in text.splitlines() if "flag" in line.lower()]
         self.assertEqual(flags, ["- Flags: Shaked/ai#58 (feature-flags skill)."])
+
+
+class WaitsOn(PollCase):
+    """`waits on #n` is a dependency line, the same as `depends on #n`."""
+
+    def open_list(self, *items):
+        self.routes[f"{R}/issues?state=open&per_page=100"] = list(items)
+
+    def test_waits_on_names_an_open_dependency(self):
+        self.open_list({"number": 11, "body": "Waits on #12."}, {"number": 12})
+        self.assertIn("DEPS:11:12", self.poll())
+
+    def test_waits_on_a_closed_issue_is_no_dependency(self):
+        self.open_list({"number": 11, "body": "waits ON #41"})
+        self.assertFalse([x for x in self.poll() if x.startswith("DEPS:")])
+
+
+class ReadyLine(PollCase):
+    """After FILL, READY:<n> names each task-labelled issue FILL may start: no open dependency, not running,
+    held, parked, owner, neverPick or a tracker. Nothing prints when FILL does not."""
+
+    def setUp(self):
+        super().setUp()
+        state = self.state()
+        state["running"] = []
+        self.set_state(state)
+
+    def open_list(self, *items):
+        self.routes[f"{R}/issues?state=open&per_page=100"] = list(items)
+
+    def task(self, number, *labels, body=""):
+        return {"number": number, "body": body, "labels": [{"name": name} for name in ("task",) + labels]}
+
+    def tail(self):
+        out = self.poll()
+        return out[out.index("FILL:3"):]
+
+    def test_task_issue_without_a_dependency_is_ready_after_fill(self):
+        self.open_list(self.task(12), {"number": 14})
+        self.assertEqual(self.tail(), ["FILL:3", "READY:12"])
+
+    def test_ready_lines_come_in_issue_order(self):
+        self.open_list(self.task(30), self.task(12))
+        self.assertEqual(self.tail(), ["FILL:3", "READY:12", "READY:30"])
+
+    def test_picker_lines_come_before_ready(self):
+        self.config["picker"] = {"command": "echo 'PICK slot 1: #12'"}
+        self.open_list(self.task(12))
+        self.assertEqual(self.tail(), ["FILL:3", "PICK slot 1: #12", "READY:12"])
+
+    def test_issue_without_the_task_label_is_not_ready(self):
+        self.open_list({"number": 12, "labels": [{"name": "epic"}]}, {"number": 14})
+        self.assertEqual(self.tail(), ["FILL:3"])
+
+    def test_open_dependency_keeps_a_task_out_of_ready(self):
+        self.open_list(self.task(11, body="Depends on #12."), {"number": 12})
+        out = self.poll()
+        self.assertIn("DEPS:11:12", out)
+        self.assertEqual([x for x in out if x.startswith("READY:")], [])
+
+    def test_closed_dependency_does_not_keep_a_task_out(self):
+        self.open_list(self.task(11, body="Depends on #41."))
+        self.assertEqual(self.tail(), ["FILL:3", "READY:11"])
+
+    def test_only_a_free_task_is_ready(self):
+        self.config["neverPick"] = [16]
+        self.config["trackers"] = [17]
+        state = self.state()
+        state.update(running=[{"issue": 19, "branch": "feat-x", "started": "2020-01-01T00:00:00Z", "reviewed_sha": ""}],
+                     held=[{"issue": 20, "not_before": "2999-01-01", "deps": []}])
+        self.set_state(state)
+        self.routes[f"{R}/pulls?state=all&head=example:feat-x&per_page=100"] = [
+            {"number": 130, "state": "open", "merged_at": None, "head": {"sha": "sha30"}, "updated_at": "2020-01-01T00:00:00Z"}]
+        self.routes[f"{R}/commits/sha30/check-runs?per_page=100"] = {
+            "check_runs": [{"id": 1, "name": "build", "status": "completed", "conclusion": "success"}]}
+        self.routes[f"{R}/issues/19"] = {"labels": [], "state": "open"}
+        self.open_list(self.task(11, "parked"), self.task(12), self.task(14, "owner"), self.task(15, "held"),
+                       self.task(16), self.task(17), self.task(19), self.task(20))
+        out = self.poll()
+        self.assertEqual(out[out.index("FILL:2"):], ["FILL:2", "READY:12"])
+        self.assertIn("NOGATE:15", out)
+
+    def test_an_idea_is_not_ready(self):
+        self.config["ideas"] = [12]
+        self.open_list(self.task(12), self.task(14))
+        self.assertEqual(self.tail(), ["FILL:3", "READY:14"])
+
+    def test_stop_or_a_full_day_prints_no_ready(self):
+        self.open_list(self.task(12))
+        state = self.state()
+        state.update(running=[], stop=True)
+        self.set_state(state)
+        self.assertEqual([x for x in self.poll() if x.startswith(("FILL", "READY"))], [])
+        state.update(stop=False, daily_cap=0)
+        self.set_state(state)
+        self.assertEqual([x for x in self.poll() if x.startswith(("FILL", "READY"))], [])
+
+
+class PushedLine(PollCase):
+    """PUSHED:<issue>:pr<n>:<sha> when checks are not done on a head whose review has not started (review_started)."""
+
+    def test_checks_running_on_a_new_head_are_pushed(self):
+        self.assertIn("PUSHED:27:pr127:sha27", self.poll())
+
+    def test_a_head_whose_review_started_is_not_pushed_again(self):
+        state = self.state()
+        state["review_started"] = {"27": "sha27"}
+        self.set_state(state)
+        self.assertNotIn("PUSHED:27:pr127:sha27", self.poll())
+
+    def test_a_head_reviewed_before_is_pushed_again(self):
+        state = self.state()
+        state["review_started"] = {"27": "sha1"}
+        self.set_state(state)
+        self.assertIn("PUSHED:27:pr127:sha27", self.poll())
+
+    def test_checks_not_started_yet_count_as_not_done(self):
+        self.routes[f"{R}/commits/sha27/check-runs?per_page=100"] = {"check_runs": []}
+        self.assertIn("PUSHED:27:pr127:sha27", self.poll())
+
+    def test_green_and_red_heads_are_not_pushed(self):
+        self.assertFalse([x for x in self.poll() if x.startswith(("PUSHED:24:", "PUSHED:25:", "PUSHED:26:"))])
+
+    def test_a_branch_without_a_pr_is_not_pushed(self):
+        self.assertFalse([x for x in self.poll() if x.startswith("PUSHED:21:")])
+
+
+class NoGateLine(PollCase):
+    """NOGATE:<n> for a held-label issue with no blocking number: no Held: link that reads as an issue."""
+
+    def open_list(self, *items):
+        self.routes[f"{R}/issues?state=open&per_page=100"] = list(items)
+
+    def test_held_label_without_a_link_prints_nogate(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Waits for the owner."})
+        self.assertIn("NOGATE:40", self.poll())
+
+    def test_a_bad_link_is_no_blocking_number(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Held: ../x#1"})
+        self.assertIn("NOGATE:40", self.poll())
+
+    def test_held_label_with_an_open_link_is_not_nogate(self):
+        self.routes["repos/other/lib/issues/5"] = {"state": "open"}
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Held: other/lib#5"})
+        self.assertNotIn("NOGATE:40", self.poll())
+
+    def test_issue_without_the_held_label_is_not_nogate(self):
+        self.open_list({"number": 12, "body": "Waits for the owner."})
+        self.assertEqual([x for x in self.poll() if x.startswith("NOGATE")], [])
+
+    def test_board_held_issue_is_released_not_nogate(self):
+        state = self.state()
+        state.update(running=[], held=[{"issue": 40, "not_before": "2020-01-01T00:00:00Z", "deps": []}])
+        self.set_state(state)
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Waits for the owner."})
+        out = self.poll()
+        self.assertIn("UNHOLD:40", out)
+        self.assertNotIn("NOGATE:40", out)
+
+
+class ActionRows(unittest.TestCase):
+    """actions.md has a row for each new line and states the task-label rule."""
+
+    def test_rows_for_the_new_lines(self):
+        text = (PLUGIN / "skills/dispatcher-board/references/actions.md").read_text()
+        for phrase in ("`READY:<n>`", "`PUSHED:<issue>:pr<n>:<sha>`", "`NOGATE:<n>`",
+                       "list it in Priority. FILL starts it only with `labels.task` and no `DEPS` line."):
+            self.assertIn(phrase, text)
+        self.assertNotIn("Never start it unasked", text)
 
 
 if __name__ == "__main__":
