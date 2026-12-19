@@ -675,7 +675,7 @@ class NeverList(unittest.TestCase):
 
     def test_skill_never_list_keeps_its_lines(self):
         text = (self.SKILL / "SKILL.md").read_text()
-        for phrase in ("Run destructive SQL", "dismiss a code scanning alert", "a flag audience",
+        for phrase in ("Connect to or query a database directly", "dismiss a code scanning alert", "a flag audience",
                        "a high or critical audit fix", "print or write a secret", "Bump a dependency"):
             self.assertIn(phrase, text)
 

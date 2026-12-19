@@ -316,7 +316,7 @@ class NeverListRendered(LaunchCase):
         self.config.pop("childPrompt")
         out, rc = self.launch("child", "26")
         self.assertEqual(rc, 0, out)
-        for phrase in ("Never run destructive SQL", "dismiss a code scanning alert", "a flag audience",
+        for phrase in ("Never connect to or query a database directly", "dismiss a code scanning alert", "a flag audience",
                        "print or write a secret", "commit a secret", "Never bump a dependency",
                        "raise any limit", "dated hold"):
             self.assertIn(phrase, out)

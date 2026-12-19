@@ -16,7 +16,7 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 | `GREEN:<issue>:pr<n>:<sha>:reviewed` | Checks green; PASS recorded for `<sha>`. Merge at `<sha>`. |
 | `RED:<issue>:pr<n>:<sha>` | A check outside `acceptedRed` failed. Send the failing names as a fix round. |
 | `PUSHED:<issue>:pr<n>:<sha>` | `review_started[<issue>]` is not `<sha>`: validator as GREEN, then `set` `review_started` (whole map). |
-| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes`. Verify any push; nudge, restart on the same branch, or ask consult to re-scope; report once. Skip while the session reports working. |
+| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes` (default 30). Verify any push; nudge, restart on the same branch, or ask consult to re-scope; report once. Skip while the session reports working. |
 | `UNHOLD:<issue>` | `held_remove`, drop `labels.held`, add to Priority. |
 | `UNREADABLE:<issue>:<ref>` | Say so once on the issue; append to `unreadable`. |
 | `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say what was done. |
@@ -25,13 +25,13 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 | `DIGEST:<issues>` | Unreported finished items: one digest, then `reported_add` them. |
 | `DEPS:<issue>:<n,...>` | Waits on `n`: never started or picked. |
 | `NOGATE:<n>` | Held label, no `Held:` link: consult names the blocker or unholds. |
-| `STACK:behind <n>` | `set` `last_stack_check` to now; file "Update the stack to `<version>`" unless already open. |
+| `STACK:behind <n>` | `set` `last_stack_check` to now; file "Update the stack to `<version>`" (installed shaked-stack version) unless already open. |
 | `FILL:<n>` | Start `n` sessions this turn: `PICK` lines, then `READY` items not before `notBefore`, then Backlog. No day count, review, merge, owner answer or veto holds a start. Never two sessions on one item, branch or file set. |
 | `READY:<n>` | After `FILL`: a startable task, in order. |
 
 ## Fix rounds
 
-A FAIL or `RED` sends its `must` items, with any `should` or `nit` it can fix, to the same session as one round. Count it in `fix_rounds` with `set`. After `MAX_FIX_ROUNDS` (default 1), consult decides that turn: re-scope, split, or the medium tier takes over. Other findings go to the week's review-notes issue.
+A FAIL or `RED` sends its `must` items, with any `should` or `nit` it can fix, to the same session as one round. Count it in `fix_rounds`, written whole with `set`. After `MAX_FIX_ROUNDS` (default 1), consult decides that turn: re-scope, split, or the medium tier takes over. Other findings go to the week's review-notes issue.
 
 ## DECISION (park, reorder)
 

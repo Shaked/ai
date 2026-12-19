@@ -57,6 +57,11 @@
       "hosts": "nothing to do"
     },
     {
+      "version": "0.16.1",
+      "summary": "The stop list says never connect to or query a database directly.",
+      "hosts": "nothing to do"
+    },
+    {
       "version": "0.17.0",
       "summary": "FILL starts at once and counts only live rows; Backlog rule; a BLOCKED row frees its slot; day and started_today are gone.",
       "hosts": "One board-edit.py edit drops day and started_today; move rows of another repository's issues to that repository's board; keep the hourly poll enabled."
