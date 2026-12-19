@@ -976,6 +976,18 @@ class NoGateLine(PollCase):
         self.assertIn("UNHOLD:40", out)
         self.assertNotIn("NOGATE:40", out)
 
+    def test_gate_line_with_no_number_prints_nogate(self):
+        self.open_list({"number": 40, "body": "Depends on the owner's answer."})
+        self.assertIn("NOGATE:40", self.poll())
+
+    def test_gate_with_a_number_and_issue_without_a_gate_print_no_nogate(self):
+        self.open_list({"number": 41, "body": "Waits on #42."}, {"number": 42}, {"number": 43, "body": "Plain work."})
+        self.assertEqual([x for x in self.poll() if x.startswith("NOGATE")], [])
+
+    def test_held_label_gate_with_no_link_prints_one_nogate(self):
+        self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Depends on the owner."})
+        self.assertEqual([x for x in self.poll() if x.startswith("NOGATE")], ["NOGATE:40"])
+
 
 class WaitsAndGap(PollCase):
     """OVERDUE prints a wait past its due time. GAP prints when last_poll is over 2 x poll_minutes (default 60) old."""

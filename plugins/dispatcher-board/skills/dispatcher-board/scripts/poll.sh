@@ -163,6 +163,7 @@ OPEN=$(jq -sc --argjson b "$BOARD" --arg hl "$HELD_LABEL" --arg tl "$TASK_LABEL"
   add // [] | {all: [.[].number],
     issues: [.[] | select(.pull_request | not) | select(.number != $b)
       | {n: .number, deps: [(.body // "") | match("(depends on|waits on)[^\n]*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber],
+         gate: ((.body // "") | test("depends on|waits on"; "i")),
          held: any((.labels // [])[]; .name == $hl), refs: held_refs,
          task: any((.labels // [])[]; .name == $tl), parked: any((.labels // [])[]; .name == $pl),
          owner: any((.labels // [])[]; .name == $ol)}]}' <<<"$OPENRAW")
@@ -252,11 +253,15 @@ while IFS= read -r h; do
 done < <(jq -c '.held[]?' <<<"$S")
 # Held-label issues the board does not hold: their Held: links are the refs. No link: NOGATE (no blocking number).
 HELD_ISSUES=$(jq -c '[.held[]?.issue]' <<<"$S")
+NOGATE_SEEN=" "  # " <n> " for each NOGATE printed here, so the gate check below prints an issue once
 while IFS= read -r x; do
   refs=$(jq -c .refs <<<"$x")
-  [ "$(jq length <<<"$refs")" -gt 0 ] || { echo "NOGATE:$(jq -r .n <<<"$x")"; continue; }
+  [ "$(jq length <<<"$refs")" -gt 0 ] || { gn=$(jq -r .n <<<"$x"); echo "NOGATE:$gn"; NOGATE_SEEN="$NOGATE_SEEN$gn "; continue; }
   held_release "$(jq -r .n <<<"$x")" "" "$refs"
 done < <(jq -c --argjson h "$HELD_ISSUES" '.issues[] | select(.held) | select(.n as $n | $h | index($n) | not)' <<<"$OPEN")
+# NOGATE: a "depends on" or "waits on" line with no #n blocks nothing (DEPS needs a number), so the dispatcher sees it here.
+jq -r --arg seen "$NOGATE_SEEN" '.issues[] | select(.gate and (.deps | length == 0)) | . as $i
+  | select(($seen | contains(" \($i.n) ")) | not) | "NOGATE:\($i.n)"' <<<"$OPEN"
 
 jq -r --argjson now "$now" '.queued[]? | select((try (.not_before | fromdateiso8601) catch ($now + 1)) <= $now) | select((.issue | type) == "number") | "DUE:\(.issue)"' <<<"$S"
 
