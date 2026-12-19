@@ -71,7 +71,7 @@ case "$cmd" in
   branch)
     b="${1:?usage: branch <name>}"
     check_base
-    git fetch -q origin "$base"
+    git fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base"
     git checkout -q -b "$b" "origin/$base"
     echo "on $b (from origin/$base $(git rev-parse --short "origin/$base"))"
     ;;

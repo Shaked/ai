@@ -166,6 +166,14 @@ class AgentPr(unittest.TestCase):
         self.assertIn("base=develop", self.log.read_text().split())
         self.assertNotIn("base=main", self.log.read_text().split())
 
+    def test_base_branch_works_in_a_single_branch_clone(self):
+        git(self.work, "push", "-q", "origin", "HEAD:refs/heads/develop")
+        git(self.work, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
+        git(self.work, "update-ref", "-d", "refs/remotes/origin/develop")
+        code, out = self.run_helper("branch", "task-single", env={"AGENT_PR_BASE": "develop"})
+        self.assertEqual(code, 0, out)
+        self.assertIn("from origin/develop", out)
+
     def test_push_refuses_the_base_branch_and_main(self):
         git(self.work, "push", "-q", "origin", "HEAD:refs/heads/develop")
         git(self.work, "checkout", "-q", "-b", "develop", "origin/develop")
