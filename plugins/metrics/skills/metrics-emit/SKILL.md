@@ -10,7 +10,7 @@ description: >-
 A central metrics service stores events about CI runs, merges, deploys, speed stages and production errors, and answers
 questions about them. A repository pushes nothing. The service's own scheduled workflow reads the public GitHub API for
 every repository on its source list. Joining means one line on that list.
-`<skill dir>` is the directory holding this file; the plugin folder is two folders above it.
+`<plugin dir>` is two folders above this file.
 
 ## 0. Project values
 Run `python3 -I <plugin dir>/scripts/metrics-config.py` (same on Claude Code and Codex). It prints four values from
