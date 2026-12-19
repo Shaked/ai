@@ -55,6 +55,11 @@
       "version": "0.9.1",
       "summary": "audit files an approved task with the task label and a Done when line, and adds it as a sub-issue of the epic the owner names, so the dispatcher's Backlog picks it up.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.9.2",
+      "summary": "audit throughput prints child sessions per hour, median minutes from child start to merge and the review FAIL share from saved session and pull request JSON.",
+      "hosts": "nothing to do"
     }
   ]
 }

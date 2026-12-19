@@ -1742,6 +1742,81 @@ class ReadOnly(unittest.TestCase):
                 self.assertNotEqual(path.suffix, ".md", path)
 
 
+class Throughput(unittest.TestCase):
+    """audit.py throughput: child sessions per hour, minutes from start to merge, review FAIL share, from two saved JSON files."""
+
+    def go(self, sessions, prs, *extra):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "s.json").write_text(json.dumps(sessions))
+        (folder / "p.json").write_text(json.dumps(prs))
+        return run("throughput", folder, "--hours", "4", "--now", NOW, "--sessions", folder / "s.json", "--prs", folder / "p.json", *extra)
+
+    def values(self, out):
+        return {row[0]: row[1] for row in table(out, out.splitlines()[0].strip("*"))}
+
+    def test_known_numbers(self):
+        kid = lambda sid, made, ended, **more: {"id": sid, "parent": "p", "created_at": made, "ended_at": ended, **more}
+        sessions = [kid("a1", "2026-12-12T09:30:00Z", "2026-12-12T10:30:00Z", pr=7), kid("a2", "2026-12-12T10:00:00Z", "2026-12-12T11:00:00Z"),
+                    {"id": "p", "parent": None, "created_at": "2026-12-10T00:00:00Z", "ended_at": None}]
+        prs = [{"number": 7, "created_at": "2026-12-12T10:00:00Z", "merged_at": "2026-12-12T10:30:00Z",
+                "comments": ["FAIL missing test\n[dispatcher] FIX round 1", "PASS"]},
+               {"number": 8, "session": "a2", "created_at": "2026-12-12T10:10:00Z", "merged_at": "2026-12-12T10:50:00Z",
+                "comments": [{"body": "VERDICT: PASS"}, "[dispatcher] merged"]}]
+        code, out, err = self.go(sessions, prs)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.values(out), {
+            "hours with 0 child sessions": "2", "hours with 1-2 child sessions": "2", "hours with 3-4 child sessions": "0",
+            "hours with 5+ child sessions": "0", "median minutes from start to merge": "55", "review FAIL share": "33% (1 of 3)"})
+        self.assertTrue(out.startswith("**Throughput, 2026-12-12 08:00 to 2026-12-12 12:00 UTC**\n"))
+
+    def test_empty_prints_zero_hours_and_n_a(self):
+        code, out, _ = self.go([], [])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.values(out), {
+            "hours with 0 child sessions": "4", "hours with 1-2 child sessions": "0", "hours with 3-4 child sessions": "0",
+            "hours with 5+ child sessions": "0", "median minutes from start to merge": "n/a", "review FAIL share": "n/a"})
+
+    def test_five_children_fill_the_top_bucket(self):
+        sessions = [{"id": "c%d" % i, "parent": "p", "created_at": "2026-12-12T08:00:00Z", "ended_at": None} for i in range(5)]
+        code, out, _ = self.go(sessions, [])
+        self.assertEqual(code, 0)
+        got = self.values(out)
+        self.assertEqual([got["hours with %s child sessions" % b] for b in ("0", "1-2", "3-4", "5+")], ["0", "0", "0", "4"])
+
+    def test_listing_rows_name_the_parent_parent_session_id(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "p.json").write_text("[]")
+        code, out, _ = run("throughput", folder, "--days", "7", "--now", NOW, "--sessions", FX / "sessions-1.json", "--prs", folder / "p.json")
+        self.assertEqual(code, 0)
+        got = self.values(out)
+        self.assertEqual(sum(int(got["hours with %s child sessions" % b]) for b in ("0", "1-2", "3-4", "5+")), 168)
+        self.assertNotEqual(got["hours with 0 child sessions"], "168")
+
+    def test_rows_past_the_cap_and_has_more_are_reported(self):
+        passes = [{"number": n, "created_at": "2026-12-12T10:00:00Z", "comments": ["PASS"]} for n in range(1000)]
+        fail = {"number": 1000, "created_at": "2026-12-12T11:00:00Z", "comments": ["FAIL late"]}
+        code, out, _ = self.go([], passes + [fail])
+        self.assertEqual(code, 0)
+        self.assertIn("| review FAIL share | 0% (0 of 1000) |", out)
+        self.assertIn("Not read:\n- rows past the 1000-row cap: 1\n", out)
+        code, out, _ = self.go([], {"data": [], "has_more": True})
+        self.assertIn("- pages with more rows than were saved (has_more): 1\n", out)
+
+    def test_missing_files_are_counted_and_do_not_crash(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        code, out, _ = run("throughput", folder, "--days", "1", "--now", NOW)
+        self.assertEqual(code, 0)
+        self.assertIn("| review FAIL share | n/a |", out)
+        self.assertIn("Not read:", out)
+
+    def test_bad_arguments_are_a_usage_error(self):
+        for argv in (("throughput",), ("throughput", ".", "--days", "0"), ("throughput", ".", "--bogus")):
+            self.assertEqual(run(*argv), (2, "", "ERR:usage; see --help\n"), argv)
+
+
 class Pythons(unittest.TestCase):
     def test_same_output_on_every_python_installed(self):
         found = {}

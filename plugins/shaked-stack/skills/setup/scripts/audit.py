@@ -1,4 +1,4 @@
-"""Stack audit: `calls` lists the session reads, `report` prints the audit. Read-only: standard library, no network, no subprocess. Run with python3 -I."""
+"""Stack audit: `calls` lists the session reads, `report` prints the audit, `throughput` counts child sessions, merge time and review FAILs. Read-only: standard library, no network, no subprocess. Run with python3 -I."""
 
 import datetime
 import glob
@@ -13,6 +13,7 @@ USAGE = (
     "usage: audit.py calls DIR [--days N | --hours N] [--self ID] [--pin ID]... [--max-sessions N] [--now ISO] [--transcript auto|PATH]\n"
     "       audit.py report DIR [--days N | --hours N] [--root DIR] [--public] [--questions] [--rows N] [--now ISO]\n"
     "                       [--self ID] [--transcript auto|PATH] [--baseline FILE]\n"
+    "       audit.py throughput DIR [--days N | --hours N] [--now ISO] [--sessions FILE] [--prs FILE]\n"
 )
 MAX_FILE, MAX_FILES, MAX_TOTAL, MAX_ITEMS = 8 << 20, 600, 128 << 20, 1000
 MAX_TEXT, MAX_STATEMENTS, PER_MESSAGE, CELL, ROWS = 20000, 5000, 50, 80, 12
@@ -99,6 +100,8 @@ MAX_PENDING, LISTING_PAGES, FRESH = 10000, 10, datetime.timedelta(hours=1)
 ENVELOPE, OBJECT = re.compile(r'\{\s*"ccr"'), re.compile(r'\{\s*"')
 LISTING_SCOPE = json.dumps({"mine": True}, sort_keys=True)  # the scope of the audit's own listing, as its harvest key names it
 FLOOR = datetime.datetime(1, 1, 1, tzinfo=UTC)
+VERDICT = re.compile(r"^(?:VERDICT:\s*)?(FAIL|PASS)\b")  # a review verdict line in a PR comment
+BUCKETS = (("0", 0, 0), ("1-2", 1, 2), ("3-4", 3, 4), ("5+", 5, None))  # child sessions running in one hour
 
 
 # ---- text ----
@@ -1422,6 +1425,92 @@ def report(args):
     return 0
 
 
+def throughput_rows(path, notes, budget):
+    """The dicts of a saved JSON file (a list, or a page with data), else []; a file that is not read is counted."""
+    doc, ok = read_json(path, notes, budget)
+    got = page_items(doc) if ok else None
+    if ok and got is None:
+        bump(notes, "files with an unknown shape")
+    node = doc.get("ccr") if ok and isinstance(doc, dict) and isinstance(doc.get("ccr"), dict) else doc
+    full = node.get("data") if ok and isinstance(node, dict) else node
+    if isinstance(full, list) and len(full) > MAX_ITEMS:
+        bump(notes, "rows past the %d-row cap" % MAX_ITEMS, len(full) - MAX_ITEMS)
+    if got and got[1]:
+        bump(notes, "pages with more rows than were saved (has_more)")
+    return [r for r in got[0] if isinstance(r, dict)] if got else []
+
+
+def running_hours(kids, start, now):
+    """Hours of the window, counted by how many child sessions overlap each hour: one count per bucket."""
+    hour, tick = datetime.timedelta(hours=1), datetime.timedelta(microseconds=1)
+    slots = int((now - start + hour - tick) / hour)
+    steps = [0] * (slots + 1)
+    for made, ended in kids:
+        if ended <= start:
+            continue
+        first = max(0, int((made - start) / hour)) if made >= start else 0
+        last = min(slots - 1, int((min(ended, now) - start - tick) / hour))
+        if first <= last:
+            steps[first] += 1
+            steps[last + 1] -= 1
+    out, live = [0] * len(BUCKETS), 0
+    for i in range(slots):
+        live += steps[i]
+        for j, (_, low, high) in enumerate(BUCKETS):
+            if live >= low and (high is None or live <= high):
+                out[j] += 1
+    return out
+
+
+def median(values):
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+
+
+def throughput(args):
+    """Child sessions running per hour, median minutes from child start to merge, and the review FAIL share. Local files only."""
+    found = parse_args(args, (), ("--days", "--hours", "--now", "--sessions", "--prs"))
+    span = window(found[1]) if found else None
+    if not found or not span:
+        return usage()
+    path, opts, notes, budget = found[0], found[1], {}, {"files": 0, "bytes": 0}
+    now, start = span
+    sessions = throughput_rows(opts.get("--sessions", os.path.join(path, "throughput-sessions.json")), notes, budget)
+    prs = throughput_rows(opts.get("--prs", os.path.join(path, "throughput-prs.json")), notes, budget)
+    kids, by_id, by_pr = [], {}, {}
+    for raw in sessions:  # a child has a parent; its PR is the session's `pr` number or the PR's `session` id
+        made, ended = parse_ts(raw.get("created_at")), parse_ts(raw.get("ended_at")) or now
+        if isinstance(raw.get("id"), str) and (raw.get("parent") or raw.get("parent_session_id")) and made and made <= now and ended >= made:
+            kids.append((made, ended))
+            by_id[raw["id"]] = made
+            if isinstance(raw.get("pr"), int) and not isinstance(raw.get("pr"), bool):
+                by_pr[raw["pr"]] = made
+    minutes, fails, verdicts = [], 0, 0
+    for raw in prs:
+        merged, opened = parse_ts(raw.get("merged_at")), parse_ts(raw.get("created_at"))
+        when = merged or opened
+        if when is None or not start <= when <= now:
+            continue
+        made = by_pr.get(raw.get("number")) or by_id.get(raw.get("session"))
+        if merged and made and merged >= made:
+            minutes.append((merged - made).total_seconds() / 60)
+        comments = raw.get("comments")
+        for item in comments if isinstance(comments, list) else []:
+            body = item.get("body") if isinstance(item, dict) else item
+            for line in body.splitlines() if isinstance(body, str) else []:
+                hit = VERDICT.match(line.strip())
+                verdicts += bool(hit)
+                fails += bool(hit and hit.group(1) == "FAIL")
+    mid = median(minutes) if minutes else None
+    rows = [["hours with %s child sessions" % label, str(n)] for (label, _, _), n in zip(BUCKETS, running_hours(kids, start, now))]
+    rows.append(["median minutes from start to merge", "n/a" if mid is None else ("%d" % mid if mid == int(mid) else "%.1f" % mid)])
+    rows.append(["review FAIL share", "%d%% (%d of %d)" % (round(100 * fails / verdicts), fails, verdicts) if verdicts else "n/a"])
+    lines = table("Throughput, %s to %s UTC" % (minute(start), minute(now)), ["Measure", "Value"], rows, len(rows))
+    emit([safe_line(x) for x in lines + (["Not read:"] + ["- %s: %d" % kv for kv in notes.items()] + [""] if notes else [])])
+    return 0
+
+
 def ask(repo, todo, refused):
     out = []
     noun = lambda n, word="task": word if n == 1 else word + "s"
@@ -1447,10 +1536,10 @@ def main(argv=None):
     if "-h" in words or "--help" in words:
         emit([USAGE.rstrip("\n")])
         return 0
-    if words[:1] not in (["calls"], ["report"]):
+    if words[:1] not in (["calls"], ["report"], ["throughput"]):
         return usage()
     try:
-        return (calls if words[0] == "calls" else report)(words[1:])
+        return {"calls": calls, "report": report, "throughput": throughput}[words[0]](words[1:])
     except Exception:
         sys.stderr.write("ERR:audit failed\n")
         return 1
