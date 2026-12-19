@@ -383,7 +383,7 @@
       "Files only the first row, and only in the host repository, after the owner's yes in this turn.",
       "Creates the issue with gh api POST to repos/<repo>/issues, with the task label and a Done when line in the body.",
       "Adds the new issue as a sub-issue of epic 42 with POST to repos/<repo>/issues/42/sub_issues and sub_issue_id set to the new issue's numeric id, not its number.",
-      "Files nothing for the rows the owner said no to, and posts nothing on any issue."
+      "Files nothing for the rows the owner said no to, and posts no comment."
     ]
   }
 ]
