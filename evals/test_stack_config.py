@@ -1865,9 +1865,8 @@ def timestamp(minutes=0, hours=0):
 
 
 def poll_example():
-    """The board-state line of the dispatcher's poll.md, the state the status line reads."""
-    poll_md = ROOT / "plugins/dispatcher-board/skills/dispatcher-board/references/poll.md"
-    return next(line for line in poll_md.read_text().splitlines() if line.startswith("<!-- board-state "))
+    """An example board-state line: one running row, one held, one queued."""
+    return '<!-- board-state {"last_id": 5120, "stop": false, "max": 5, "known": [7, 12, 31], "running": [{"issue": 31, "branch": "task-31", "session": "<session id>", "model": "<model>", "started": "2026-12-11T08:00:00Z", "reviewed_sha": "abc123"}], "held": [{"issue": 12, "not_before": "2027-01-15", "deps": [31]}], "queued": [{"issue": 44, "not_before": "2026-12-12T08:00:00Z"}], "fix_rounds": {"31": 1}} -->'
 
 
 def run_rendered(skill, routes):

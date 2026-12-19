@@ -20,4 +20,3 @@
    <!-- board-state {"last_id":0,"stop":false,"max":5,"known":[<board number>],"running":[],"held":[],"queued":[]} -->
    ```
 5. Add the hourly trigger with templates/trigger-prompt.md as its prompt.
-6. Run board-edit.py with no arguments to print the spec keys.

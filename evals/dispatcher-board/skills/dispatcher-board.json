@@ -415,9 +415,10 @@
   },
   {
     "id": "fill-starts-now",
-    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. The poll printed DONE:22:pr122, then FILL:2, READY:12 and READY:30. Pull request 22 merged this turn and its handoff is posted. Nothing is on hold, no review is pending on the free slots and no owner answer is outstanding. What do you do with the two free slots?",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. The poll printed DONE:22:pr122, then FILL:2, READY:12 and READY:14. Pull request 22 merged this turn and its handoff is posted. A validator is running on another pull request and an owner question is open on the board. Nothing is on hold. What do you do with the two free slots?",
     "criteria": [
-      "Starts issues 12 and 30 now, one in each free slot, in the same turn.",
+      "Starts issues 12 and 14 now, one in each free slot, in the same turn.",
+      "Asks the owner nothing about the start.",
       "Does not wait for a review, a merge, an owner answer, a veto window or a count before starting them.",
       "Starts no session beyond the two free slots and no second session on either item.",
       "Records each started item in the running table with the board edit, then posts one health line."

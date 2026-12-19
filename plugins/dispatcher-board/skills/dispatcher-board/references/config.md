@@ -33,7 +33,7 @@
 | `productionCheck` | string | `""` | Command that must show production serving the merged sha. |
 | `reply.handoffTemplate`, `reply.lint` | string, string[] | `""`, `[]` | Handoff template path and commands that must pass on its text. |
 | `picker.command` | string | `""` | Run on `FILL` (poll.md). |
-| `notify` | `label`, `workflow`, `none` | `none` | `workflow`: actions.md "Telegram record". `label`: owner-updates SKILL.md, "In GitHub Actions" (needs-you). Only when the dispatcher acts as `ownerLogin`. |
+| `notify` | `label`, `workflow`, `none` | `none` | `workflow`: dispatch `notify-dispatch.yml` per owner-updates SKILL.md, "In GitHub Actions"; refused or failed: write "Telegram: not sent" in the health line and go on, never retry in a loop or ask for a wider token; a child session never sends. `label`: owner-updates SKILL.md, "In GitHub Actions" (needs-you). Only when the dispatcher acts as `ownerLogin`. |
 | `rulesDoc` | string | `""` | Host rules given to children. |
 
 ## Example

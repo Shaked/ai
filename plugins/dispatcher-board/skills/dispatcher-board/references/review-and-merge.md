@@ -8,11 +8,11 @@
 
 ## Merge without asking
 
-On `GREEN ...:reviewed`, with a launch that grants merge, merge at once and ask nothing. Only SKILL.md §2 and §7 stop a merge. Fix PR-text findings yourself (PATCH the body), then merge the same head. Agent config, workflows and guides merge the same way.
+On `GREEN ...:reviewed`, with a launch that grants merge, merge at once and ask nothing. Only SKILL.md §2 and §7 stop a merge. Fix PR-text findings yourself (PATCH the body); merge the same head. Agent config, workflows and guides merge the same way.
 
 ## Accepted reds
 
-Name any accepted red check (poll.md) in the merge comment. Never skip, rerun-until-green or weaken a check.
+Name any accepted red check (poll.md) in the merge comment. Never skip, rerun-until-green or weaken one.
 
 ## Merge at the sha, one at a time
 

@@ -1,6 +1,7 @@
 """Offline checks for the dispatcher-board poll script. A stub gh answers from fixtures."""
 
 from datetime import datetime, timedelta, timezone
+import itertools
 import json
 import os
 from pathlib import Path
@@ -108,16 +109,17 @@ class OutputKinds(PollCase):
         self.set_state(state)
         self.assertNotIn("FILL:3", self.poll())
 
-    def test_fill_is_the_same_for_any_day_count_and_time_zone(self):
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    def test_fill_ignores_day_and_time(self):
+        now = datetime.now(timezone.utc)
+        days = ("", (now - timedelta(days=1)).strftime("%Y-%m-%d"), now.strftime("%Y-%m-%d"), (now + timedelta(days=1)).strftime("%Y-%m-%d"))
+        caps = ({}, {"daily_cap": 0}, {"daily_cap": 10})
         base = self.state()
         base["running"] = []
-        for extra in ({}, {"day": today, "started_today": 12, "daily_cap": 10}, {"day": "2000-01-01", "started_today": 99},
-                      {"started_today": 0, "daily_cap": 0}):
+        for day, started, cap, zone in itertools.product(days, (0, 99), caps, ("UTC", "Pacific/Kiritimati", "Etc/GMT+12")):
+            extra = {"day": day, "started_today": started, **cap}
             self.set_state({**base, **extra})
-            for zone in ("UTC", "Pacific/Kiritimati", "America/Los_Angeles"):
-                with self.subTest(extra=extra, zone=zone):
-                    self.assertIn("FILL:3", self.poll(TZ=zone))
+            with self.subTest(extra=extra, zone=zone):
+                self.assertEqual([x for x in self.poll(TZ=zone) if x.startswith("FILL")], ["FILL:3"])
 
     def test_max_sessions_is_clamped_to_ten(self):
         state = self.state()
@@ -820,7 +822,7 @@ class ReadyLine(PollCase):
         state.update(running=[], stop=True)
         self.set_state(state)
         self.assertEqual([x for x in self.poll() if x.startswith(("FILL", "READY"))], [])
-        state.update(stop=False)
+        state.update(stop=False, daily_cap=0, day=datetime.now(timezone.utc).strftime("%Y-%m-%d"), started_today=99)
         self.set_state(state)
         self.assertEqual(self.tail(), ["FILL:3", "READY:12"])
 
@@ -1036,15 +1038,19 @@ class ActionRows(unittest.TestCase):
     def test_fill_blocked_backlog_and_one_task_rows(self):
         text = (PLUGIN / "skills/dispatcher-board/references/actions.md").read_text()
         row = lambda prefix: next(line for line in text.split("\n") if line.startswith(prefix))
-        self.assertIn("Start now", row("| `FILL:<n>`"))
-        self.assertIn("no hold for a day count", row("| `FILL:<n>`"))
+        fill = row("| `FILL:<n>`")
+        self.assertIn("Start `n` sessions this turn: `PICK` lines, then `READY` items not before `notBefore`, then Backlog.", fill)
+        self.assertIn("No day count, review, merge, owner answer or veto holds a start.", fill)
+        self.assertTrue(row("| `ERR:gh").endswith("A failed read of one running row blocks only that row. |"))
         self.assertIn("`remove` its row", row("| `BLOCKED:<issue>`"))
         self.assertIn("## Backlog", text)
-        self.assertIn("`Done when`", text)
+        self.assertIn("Done when line", text)
         self.assertIn("## DECISION (park, reorder)", text)
+        self.assertIn("`VETO <issue>` on a running item stops it.", text)
+        self.assertNotIn("(start, park, reorder)", text)
         self.assertNotIn("started_add", text)
         skill = (PLUGIN / "skills/dispatcher-board/SKILL.md").read_text()
-        self.assertIn("One task of this repository per session.", skill)
+        self.assertIn("One task of this repository per session; another repository's task goes to its own board.", skill)
 
     def test_fresh_start_re_enables_the_poll_task(self):
         text = (PLUGIN / "skills/dispatcher-board/references/fresh-start.md").read_text()

@@ -130,12 +130,12 @@ class BoardEditKeepsStackCheck(unittest.TestCase):
         return json.loads(re.search(r"<!-- board-state (.*) -->", new).group(1))
 
     def test_set_writes_last_stack_check(self):
-        state = self.edit({"running": [], "known": [], "started_today": 0},
+        state = self.edit({"running": [], "known": []},
                           {"set": {"last_stack_check": "2026-12-16T00:00:00Z"}})
         self.assertEqual(state["last_stack_check"], "2026-12-16T00:00:00Z")
 
     def test_other_edits_keep_last_stack_check(self):
-        state = self.edit({"running": [], "known": [], "started_today": 0, "last_stack_check": "2026-12-16T00:00:00Z"},
+        state = self.edit({"running": [], "known": [], "last_stack_check": "2026-12-16T00:00:00Z"},
                           {"remove": [5], "known_add": [9]})
         self.assertEqual(state["last_stack_check"], "2026-12-16T00:00:00Z")
         self.assertEqual(state["known"], [9])
