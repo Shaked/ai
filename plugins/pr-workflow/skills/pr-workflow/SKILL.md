@@ -12,17 +12,17 @@ through `gh api`, so it works in shallow clones and where GraphQL is blocked. It
 Claude Code and Codex follow the same steps.
 
 ## 1. Scope
-- Change only what the task names, on its own branch. A problem found on the way is a separate task.
+- Change only what the task names; one task per pull request, on its own branch. A problem found on the way is a separate task.
 
 ## 2. Branch
 - `agent-pr.sh branch <name>` starts a branch from the latest `origin/<base>` and sets up tracking (`<base>` is in Settings).
-- A shallow clone tracks only the base branch. `agent-pr.sh push` pushes and sets the upstream; without it a check reports "no remote
-  branch". It refuses `main`, the base branch and uncommitted changes.
+- `agent-pr.sh push` pushes and sets the upstream (a shallow clone tracks only `main`). It refuses `main`, the base branch and
+  uncommitted changes.
 
 ## 3. Commit
 - Conventional commits. Name no model in the commit subject or body text or the pull request text; harness trailers are exempt.
 - Do not skip the repository's pre-commit hook (`--no-verify`).
-- Add any file the repository's rules ask for, such as a changelog entry, to the same commit.
+- Add any file the repository's rules ask for, such as a changelog entry, in the same commit set.
 
 ## 4. Pull request
 - `agent-pr.sh pr "<title>" <body-file>` opens it over the REST API, because `gh pr create` needs GraphQL.

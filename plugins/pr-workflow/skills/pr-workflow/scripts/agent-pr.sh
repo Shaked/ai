@@ -4,7 +4,7 @@
 # Never merges, never runs workflows, never prints secrets.
 #
 #   agent-pr.sh repo                           the repository this project uses (see below)
-#   agent-pr.sh branch <name>                  new branch from the latest origin/main, tracking set up
+#   agent-pr.sh branch <name>                  new branch from the latest origin/<base>, tracking set up (base: main or AGENT_PR_BASE)
 #   agent-pr.sh push                           push the current branch and set its upstream
 #   agent-pr.sh pr <title> <body-file>         open a pull request for the current branch
 #   agent-pr.sh checks [sha]                   check runs for a commit (default: HEAD)
