@@ -73,6 +73,7 @@ elif grep -Eqi 'renamed or transferred|moved permanently|(^|[^0-9])301([^0-9]|$)
   echo "ERR:moved ?"; exit 0
 else
   echo "ERR:gh $R" >&3
+  REPO_FAILED=1  # the poll goes on, but prints no FILL or READY
 fi
 
 prefix_re() {
@@ -109,7 +110,9 @@ age() { echo $(( (now - $(date -u -d "$1" +%s)) / 60 )); }
 # bot comments only when every non-empty line matches an allowed pattern.
 last=$(jq -r 'if (.last_id // 0) | type == "number" then .last_id // 0 else empty end' <<<"$S")
 [ -n "$last" ] || { echo "ERR:no-state"; exit 0; }
-gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" | jq -r \
+# A failed read here ends the poll (ERR:gh printed): owner instructions are unread, so nothing after it may print.
+CM=$(gh_get --paginate "$R/issues/$BOARD/comments?per_page=100") || exit 0
+jq -r \
   --arg owner "$OWNER" --arg footer "$FOOTER" --arg dre "$DRE" --arg bre "$BRE" \
   --argjson allowed "$ALLOWED" --argjson last "$last" '
   def botok: if $bre == "" or ((.body | test($bre; "i")) | not) then true
@@ -119,7 +122,7 @@ gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" | jq -r \
   .[] | select(.user.login == $owner and .id > $last
     and ((.body // "") | test($dre; "i") | not)
     and ((.body // "") | contains($footer) | not)
-    and ((.body = (.body // "")) | botok)) | "ID:\(.id)"'
+    and ((.body = (.body // "")) | botok)) | "ID:\(.id)"' <<<"$CM"
 
 # Held refs: an integer (this repository) or "owner/name#n" (another repository). "!" marks a bad dep (stays held).
 REF_DEFS='
@@ -140,22 +143,27 @@ def held_refs:
 
 # One read of the open list serves NEW (issues the board does not know; never the board itself)
 # and DEPS (below). An open pull request counts as an open dependency too. refs: the Held: links.
-OPEN=$(gh_get --paginate "$R/issues?state=open&per_page=100" | jq -sc --argjson b "$BOARD" --arg hl "$HELD_LABEL" --arg tl "$TASK_LABEL" --arg pl "$PARKED_LABEL" --arg ol "$OWNER_LABEL" "$REF_DEFS"'
+OPENRAW=$(gh_get --paginate "$R/issues?state=open&per_page=100") || exit 0
+OPEN=$(jq -sc --argjson b "$BOARD" --arg hl "$HELD_LABEL" --arg tl "$TASK_LABEL" --arg pl "$PARKED_LABEL" --arg ol "$OWNER_LABEL" "$REF_DEFS"'
   add // [] | {all: [.[].number],
     issues: [.[] | select(.pull_request | not) | select(.number != $b)
       | {n: .number, deps: [(.body // "") | match("(depends on|waits on)[^\n]*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber],
          held: any((.labels // [])[]; .name == $hl), refs: held_refs,
          task: any((.labels // [])[]; .name == $tl), parked: any((.labels // [])[]; .name == $pl),
-         owner: any((.labels // [])[]; .name == $ol)}]}')
+         owner: any((.labels // [])[]; .name == $ol)}]}' <<<"$OPENRAW")
 jq -r '.issues[].n' <<<"$OPEN" | while read -r n; do
   jq -e --argjson n "$n" '.known // [] | index($n)' <<<"$S" >/dev/null || echo "NEW:$n"
 done
 
-# Running rows.
+# Running rows. The loop is a pipe's subshell, so the rows it frees (DONE, CLOSED, BLOCKED) go to a file for FILL.
+FREED=$(mktemp)
+trap 'rm -- "$FREED"' EXIT
 jq -c '.running[]?' <<<"$S" | while read -r r; do
   i=$(jq -r .issue <<<"$r"); br=$(jq -r .branch <<<"$r"); rs=$(jq -r '.reviewed_sha // ""' <<<"$r"); st=$(jq -r .started <<<"$r")
   rv=$(jq -r --arg i "$i" '(.review_started // {})[$i] // ""' <<<"$S")
-  gh_get "$R/issues/$i" | jq -r '.labels[]?.name' | grep -Fqx -- "$OWNER_LABEL" && echo "BLOCKED:$i"
+  # A failed issue read blocks only this row (ERR:gh printed): it prints nothing and frees no slot.
+  IS=$(gh_get "$R/issues/$i") || continue
+  jq -r '.labels[]?.name' <<<"$IS" | grep -Fqx -- "$OWNER_LABEL" && { echo "BLOCKED:$i"; echo "$i" >>"$FREED"; }
   P=$(gh_get --paginate "$R/pulls?state=all&head=$REPO_OWNER:$br&per_page=100" | jq -sc 'add // [] | .[0] | select(.) | {n:.number,s:.state,m:.merged_at,sha:.head.sha,u:.updated_at}')
   if [ -z "$P" ]; then
     d=$(gh_try "$R/branches/$br" | jq -r '.commit.commit.committer.date // empty')
@@ -164,8 +172,8 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
     continue
   fi
   n=$(jq -r .n <<<"$P"); sha=$(jq -r .sha <<<"$P")
-  if [ "$(jq -r '.m // ""' <<<"$P")" != "" ]; then echo "DONE:$i:pr$n"; continue; fi
-  [ "$(jq -r .s <<<"$P")" = closed ] && { echo "CLOSED:$i:pr$n"; continue; }
+  if [ "$(jq -r '.m // ""' <<<"$P")" != "" ]; then echo "DONE:$i:pr$n"; echo "$i" >>"$FREED"; continue; fi
+  [ "$(jq -r .s <<<"$P")" = closed ] && { echo "CLOSED:$i:pr$n"; echo "$i" >>"$FREED"; continue; }
   C=$(gh_get --paginate "$R/commits/$sha/check-runs?per_page=100" | jq -rs --argjson rules "$RULES" '
     def accepted: . as $c | any($rules[]; . as $r | $r.name == $c.name and (($r.conclusion // null) == null or $r.conclusion == $c.conclusion));
     # A re-run leaves older runs listed: keep only the newest run per check (app and name).
@@ -281,11 +289,13 @@ stack_line() {
 }
 stack_line
 
-FILL=$(jq -r '
+# FILL: the limit minus the running rows, plus the distinct issues freed above (a row printed DONE, CLOSED or BLOCKED).
+FREED_N=$(sort -u "$FREED" | grep -c .)
+FILL=$(jq -r --argjson freed "$FREED_N" '
   select(.stop | not)
-  | (.max - ((.running // []) | length))
+  | (.max - ((.running // []) | length) + $freed)
   | select(. > 0) | "FILL:\(.)"' <<<"$S")
-if [ -n "$FILL" ]; then
+if [ -n "$FILL" ] && [ -z "${REPO_FAILED:-}" ]; then
   echo "$FILL"
   if [ -n "$PICKER" ]; then
     timeout 120 bash -c "$PICKER" </dev/null 2>/dev/null | grep -E '^(PICK|EMPTY) slot [0-9]+:'
