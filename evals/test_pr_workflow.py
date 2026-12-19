@@ -126,17 +126,62 @@ class AgentPr(unittest.TestCase):
             self.assertFalse(self.log.exists(), f"{arg} reached gh")
 
     def test_repo_name_cannot_climb(self):
-        for name in ("../..", "./.", "a/..", "../x", "a..b/c", ".hidden/x", "x/.hidden"):
+        for name in ("../..", "./.", "a/..", "../x", "a..b/c", ".hidden/x", "o/.", "o/..", "o/a..b"):
             code, out = self.run_helper("repo", env={"AGENT_PR_REPO": name})
             self.assertEqual(code, 1, name)
             self.assertIn("owner/name", out)
         self.assertEqual(self.run_helper("repo", env={"AGENT_PR_REPO": "o.k/r_1-2"}), (0, "o.k/r_1-2\n"))
 
+    def test_repo_name_may_start_with_a_dot(self):
+        self.assertEqual(self.run_helper("repo", env={"AGENT_PR_REPO": "x/.hidden"}), (0, "x/.hidden\n"))
+        self.assertEqual(self.run_helper("repo", env={"AGENT_PR_REPO": "o/.github"}), (0, "o/.github\n"))
+        git(self.work, "remote", "set-url", "origin", "git@github.com:o/.github.git")
+        self.assertEqual(self.run_helper("repo"), (0, "o/.github\n"))
+
     def test_git_environment_is_dropped(self):
         os.environ["GIT_DIR"] = str(self.tmp / "elsewhere")
         self.addCleanup(os.environ.pop, "GIT_DIR", None)
-        self.assertEqual(self.run_helper("repo", env={"AGENT_PR_REPO": "o/r"}), (0, "o/r\n"))
+        code, out = self.run_helper("checks", env={"AGENT_PR_REPO": "o/r"})
+        self.assertEqual(code, 0, out)
         git(self.work, "status")
+
+    def test_base_branch_defaults_to_main(self):
+        code, out = self.run_helper("branch", "task-base")
+        self.assertEqual(code, 0, out)
+        self.assertIn("from origin/main", out)
+        body = self.tmp / "body.md"
+        body.write_text("Summary\n")
+        self.assertEqual(self.run_helper("pr", "t", str(body), env={"AGENT_PR_REPO": "o/r"})[0], 0)
+        self.assertIn("base=main", self.log.read_text().split())
+
+    def test_base_branch_comes_from_agent_pr_base(self):
+        git(self.work, "push", "-q", "origin", "HEAD:refs/heads/develop")
+        base = {"AGENT_PR_BASE": "develop"}
+        code, out = self.run_helper("branch", "task-dev", env=base)
+        self.assertEqual(code, 0, out)
+        self.assertIn("from origin/develop", out)
+        body = self.tmp / "body.md"
+        body.write_text("Summary\n")
+        self.assertEqual(self.run_helper("pr", "t", str(body), env={**base, "AGENT_PR_REPO": "o/r"})[0], 0)
+        self.assertIn("base=develop", self.log.read_text().split())
+        self.assertNotIn("base=main", self.log.read_text().split())
+
+    def test_push_refuses_the_base_branch_and_main(self):
+        git(self.work, "push", "-q", "origin", "HEAD:refs/heads/develop")
+        git(self.work, "checkout", "-q", "-b", "develop", "origin/develop")
+        code, out = self.run_helper("push", env={"AGENT_PR_BASE": "develop"})
+        self.assertEqual(code, 1)
+        self.assertIn("refusing to push develop", out)
+        git(self.work, "checkout", "-q", "main")
+        code, out = self.run_helper("push", env={"AGENT_PR_BASE": "develop"})
+        self.assertEqual(code, 1)
+        self.assertIn("refusing to push main", out)
+
+    def test_base_branch_must_be_a_branch_name(self):
+        for bad in ("-x", "--upload-pack=y", "a/../b", "a b"):
+            code, out = self.run_helper("branch", "task-bad", env={"AGENT_PR_BASE": bad})
+            self.assertEqual(code, 1, repr(bad))
+            self.assertIn("AGENT_PR_BASE", out)
 
     def test_usage_on_unknown_command(self):
         code, out = self.run_helper("merge")
