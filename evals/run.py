@@ -68,12 +68,13 @@ def load_suites(root=ROOT):
                     def read_ref(link, file=file):
                         path = (file.parent / link).resolve()
                         if not path.is_relative_to(file.parent.resolve()) or not path.is_file():
-                            raise ValueError(f"{file}: broken reference link {link}")
+                            raise ValueError(f"{file}: broken link {link}")
                         return path.read_text()
                     links = dict.fromkeys(re.findall(r"^#+ .*?\]\((references/[\w.-]+\.md)\)", body, re.M))
                     for link in list(links):
                         links.update(dict.fromkeys(f"references/{ref}" for ref in re.findall(r"\]\(([\w.-]+\.md)\)", read_ref(link))))
-                    for link in links:
+                    templates = dict.fromkeys(re.findall(r"\]\((templates/[^)\s]+\.md)\)", body))
+                    for link in [*links, *templates]:
                         instructions += f"\n\n{read_ref(link)}"
                 suite = Path(plugin.name, kind, f"{name}.json")
                 if not (evals / suite).is_file():
