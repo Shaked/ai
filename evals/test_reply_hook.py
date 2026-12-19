@@ -430,7 +430,14 @@ class OwnerFormat(Project):
         self.assertIsNotNone(self.turn("Check the json file for me.", RELEASE_JSON))
         self.assertIsNotNone(self.turn("Don't reply in JSON, write it out.", RELEASE_JSON))
         self.assertIsNotNone(self.turn("Never answer as JSON.", RELEASE_JSON))
+        for ask in ("Don\u2019t reply in JSON.", "dont reply in JSON", "Reply in prose, not in JSON.",
+                    "Answer in plain words and not as JSON", "Reply, but never in JSON"):
+            with self.subTest(ask=ask):
+                self.assertIsNotNone(self.turn(ask, RELEASE_JSON))
         self.assertIsNone(self.turn("Never mind. Reply in JSON.", RELEASE_JSON))
+        self.assertIsNone(self.turn("No, reply in JSON", RELEASE_JSON))
+        self.assertIsNone(self.turn("I don't want prose. Reply in JSON.", RELEASE_JSON))
+        self.assertIsNone(self.turn("Don't reply in CSV, reply in JSON", RELEASE_JSON))
 
     def test_only_the_owners_last_message_asks_for_a_format(self):
         out = self.stop_with(row("user", ASK_JSON), row("assistant", RELEASE_JSON),
