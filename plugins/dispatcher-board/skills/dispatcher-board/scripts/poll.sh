@@ -163,7 +163,7 @@ OPEN=$(jq -sc --argjson b "$BOARD" --arg hl "$HELD_LABEL" --arg tl "$TASK_LABEL"
   add // [] | {all: [.[].number],
     issues: [.[] | select(.pull_request | not) | select(.number != $b)
       | {n: .number, deps: [(.body // "") | match("(depends on|waits on)[^\n]*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber],
-         gate: ((.body // "") | test("depends on|waits on"; "i")),
+         bare: ((.body // "") | split("\n") | any(test("(depends on|waits on)(?![^\n]*#[0-9])"; "i"))),
          held: any((.labels // [])[]; .name == $hl), refs: held_refs,
          task: any((.labels // [])[]; .name == $tl), parked: any((.labels // [])[]; .name == $pl),
          owner: any((.labels // [])[]; .name == $ol)}]}' <<<"$OPENRAW")
@@ -260,7 +260,8 @@ while IFS= read -r x; do
   held_release "$(jq -r .n <<<"$x")" "" "$refs"
 done < <(jq -c --argjson h "$HELD_ISSUES" '.issues[] | select(.held) | select(.n as $n | $h | index($n) | not)' <<<"$OPEN")
 # NOGATE: a "depends on" or "waits on" line with no #n blocks nothing (DEPS needs a number), so the dispatcher sees it here.
-jq -r --arg seen "$NOGATE_SEEN" '.issues[] | select(.gate and (.deps | length == 0)) | . as $i
+# Checked per line: a numbered gate line does not hide a bare one in the same issue.
+jq -r --arg seen "$NOGATE_SEEN" '.issues[] | select(.bare) | . as $i
   | select(($seen | contains(" \($i.n) ")) | not) | "NOGATE:\($i.n)"' <<<"$OPEN"
 
 jq -r --argjson now "$now" '.queued[]? | select((try (.not_before | fromdateiso8601) catch ($now + 1)) <= $now) | select((.issue | type) == "number") | "DUE:\(.issue)"' <<<"$S"

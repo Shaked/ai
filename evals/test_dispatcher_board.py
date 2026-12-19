@@ -984,6 +984,10 @@ class NoGateLine(PollCase):
         self.open_list({"number": 41, "body": "Waits on #42."}, {"number": 42}, {"number": 43, "body": "Plain work."})
         self.assertEqual([x for x in self.poll() if x.startswith("NOGATE")], [])
 
+    def test_a_numbered_gate_line_does_not_hide_a_bare_one(self):
+        self.open_list({"number": 40, "body": "Depends on #41.\nWaits on the owner's answer."}, {"number": 41})
+        self.assertIn("NOGATE:40", self.poll())
+
     def test_held_label_gate_with_no_link_prints_one_nogate(self):
         self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Depends on the owner."})
         self.assertEqual([x for x in self.poll() if x.startswith("NOGATE")], ["NOGATE:40"])
