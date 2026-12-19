@@ -18,9 +18,16 @@ NOT_CHECKED = re.compile(r"\bnot checked\W*$", re.I)
 OPENERS = ("what you need to do", "nothing needed from you.")
 STRUCTURE = ("```", "~~~", "<details", "<summary", "</details", "---")
 LIST_OR_BLOCK = re.compile(r"([-*]|\d+[.)])\s|#{1,6}\s|```|~~~|<details")
-OWNER_WORD = re.compile(r"\b(?:you|your|owner)\b", re.I)
-OWNER_ACTION = re.compile(r"(?<![-\w])(?:merge|approve|create|decide)s?(?![-\w]|\s+queue\b)", re.I)
-NEGATED = re.compile(r"\b(?:no longer|not|never|don't|no|without) (?:\w+ ){0,2}(?:merge|approve|create|decide)", re.I)
+OWNER_WORD = re.compile(r"\b(?:you|your|yours|yourself|yourselves|owners?)\b", re.I)
+OWNER_ACTION = re.compile(r"(?<![-\w])(?:re-)?(?:merge|approve|create|decide)s?(?![-\w]|\s+queue\b)", re.I)
+CLAUSE_WORDS = "until|before|after|when|whenever|while|if|once|unless|but|so|because|since"
+OWNER_TAIL = "you|your|yours|owners?"
+OWNER_IMPERATIVE = re.compile(r"(?:^|[-*:;.,!]\s+|\d+[.)]\s+)(?:re-)?(?:merge|approve|create|decide)(?=\s+(?:the|a|an|this|that|it|them|whether|on|PR)\b)"
+                              r"|\bplease\s+(?:re-)?(?:merge|approve|create|decide)s?(?![-\w]|\s+queue\b)", re.I)
+NEGATED = re.compile(r"\b(?:no longer|not|never|don't|no|without) (?:(?!(?:" + CLAUSE_WORDS + r")\b)\w+ ){0,2}(?:re-)?(?:merge|approve|create|decide)"
+                     r"(?:\s+(?!(?:" + CLAUSE_WORDS + "|" + OWNER_TAIL + r")\b)[^\s,;:.!?]+)*"
+                     r"|\bnothing\b(?:\s+(?!(?:" + CLAUSE_WORDS + r")\b)\w+){0,4}\s+(?:re-)?(?:merge|approve|create|decide)"
+                     r"(?:\s+(?!(?:" + CLAUSE_WORDS + "|" + OWNER_TAIL + r")\b)[^\s,;:.!?]+)*", re.I)
 CHECKS_CLAIM = re.compile(r"\bchecks pass(?:es|ed)?\b|\bmerged at validated head\b", re.I)
 NOT_CHECKED_END = re.compile(r"\bnot checked\.$", re.I)
 ASKED_CLAIM = re.compile(r"\byou (?:said|asked|decided)\b", re.I)
@@ -174,9 +181,14 @@ def claims(raw):
 
 
 def owner_step(line):
-    """True for a pending owner step: the owner must, needs to or will merge, approve, create or decide. Links, code and negated lines are not steps."""
+    """True for a pending owner step. The owner word is read per clause, outside negated clauses; the action is read on
+    the whole line with negated spans cut. Also true for a clause that opens with merge, approve, create or decide
+    (a determiner or PR follows; 'please' counts anywhere). Code, quotes and links are not read."""
     bare = MARKUP.sub("", line)
-    return bool(OWNER_WORD.search(bare) and OWNER_ACTION.search(bare)) and NEGATED.search(bare) is None
+    clauses = re.split(r"[,;.!?]|\b(?:" + CLAUSE_WORDS + r")\b", bare, flags=re.I)
+    owner = any(OWNER_WORD.search(c) for c in clauses if not NEGATED.search(c))
+    bare = NEGATED.sub(" ", bare)
+    return bool(owner and OWNER_ACTION.search(bare)) or OWNER_IMPERATIVE.search(bare) is not None
 
 
 def nothing_needed(raw, needs_you):

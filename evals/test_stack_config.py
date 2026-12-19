@@ -930,6 +930,30 @@ class RequiresTest(unittest.TestCase):
         self.assertEqual(self.run_requires(roots=[extra]), (0, "ok\n"))
         self.assertEqual(self.run_requires(roots=[]), (1, "ERR:requires missing mattpocock-skills:to-spec\n"))
 
+    def test_installed_names_scan_only_the_codex_and_agents_roots(self):
+        home = Path(self.dir.name) / "home"
+        claude = home / ".claude"
+        for skill in ("ketchup", "unslop"):
+            d = claude / "plugins/cache/cursor-plugins/pstack/1.0/skills" / skill
+            d.mkdir(parents=True)
+            (d / "SKILL.md").write_text("x")
+        (claude / "plugins").mkdir(exist_ok=True)
+        (claude / "plugins/installed_plugins.json").write_text(json.dumps({"plugins": {"pstack@cursor-plugins": [{}]}}))
+        d = claude / "skills/to-spec"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("x")
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_DATA_HOME": str(Path(self.dir.name) / "data")}
+
+        def requires(*extra):
+            return run("requires", "--stack", str(self.stack), *extra, env=env, cwd=self.dir.name)
+
+        self.assertEqual(requires(), (0, "ok\n"))
+        self.assertEqual(requires("--installed"), (1, "ERR:requires missing pstack, mattpocock-skills:to-spec\n"))
+        d = home / ".codex/skills/to-spec"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("x")
+        self.assertEqual(requires("--installed"), (1, "ERR:requires missing pstack\n"))
+
     def test_trailing_newline_in_a_name_is_refused(self):
         for item in ({"set": "p", "skills": ["x\n"]}, {"set": "p\n", "skills": ["x"]}, {"plugin": "p\n"}):
             with self.subTest(item=item):
@@ -1330,8 +1354,8 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.8.0")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.8.0")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.8.1")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.8.1")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]
