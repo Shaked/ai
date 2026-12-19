@@ -10,6 +10,11 @@
       "version": "0.3.0",
       "summary": "Helper: a repository name may start with a dot, and `.` or `..` is refused. AGENT_PR_BASE sets the base branch (default main) for branch, push and pr; push refuses the base branch and main. A base that is not a branch name stops the helper.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.4.0",
+      "summary": "Merge at the reviewed sha with the REST merge call, never `gh pr merge`.",
+      "hosts": "nothing to do"
     }
   ]
 }

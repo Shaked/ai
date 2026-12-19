@@ -581,6 +581,9 @@ DB_POLICY = ("Claude never connects to or queries a project database (no SQL or 
              "that run's output. Tests on an in-memory or embedded database are not database access.")
 DB_DENY = ("mcp__Neon", "mcp__claude_ai_Neon", "Bash(psql *)", "Bash(pg_dump *)", "Bash(pg_restore *)", "Bash(pgcli *)",
            "Bash(mysql *)", "Bash(neonctl *)", "Bash(fly postgres *)", "Bash(flyctl postgres *)")
+# The owner allows a merge after review: only at a pinned sha, by merge commit, or through the board's merge script.
+MERGE_ALLOW = ("Bash(gh api -X PUT repos/*/pulls/*/merge -f merge_method=merge -f sha=*)",
+               "Bash(bash */dispatcher-board/scripts/merge-at-sha.sh *)")
 
 
 def rule_text(cfg, runtime):
@@ -629,7 +632,8 @@ def session(args):
             if not isinstance(data, dict) or not all(isinstance(data.get(k, {}), dict) for k in ("extraKnownMarketplaces", "enabledPlugins", "hooks", "permissions")):
                 raise ValueError
             deny = data.get("permissions", {}).get("deny", [])
-            if not isinstance(deny, list):
+            allow = data.get("permissions", {}).get("allow", [])
+            if not isinstance(deny, list) or not isinstance(allow, list):
                 raise ValueError
             starts = data.get("hooks", {}).get("SessionStart", [])
             if not isinstance(starts, list):
@@ -646,7 +650,8 @@ def session(args):
         ref = pinned.get("ref") if isinstance(pinned, dict) else None
         source = {"source": "github", "repo": REPO, **({"ref": ref} if ref else {})}
         markets = {**data.get("extraKnownMarketplaces", {}), MARKET: {"source": source}}
-        perms = {**data.get("permissions", {}), "deny": [*deny, *(d for d in DB_DENY if d not in deny)]}
+        perms = {**data.get("permissions", {}), "allow": [*allow, *(a for a in MERGE_ALLOW if a not in allow)],
+                 "deny": [*deny, *(d for d in DB_DENY if d not in deny)]}
         cfg = load(os.path.join(args.root, ".claude", "stack.json"), quiet=True)
         chosen = cfg.get("members") if cfg else None
         picked = [n for n in map(member_name, chosen) if n in optional_members() and n != "permissions"] if isinstance(chosen, list) else []

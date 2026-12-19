@@ -29,6 +29,8 @@ POLICY = ("Claude never connects to or queries a project database (no SQL or dat
           "that run's output. Tests on an in-memory or embedded database are not database access.")
 DENY = ["mcp__Neon", "mcp__claude_ai_Neon", "Bash(psql *)", "Bash(pg_dump *)", "Bash(pg_restore *)", "Bash(pgcli *)",
         "Bash(mysql *)", "Bash(neonctl *)", "Bash(fly postgres *)", "Bash(flyctl postgres *)"]
+MERGE_ALLOW = ["Bash(gh api -X PUT repos/*/pulls/*/merge -f merge_method=merge -f sha=*)",
+               "Bash(bash */dispatcher-board/scripts/merge-at-sha.sh *)"]
 
 
 def run(*args, env=None, cwd=None):
@@ -1366,8 +1368,8 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.9.0")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.9.0")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.10.0")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.10.0")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]
@@ -1476,12 +1478,19 @@ class SessionTest(unittest.TestCase):
             "permissions": {"allow": ["Bash(ls)"], "deny": ["Bash(rm *)", "Bash(psql *)"], "defaultMode": "plan"}}))
         self.session()
         perms = self.settings()["permissions"]
-        self.assertEqual(perms["allow"], ["Bash(ls)"])
+        self.assertEqual(perms["allow"], ["Bash(ls)", *MERGE_ALLOW])
         self.assertEqual(perms["defaultMode"], "plan")
         self.assertEqual(perms["deny"], ["Bash(rm *)", "Bash(psql *)", *[d for d in DENY if d != "Bash(psql *)"]])
         before = (self.root / ".claude/settings.json").read_text()
         self.assertEqual(self.session(), (0, ""))
         self.assertEqual((self.root / ".claude/settings.json").read_text(), before)
+
+    def test_merge_after_review_is_allowed_only_at_a_sha(self):
+        self.session()
+        allow = self.settings()["permissions"]["allow"]
+        self.assertEqual(allow, list(MERGE_ALLOW))
+        self.assertTrue(all("sha=" in a or "merge-at-sha.sh" in a for a in allow))
+        self.assertFalse(any("gh pr merge" in a for a in allow))
 
     def test_quiet_and_unchanged_when_present(self):
         self.session()
@@ -1491,7 +1500,7 @@ class SessionTest(unittest.TestCase):
 
     def test_unreadable_settings_left_alone(self):
         (self.root / ".claude").mkdir()
-        for data in (b"{bad", b"[1]", b'{"enabledPlugins": []}', b'{"permissions": []}', b'{"permissions": {"deny": "x"}}'):
+        for data in (b"{bad", b"[1]", b'{"enabledPlugins": []}', b'{"permissions": []}', b'{"permissions": {"deny": "x"}}', b'{"permissions": {"allow": "x"}}'):
             with self.subTest(data=data):
                 (self.root / ".claude/settings.json").write_bytes(data)
                 code, out = self.session()
