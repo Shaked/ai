@@ -380,5 +380,104 @@ class BoardEditTest(unittest.TestCase):
             self.assertIn("needs must be a list of strings", e.exception.stderr)
 
 
+GH_STUB = f"""#!{sys.executable}
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["STUB_LOG"], "a") as log:
+    log.write(json.dumps(args) + "\\n")
+paths = [a for a in args[1:] if not a.startswith("-")]
+routes = json.load(open(os.environ["STUB_ROUTES"]))
+if not paths or paths[0] not in routes:
+    sys.stderr.write("404\\n")
+    sys.exit(1)
+print(json.dumps(routes[paths[0]]))
+"""
+PRIVATE = {"repos/example/board": {"full_name": "example/board", "private": True}}
+
+
+class TrackerEdit(unittest.TestCase):
+    """The board lives in tracker; rows link there, and an item of another repository links as owner/name#n."""
+
+    def real_state(self, new):
+        found = re.findall(r"^<!-- board-state (\{.*\}) -->$", new, re.M)
+        self.assertEqual(len(found), 1)
+        return json.loads(found[0])
+
+    def run_edit(self, cfg, routes, spec=None, body=None):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "cfg.json").write_text(json.dumps(cfg))
+            (d / "spec.json").write_text(json.dumps(spec or {"add": [add(5, "session_a")]}))
+            (d / "cur.md").write_text(body or (HEAD + EMPTY + TAIL.format(state=json.dumps(STATE))))
+            (d / "gh").write_text(GH_STUB)
+            (d / "gh").chmod(0o755)
+            (d / "routes.json").write_text(json.dumps(routes))
+            env = {**os.environ, "DISPATCHER_CONFIG": str(d / "cfg.json"), "GH": str(d / "gh"),
+                   "STUB_ROUTES": str(d / "routes.json"), "STUB_LOG": str(d / "calls.log")}
+            proc = subprocess.run([sys.executable, str(SCRIPT), str(d / "spec.json"), str(d / "cur.md"), str(d / "new.md")],
+                                  env=env, capture_output=True, text=True, check=False)
+            new = (d / "new.md").read_text() if (d / "new.md").exists() else None
+            calls = (d / "calls.log").read_text() if (d / "calls.log").exists() else ""
+        return proc, new, calls
+
+    def test_rows_link_into_the_tracker(self):
+        proc, new, _ = self.run_edit({"repo": "example/app", "tracker": "example/board"}, PRIVATE)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("[#5 Issue 5](https://github.com/example/board/issues/5)", new)
+        self.assertNotIn("example/app/issues/5", new)
+
+    def test_an_item_of_another_repository_links_as_owner_name_hash(self):
+        item = {**add(5, "session_a"), "repo": "example/other"}
+        proc, new, _ = self.run_edit({"repo": "example/app", "tracker": "example/board"}, PRIVATE, {"add": [item]})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("[example/other#5 Issue 5](https://github.com/example/other/issues/5)", new)
+        self.assertEqual(self.real_state(new)["running"][0]["repo"], "example/other")
+        removed = self.run_edit({"repo": "example/app", "tracker": "example/board"}, PRIVATE, {"remove": [5]}, new)[1]
+        self.assertNotIn("example/other#5", removed)
+        self.assertNotIn("session_a", removed.split("<!--")[0])
+
+    def test_a_repository_equal_to_the_tracker_keeps_the_plain_link(self):
+        item = {**add(5, "session_a"), "repo": "example/board"}
+        proc, new, _ = self.run_edit({"repo": "example/app", "tracker": "example/board"}, PRIVATE, {"add": [item]})
+        self.assertIn("[#5 Issue 5](https://github.com/example/board/issues/5)", new)
+        self.assertNotIn("repo", self.real_state(new)["running"][0])
+
+    def test_a_public_tracker_is_refused_and_writes_nothing(self):
+        routes = {"repos/example/board": {"full_name": "example/board", "private": False}}
+        proc, new, _ = self.run_edit({"repo": "example/app", "tracker": "example/board"}, routes)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("ERR:public-tracker", proc.stderr)
+        self.assertIsNone(new)
+
+    def test_a_failed_tracker_read_is_refused_and_writes_nothing(self):
+        proc, new, _ = self.run_edit({"repo": "example/app", "tracker": "example/board"}, {})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("ERR:gh tracker", proc.stderr)
+        self.assertIsNone(new)
+
+    def test_a_tracker_equal_to_the_repo_must_be_private_too(self):
+        routes = {"repos/example/app": {"full_name": "example/app", "private": False}}
+        proc, new, _ = self.run_edit({"repo": "example/app", "tracker": "example/app"}, routes)
+        self.assertIn("ERR:public-tracker", proc.stderr)
+        self.assertIsNone(new)
+
+    def test_no_tracker_key_reads_nothing_and_links_to_the_repo(self):
+        proc, new, calls = self.run_edit({"repo": "example/app"}, {})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("[#5 Issue 5](https://github.com/example/app/issues/5)", new)
+        self.assertEqual(calls, "")
+
+    def test_a_tracker_name_must_be_owner_name(self):
+        for bad in ("../x", "bad", 7):
+            proc, new, _ = self.run_edit({"repo": "example/app", "tracker": bad}, PRIVATE)
+            self.assertIn("ERR:config tracker", proc.stderr, bad)
+            self.assertIsNone(new)
+
+    def test_a_bad_repo_on_an_item_is_refused(self):
+        proc, new, _ = self.run_edit({"repo": "example/app"}, {}, {"add": [{**add(5, "s"), "repo": "../x"}]})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIsNone(new)
+
+
 if __name__ == "__main__":
     unittest.main()

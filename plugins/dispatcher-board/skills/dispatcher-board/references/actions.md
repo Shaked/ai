@@ -4,7 +4,7 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 
 | Line | Meaning: action |
 |---|---|
-| `ERR:config <key>`, `ERR:no-state` | Config missing (`file`), a key missing, unknown, `allow...` or unparsable, or no valid state block. Do nothing else; tell the owner. |
+| `ERR:config <key>`, `ERR:no-state`, `ERR:public-tracker <name>` | Config missing (`file`), a key missing, unknown, `allow...` or unparsable, no valid state block, or a public tracker. Do nothing else; tell the owner. |
 | `ERR:gh <path>` | A read failed. Act on no `DONE`, `GREEN` or `FILL`. Tell the owner if it repeats. |
 | `ERR:moved <name>` | Stop; tell the owner the new name (`?`: unknown) and to start a dispatcher there. |
 | `ID:<id>` | Owner comment newer than `last_id`: apply it; set `last_id` to the highest id. |
@@ -16,7 +16,7 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 | `GREEN:<issue>:pr<n>:<sha>:reviewed` | Checks green; PASS recorded for `<sha>`. Merge at `<sha>`. |
 | `RED:<issue>:pr<n>:<sha>` | A check outside `acceptedRed` failed. Send the failing names as a fix round. |
 | `PUSHED:<issue>:pr<n>:<sha>` | `review_started[<issue>]` is not `<sha>`: validator as GREEN, then `set` `review_started` (whole map). |
-| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes` (default 30). Verify any reported push. Act now: nudge, restart on the same branch, or ask consult to re-scope; report it once, with what was done; skip while the session reports working. |
+| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes` (default 30). Verify any reported push. Nudge, restart on the same branch, or ask consult to re-scope; report once, with what was done; skip while it reports working. |
 | `UNHOLD:<issue>` | `held_remove`, drop `labels.held`, add to Priority. |
 | `UNREADABLE:<issue>:<ref>` | Say so once on the issue; append it to `unreadable`. |
 | `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say what was done. |

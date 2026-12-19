@@ -55,6 +55,11 @@
       "version": "0.16.0",
       "summary": "poll prints no second GREEN needs-review line for a head whose review_started is that head; the needs-review row records review_started. A quiet turn stamps health, so no false GAP. The notify row points to owner-updates for label.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.17.0",
+      "summary": "Config key tracker (default: repo) holds the board and its issues; pulls, branches, check runs, merges and deploys stay in repo. poll.sh, board-edit.py and launch.py refuse a public tracker (ERR:public-tracker). A board row for an item of another repository links there as owner/name#n. The child prompt drops Part of #n when the tracker differs from repo.",
+      "hosts": "nothing to do. Add tracker only when the board lives in another repository; that repository must be private, since a public tracker is refused."
     }
   ]
 }

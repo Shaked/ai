@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Edit the dispatcher board body offline. Never calls GitHub.
+"""Edit the dispatcher board body. Calls GitHub only once, to read a configured tracker (GET).
 
 usage: board-edit.py <spec.json> <current-body.md> <new-body.md>
 
 The repository comes from the dispatcher config: $DISPATCHER_CONFIG, else
-./.claude/dispatcher-board.json (key "repo", for example "example/app"). A config
+./.claude/dispatcher-board.json (key "repo", for example "example/app"). The board
+and its issues live in "tracker" (default: repo). When the config sets tracker, it
+must be a private repository, or the edit is refused (ERR:public-tracker). A config
 with an unknown key (top level, or under labels, deploy or picker), or any key
 starting with "allow", is refused, as in poll.sh.
 
@@ -17,7 +19,9 @@ Spec keys, all optional:
   wait_add     [{issue, what, due, set}]  add to waits (replaces the same issue); due YYYY-MM-DDTHH:MM:SSZ,
                                      set (start, default now) the same form
   wait_remove  [issue numbers]       drop those waits
-  add         [{session, issue, title, why, model, state, branch, started}]
+  add         [{session, issue, title, why, model, state, branch, started, repo}]
+                                     repo (optional, owner/name): the item is in another repository;
+                                     its row links there as owner/name#n
   started_add  n                     add n to started_today; sets day to today (UTC) and
                                      resets started_today first when the day changed
   reviewed     {"<issue>": "<sha>"}  set reviewed_sha on that running entry (after a PASS)
@@ -46,13 +50,23 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 
+REPO_NAME = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
+
+
+def repo_name(v):
+    """owner/name with no . or .. part."""
+    return isinstance(v, str) and REPO_NAME.fullmatch(v) is not None and all(p not in (".", "..") for p in v.split("/"))
+
+
+ROW_ITEM = r"(?:[\w.-]+/[\w.-]+)?#"
 EMPTY_ROW = "| (none) | Nothing running | - | - |"
-ROW = re.compile(r"^\| \[([\w-]+)\]\([^)]*\) \| \[#(\d+) ")
+ROW = re.compile(r"^\| \[([\w-]+)\]\([^)]*\) \| \[" + ROW_ITEM + r"(\d+) ")
 STATE = re.compile(r"^<!-- board-state (\{.*\}) -->$", re.M)
 CONFIG_KEYS = {
-    "repo", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
+    "repo", "tracker", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
     "labels", "neverPick", "notBefore", "trackers", "ideas", "extraNever", "models", "childPrompt",
     "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc", "notify", "handoverTokens",
 }
@@ -81,7 +95,7 @@ def check_keys(v, top=True):
             check_keys(x, False)
 
 
-def repo_from_config():
+def config():
     path = os.environ.get("DISPATCHER_CONFIG") or "./.claude/dispatcher-board.json"
     with open(path) as f:
         cfg = json.load(f)
@@ -90,10 +104,25 @@ def repo_from_config():
     check_keys(cfg)
     if "notify" in cfg and cfg["notify"] not in ("label", "workflow", "none"):
         raise SystemExit("ERR:config notify")
-    repo = cfg.get("repo")
-    if not repo:
+    if not cfg.get("repo"):
         raise SystemExit(f"no repo in {path}")
-    return repo
+    return cfg
+
+
+def check_private(name):
+    """One GET of repos/<name>. A tracker that is not private, or a read that fails, is refused."""
+    if not repo_name(name):
+        raise SystemExit("ERR:config tracker")
+    try:
+        out = subprocess.run([os.environ.get("GH", "gh"), "api", f"repos/{name}"], capture_output=True, text=True,
+                             timeout=120, stdin=subprocess.DEVNULL, check=True).stdout
+        info = json.loads(out)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        raise SystemExit("ERR:gh tracker")
+    if not isinstance(info, dict):
+        raise SystemExit("ERR:gh tracker")
+    if info.get("private") is False:
+        raise SystemExit("ERR:public-tracker")
 
 
 def cell(text):
@@ -194,7 +223,17 @@ def needs_span(lines):
     return start, end
 
 
-def edit(body, spec, repo):
+def item_link(a, tracker):
+    """The Work cell: #n linking into the tracker, or owner/name#n linking into the item's own repository."""
+    other = a.get("repo")
+    if other is not None and not repo_name(other):
+        raise SystemExit("add: repo must be owner/name")
+    if other and other.lower() != tracker.lower():
+        return f"[{other}#{a['issue']} {cell(a['title'])}](https://github.com/{other}/issues/{a['issue']})"
+    return f"[#{a['issue']} {cell(a['title'])}](https://github.com/{tracker}/issues/{a['issue']})"
+
+
+def edit(body, spec, tracker):
     check_hold_specs(spec)
     m = STATE.search(body)
     if not m:
@@ -206,7 +245,6 @@ def edit(body, spec, repo):
     st.pop("daily_cap", None)  # Retired: the owner asked for no day cap (#173). The next edit drops a leftover.
     remove = set(spec.get("remove", [])) | set(spec.get("finished", []))
     states = spec.get("state", {})
-    base = f"https://github.com/{repo}/issues/"
 
     out, removed_at, used, from_lines = [], None, set(), {}
     for line in body.split("\n"):
@@ -238,13 +276,14 @@ def edit(body, spec, repo):
     for a in spec.get("add", []):
         s = a["session"]
         new_rows.append(
-            f"| [{s}](https://claude.ai/code/{s}) | [#{a['issue']} {cell(a['title'])}]({base}{a['issue']}) "
+            f"| [{s}](https://claude.ai/code/{s}) | {item_link(a, tracker)} "
             f"({cell(a['why'])}) | {cell(a['model'])} | {cell(a['state'])} |"
         )
-        st["running"].append({
-            "issue": a["issue"], "branch": a["branch"], "session": s,
-            "model": a["model"].lower(), "started": a["started"],
-        })
+        entry = {"issue": a["issue"], "branch": a["branch"], "session": s,
+                 "model": a["model"].lower(), "started": a["started"]}
+        if a.get("repo") and a["repo"].lower() != tracker.lower():
+            entry["repo"] = a["repo"]  # poll.sh reads that item, not the tracker's
+        st["running"].append(entry)
 
     rows = [i for i, line in enumerate(out) if ROW.match(line)]
     empty = [i for i, line in enumerate(out) if line.strip() == EMPTY_ROW]
@@ -322,7 +361,13 @@ def main(argv):
         spec = json.load(f)
     with open(argv[2]) as f:
         body = f.read()
-    new, st, send = edit(body, spec, repo_from_config())
+    cfg = config()
+    if "tracker" in cfg:
+        check_private(cfg["tracker"])
+    tracker = cfg.get("tracker", cfg["repo"])
+    if not repo_name(tracker):
+        raise SystemExit("ERR:config tracker")
+    new, st, send = edit(body, spec, tracker)
     with open(argv[3], "w") as f:
         f.write(new)
     print(len(st["running"]), "running", st["started_today"])

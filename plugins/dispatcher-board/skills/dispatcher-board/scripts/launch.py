@@ -4,6 +4,7 @@
 Read only: the one network use is `gh api` (GET). Standard library only. Run with `python3 -I`.
 Usage: launch.py <role> <issue> [--branch NAME] [--sha SHA] [--after N | --consult URL] [--runtime codex]
 Config: $DISPATCHER_CONFIG (default .claude/dispatcher-board.json); role table: $STACK_CONFIG (default .claude/stack.json).
+The item and the board come from "tracker" (default: repo). A config that sets tracker must name a private repository.
 Refusals print one fixed line, ERR:<reason>, and exit 1. Errors never echo a typed argument.
 """
 
@@ -122,14 +123,14 @@ def never_list(extra):
     return " ".join(["Never " + b[0].lower() + b[1:] for b in bullets] + extra)
 
 
-def linked_repos(body, repo):
-    """Other repositories the issue links (a GitHub URL or owner/name#N), in order, each once, never the config repo."""
+def linked_repos(body, *exclude):
+    """Other repositories the issue links (a GitHub URL or owner/name#N), in order, each once, never an excluded one."""
     found = []
     for url_name, short_name in LINKED.findall(body or ""):
         name = (url_name or short_name).rstrip(".").removesuffix(".git")
         if name.split("/")[0].lower() in NOT_OWNERS:
             continue
-        if name.lower() != repo.lower() and name.lower() not in [seen.lower() for seen in found]:
+        if name.lower() not in [x.lower() for x in exclude] and name.lower() not in [seen.lower() for seen in found]:
             found.append(name)
     return found
 
@@ -190,6 +191,9 @@ def main(argv):
     repo, board = cfg.get("repo"), cfg.get("board")
     if not isinstance(repo, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         refuse("config repo")
+    tracker = cfg.get("tracker", repo)
+    if not isinstance(tracker, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", tracker) or {".", ".."} & set(tracker.split("/")):
+        refuse("config tracker")
     if not isinstance(board, int) or isinstance(board, bool):
         refuse("config board")
     stack = load(os.environ.get("STACK_CONFIG") or ".claude/stack.json")
@@ -202,7 +206,13 @@ def main(argv):
     extra = cfg.get("extraNever", [])
     if not isinstance(extra, list) or not all(isinstance(line, str) for line in extra):
         refuse("config extraNever")
-    item = gh(f"repos/{repo}/issues/{issue}")
+    if "tracker" in cfg:  # one GET; a tracker that is not private is refused
+        info = gh(f"repos/{tracker}")
+        if info is None:
+            refuse("gh tracker")
+        if info.get("private") is False:
+            refuse("public-tracker")
+    item = gh(f"repos/{tracker}/issues/{issue}")
     if not isinstance(item, dict):
         refuse("gh issue")
     if owner in [label.get("name") for label in item.get("labels") or [] if isinstance(label, dict)]:
@@ -210,11 +220,11 @@ def main(argv):
     title = item.get("title") if isinstance(item.get("title"), str) else ""
     goal = re.search(r"^## Goal\s*\n(.+?)(?:\n\s*\n|\n## |\Z)", item.get("body") or "", re.M | re.S)
     goal = " ".join(goal.group(1).split()) if goal else title
-    attach = linked_repos(item.get("body"), repo)
+    attach = linked_repos(item.get("body"), repo, tracker)
 
     pr_number, head = "", ""
     if role == "validator":
-        state = board_state(repo, board)
+        state = board_state(tracker, board)
         if state is None:
             refuse("board state")
         rows = [row for row in state.get("running") or [] if isinstance(row, dict) and row.get("issue") == issue]
@@ -244,7 +254,8 @@ def main(argv):
             reds.append(f"{red['name']} ({conclusion})" if isinstance(conclusion, str) and conclusion else red["name"])
     limits = cfg.get("limits") if isinstance(cfg.get("limits"), dict) else {}
     values = {
-        "issue": str(issue), "title": title, "goal": goal, "branch": branch, "repo": repo, "board": str(board),
+        "issue": str(issue), "title": title, "goal": goal, "branch": branch, "repo": repo, "tracker": tracker, "board": str(board),
+        "issue_ref": f'Write "Part of #{issue}", never "Closes".' if tracker == repo else 'Never write "Closes".',
         "owner_label": owner, "limits": ", ".join(limits) or "the host limits", "rules_doc": rules_doc,
         "changelog_rule": f"the host rules in {rules_doc}", "precommit_command": "the checks in validator.extraChecks",
         "extra_checks": " ".join(c.rstrip(".") + "." for c in checks if isinstance(c, str)),
@@ -263,6 +274,8 @@ def main(argv):
     if pr_number:
         print(f"pull request: {pr_number} at {head}")
     print(f"row: {role} {tier} {model} effort {effort} escalation {escalation}")
+    if tracker != repo:
+        print(f"ATTACH: {tracker}")
     for name in attach:
         print(f"ATTACH: {name}")
     print("--- prompt ---")
