@@ -50,11 +50,6 @@
       "version": "0.9.0",
       "summary": "The model rule carries the no-direct-database policy; session keeps the pin on the marketplace and denies database tools and clients. The permissions member no longer asks about a query tool.",
       "hosts": "run setup update to write the rule and the deny entries"
-    },
-    {
-      "version": "0.10.0",
-      "summary": "`session` also allows a merge after review: the REST merge call pinned to a sha, by merge commit, and the board's merge-at-sha.sh. Auto mode stops asking for these.",
-      "hosts": "run `setup update` (or `stack-config.py session`) and commit .claude/settings.json."
     }
   ]
 }

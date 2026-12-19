@@ -13,7 +13,7 @@
     },
     {
       "version": "0.4.0",
-      "summary": "Merge at the reviewed sha with the REST merge call, never `gh pr merge`.",
+      "summary": "Merge at the reviewed sha with exactly `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=merge -f sha=<sha>`, never `gh pr merge`: a host hook can allow that one form without a prompt.",
       "hosts": "nothing to do"
     }
   ]
