@@ -435,6 +435,8 @@ class OwnerFormat(Project):
             with self.subTest(ask=ask):
                 self.assertIsNotNone(self.turn(ask, RELEASE_JSON))
         self.assertIsNone(self.turn("Never mind. Reply in JSON.", RELEASE_JSON))
+        self.assertIsNotNone(self.turn("You needn't reply in JSON", RELEASE_JSON))
+        self.assertIsNotNone(self.turn("You haven't got to answer as JSON", RELEASE_JSON))
         self.assertIsNone(self.turn("No, reply in JSON", RELEASE_JSON))
         self.assertIsNone(self.turn("I don't want prose. Reply in JSON.", RELEASE_JSON))
         self.assertIsNone(self.turn("Don't reply in CSV, reply in JSON", RELEASE_JSON))

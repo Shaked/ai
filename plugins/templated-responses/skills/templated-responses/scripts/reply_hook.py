@@ -18,7 +18,7 @@ HANDOFF = re.compile(r"(PUSHED [0-9a-f]{7,}|BLOCKED) ")  # the last line a dispa
 STATUS = re.compile(r"are we done|what do you need from me", re.I)  # the owner's status questions, English only
 FORMAT_ASK = re.compile(r"\b(?:reply|respond|answer|output|return|write|give|send|format)\b[^\n]{0,60}?\b(?:in|as|into|to)\s+"
                         r"(?:(?:valid|plain|raw|bare)\s+)?(JSON|CSV|TSV)\b|\b(JSON|CSV|TSV)\s+only\b|\bformat\s*:\s*(JSON|CSV|TSV)\b", re.I)
-NEGATION = re.compile(r"\b(?:(?:do|does|did|is|are|was|were|ca|wo|could|would|should|must)n[’']?t|not|never|no|without)\b", re.I)
+NEGATION = re.compile(r"\b(?:\w+n[’']t|(?:do|does|did|is|are|was|were|ca|wo|could|would|should|must)nt|not|never|no|without)\b", re.I)
 OPENING = ("what you need to do", "nothing needed from you.")
 COMMENT = re.compile(r"/(?:issues|pulls)/(?:\d+/(?:comments|reviews)|comments/\d+)$")
 HEREDOC = re.compile(r"\$\(\s*cat\s*<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*\n?\s*\)", re.S)
