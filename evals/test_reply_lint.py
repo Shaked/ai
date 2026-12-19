@@ -465,6 +465,15 @@ class OwnerStepLoopholes(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(lint(f"Nothing needed from you.\n\n{line}\n"), [])
 
+    def test_owner_word_across_commas_and_clauses_fails(self):
+        for line in ("- You, as owner, must merge it: not checked", "- You, the owner, must approve the deploy",
+                     "- Your PR, once green, needs a merge", "- You should, once CI passes, approve",
+                     "- Your team, not the bot, must approve", "- You need to (after CI) merge it",
+                     "- Your approval is needed. Merge after"):
+            with self.subTest(line=line):
+                problems = lint(f"Nothing needed from you.\n\n{line}\n")
+                self.assertTrue(any(p.startswith("nothing-needed:") for p in problems), problems)
+
     def test_pending_step_after_a_negated_clause_fails(self):
         for line in ("- Not ready to merge, you must approve the deploy: not checked",
                      "- Nothing to merge, you must approve the deploy: not checked",

@@ -181,12 +181,14 @@ def claims(raw):
 
 
 def owner_step(line):
-    """True for a pending owner step: an owner word (you, your, yours, yourself, owner, owners) with merge, approve, create
-    or decide, or a clause that opens with one of those verbs, 'please' allowed. Code, quotes and links are not read;
-    negated spans run to the end of their clause and are cut, so a pending step in a later clause still counts."""
-    bare = NEGATED.sub(" ", MARKUP.sub("", line))
+    """True for a pending owner step. The owner word is read per clause, outside negated clauses; the action is read on
+    the whole line with negated spans cut. Also true for a clause that opens with merge, approve, create or decide
+    (a determiner or PR follows; 'please' counts anywhere). Code, quotes and links are not read."""
+    bare = MARKUP.sub("", line)
     clauses = re.split(r"[,;.!?]|\b(?:" + CLAUSE_WORDS + r")\b", bare, flags=re.I)
-    return any(OWNER_WORD.search(c) and OWNER_ACTION.search(c) for c in clauses) or OWNER_IMPERATIVE.search(bare) is not None
+    owner = any(OWNER_WORD.search(c) for c in clauses if not NEGATED.search(c))
+    bare = NEGATED.sub(" ", bare)
+    return bool(owner and OWNER_ACTION.search(bare)) or OWNER_IMPERATIVE.search(bare) is not None
 
 
 def nothing_needed(raw, needs_you):
