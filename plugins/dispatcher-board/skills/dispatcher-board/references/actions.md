@@ -5,18 +5,18 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 | Line | Meaning: action |
 |---|---|
 | `ERR:config <key>`, `ERR:no-state` | Config missing (`file`), a key missing, unknown, `allow...` or unparsable, or no valid state block. Do nothing else; tell the owner. |
-| `ERR:gh <path>` | A failed read blocks only its running row, which keeps its slot. Tell the owner if it repeats. |
+| `ERR:gh <path>` | A failed read blocks only its running row, which keeps its slot; other failed reads block `DONE`, `GREEN`, `FILL` and `READY`. Tell the owner if it repeats. |
 | `ERR:moved <name>` | Stop; tell the owner the new name (`?`: unknown) and to start a dispatcher there. |
 | `ID:<id>` | Owner comment newer than `last_id`: apply it; set `last_id` to the highest id. |
 | `NEW:<issue>` | Open issue not in `known`: add it. Unless in `trackers`, `ideas` or `neverPick`, list it in Priority. FILL starts it only with `labels.task` and no `DEPS` line. |
-| `BLOCKED:<issue>` | A running item has `labels.owner`: `remove` its row (slot free for `FILL` now) and list it in Needs you with `needs`. Restart after the owner answers. |
+| `BLOCKED:<issue>` | A running item has `labels.owner`: `remove` its row (slot free now) and list it in Needs you with `needs`. Restart after the owner answers. |
 | `DONE:<issue>:pr<n>` | PR merged. Production check, handoff, close the issue, archive the session, then remove the row with `finished`. |
 | `CLOSED:<issue>:pr<n>` | PR closed unmerged. Remove the row, stop the session, leave the issue open. |
 | `GREEN:<issue>:pr<n>:<sha>:needs-review` | Checks green; `<sha>` not reviewed or started. Start the validator on exactly `<sha>`: `launch.py validator <issue> --sha <sha>`, then `set` `review_started` (whole map). |
 | `GREEN:<issue>:pr<n>:<sha>:reviewed` | Checks green; PASS recorded for `<sha>`. Merge at `<sha>`. |
 | `RED:<issue>:pr<n>:<sha>` | A check outside `acceptedRed` failed. Send the failing names as a fix round. |
 | `PUSHED:<issue>:pr<n>:<sha>` | `review_started[<issue>]` is not `<sha>`: validator as GREEN, then `set` `review_started` (whole map). |
-| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes` (default 30). Verify a reported push. Act now: nudge, restart on the same branch, or ask consult to re-scope; report once, with what was done. Skip while the session reports working. |
+| `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes`. Verify a reported push. Act now: nudge, restart on the same branch, or ask consult to re-scope; report once, with what was done. Skip while the session reports working. |
 | `UNHOLD:<issue>` | `held_remove`, drop `labels.held`, add to Priority. |
 | `UNREADABLE:<issue>:<ref>` | Say so once on the issue; append it to `unreadable`. |
 | `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say what was done. |
@@ -25,7 +25,7 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 | `DIGEST:<issues>` | Unreported finished items: one digest, then `reported_add` them. |
 | `DEPS:<issue>:<n,...>` | Waits on `n`: never started or picked. |
 | `NOGATE:<n>` | Held label, no `Held:` link: consult names the blocker or unholds. |
-| `STACK:behind <n>` | `set` `last_stack_check` to now; file "Update the stack to `<version>`" unless that title is already open. |
+| `STACK:behind <n>` | `set` `last_stack_check` to now; file "Update the stack to `<version>`" unless already open. |
 | `FILL:<n>` | Start now; no hold for a day count, review, merge, owner answer or veto: `n` free slots, `PICK` lines first, else `READY` items not before `notBefore`. Never two sessions on one item, branch or file set. Nothing startable: say so in the health line. |
 | `READY:<n>` | After `FILL`: a startable task, in order. |
 
@@ -39,7 +39,7 @@ For a choice the owner may stop (park, reorder): post templates/decision-comment
 
 ## Backlog
 
-Short of startable work: label `task` on open issues with a `Done when` line, skip held, parked, owner, tracker, idea and `DEPS` items, and start them. Still short: file the next tasks from the Priority list.
+Short of startable work: label `task` on open issues with a `Done when` line, skip held, owner and `DEPS` items, and start them. Still short: file the next tasks from the Priority list.
 
 ## Launch
 

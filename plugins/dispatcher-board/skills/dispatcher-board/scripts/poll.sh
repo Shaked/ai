@@ -157,7 +157,9 @@ trap 'rm -- "$FREED"' EXIT
 jq -c '.running[]?' <<<"$S" | while read -r r; do
   i=$(jq -r .issue <<<"$r"); br=$(jq -r .branch <<<"$r"); rs=$(jq -r '.reviewed_sha // ""' <<<"$r"); st=$(jq -r .started <<<"$r")
   rv=$(jq -r --arg i "$i" '(.review_started // {})[$i] // ""' <<<"$S")
-  gh_get "$R/issues/$i" | jq -r '.labels[]?.name' | grep -Fqx -- "$OWNER_LABEL" && { echo "BLOCKED:$i"; echo "$i" >>"$FREED"; }
+  # A failed issue read blocks only this row (ERR:gh printed): it prints nothing and frees no slot.
+  IS=$(gh_get "$R/issues/$i") || continue
+  jq -r '.labels[]?.name' <<<"$IS" | grep -Fqx -- "$OWNER_LABEL" && { echo "BLOCKED:$i"; echo "$i" >>"$FREED"; }
   P=$(gh_get --paginate "$R/pulls?state=all&head=$REPO_OWNER:$br&per_page=100" | jq -sc 'add // [] | .[0] | select(.) | {n:.number,s:.state,m:.merged_at,sha:.head.sha,u:.updated_at}')
   if [ -z "$P" ]; then
     d=$(gh_try "$R/branches/$br" | jq -r '.commit.commit.committer.date // empty')

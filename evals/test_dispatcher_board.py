@@ -880,6 +880,13 @@ class FreedSlots(PollCase):
         self.running(1, (40, "feat-gone"))
         self.assertFalse([x for x in self.poll() if x.startswith("FILL")])
 
+    def test_a_row_whose_issue_read_fails_frees_nothing_even_when_its_pr_merged(self):
+        self.running(1, (22, "feat-done"))
+        del self.routes[f"{R}/issues/22"]
+        out = self.poll()
+        self.assertIn("ERR:gh repos/example/app/issues/22", out)
+        self.assertFalse([x for x in out if x.startswith(("DONE", "FILL"))])
+
 
 class PushedLine(PollCase):
     """PUSHED:<issue>:pr<n>:<sha> when checks are not done on a head whose review has not started (review_started)."""
