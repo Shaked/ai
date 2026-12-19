@@ -33,7 +33,7 @@
     },
     {
       "version": "0.1.6",
-      "summary": "Stop hook: a reply the owner asked for as JSON, CSV or TSV passes when it is only that format, and the rewrite line says a required format wins over the shape. A gh api --input body file is linted as written, so its $ and backticks are no longer skipped. A cd glued to a separator (true;cd sub) counts as a cd.",
+      "summary": "Stop hook: a reply the owner asked for as JSON, CSV or TSV passes when it is only that format; a request the owner negates ('don't reply in JSON') does not count, and the rewrite line says a required format wins over the shape. A gh api --input body file is linted as written, so its $ and backticks are no longer skipped. Command parsing: a cd glued to a separator (true;cd sub) counts as a cd, a cd inside $( ) does not hide the post, and an endpoint glued to ';' is matched.",
       "hosts": "nothing to do"
     }
   ]

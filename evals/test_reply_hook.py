@@ -428,6 +428,9 @@ class OwnerFormat(Project):
     def test_a_format_not_asked_for_is_linted(self):
         self.assertIsNotNone(self.turn("Show me the release states.", RELEASE_JSON))
         self.assertIsNotNone(self.turn("Check the json file for me.", RELEASE_JSON))
+        self.assertIsNotNone(self.turn("Don't reply in JSON, write it out.", RELEASE_JSON))
+        self.assertIsNotNone(self.turn("Never answer as JSON.", RELEASE_JSON))
+        self.assertIsNone(self.turn("Never mind. Reply in JSON.", RELEASE_JSON))
 
     def test_only_the_owners_last_message_asks_for_a_format(self):
         out = self.stop_with(row("user", ASK_JSON), row("assistant", RELEASE_JSON),
@@ -468,6 +471,14 @@ class GitHubSeparators(GitHubPosts):
 
     def test_a_quoted_separator_stays_inside_the_body(self):
         self.assertIsNotNone(self.post(gh("-f body='@owner-login ticket 26; needs you'")))
+
+    def test_a_cd_inside_command_substitution_does_not_hide_the_post(self):
+        (self.root / "reply.md").write_text("@owner-login ticket 26 needs you")
+        self.assertIsNotNone(self.post("ROOT=$(cd sub && pwd); " + gh("-F body=@reply.md")))
+
+    def test_an_endpoint_glued_to_a_separator_is_matched(self):
+        (self.root / "reply.md").write_text("@owner-login ticket 26 needs you")
+        self.assertIsNotNone(self.post("gh api -X POST -F body=@reply.md repos/example/app/issues/7/comments; echo ok"))
 
 
 if __name__ == "__main__":

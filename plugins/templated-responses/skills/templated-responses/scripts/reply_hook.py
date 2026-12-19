@@ -18,6 +18,7 @@ HANDOFF = re.compile(r"(PUSHED [0-9a-f]{7,}|BLOCKED) ")  # the last line a dispa
 STATUS = re.compile(r"are we done|what do you need from me", re.I)  # the owner's status questions, English only
 FORMAT_ASK = re.compile(r"\b(?:reply|respond|answer|output|return|write|give|send|format)\b[^\n]{0,60}?\b(?:in|as|into|to)\s+"
                         r"(?:(?:valid|plain|raw|bare)\s+)?(JSON|CSV|TSV)\b|\b(JSON|CSV|TSV)\s+only\b|\bformat\s*:\s*(JSON|CSV|TSV)\b", re.I)
+NEGATION = re.compile(r"\b(?:\w+n't|not|never|no|without)\b", re.I)
 OPENING = ("what you need to do", "nothing needed from you.")
 COMMENT = re.compile(r"/(?:issues|pulls)/(?:\d+/(?:comments|reviews)|comments/\d+)$")
 HEREDOC = re.compile(r"\$\(\s*cat\s*<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*\n?\s*\)", re.S)
@@ -106,9 +107,14 @@ def status_question(rows):
 
 
 def requested_format(rows):
-    """'JSON', 'CSV' or 'TSV' when the owner's last message asks for that exact output format, else None."""
-    match = FORMAT_ASK.search(owner_last(rows))
-    return next((word.upper() for word in match.groups() if word), None) if match else None
+    """'JSON', 'CSV' or 'TSV' when the owner's last message asks for that exact output format, else None. A request
+    negated in its own clause ("don't reply in JSON") is not a request."""
+    text = owner_last(rows)
+    for match in FORMAT_ASK.finditer(text):
+        clause = re.split(r"[.,;:!?\n]", text[:match.start()])[-1]
+        if not NEGATION.search(clause):
+            return next((word.upper() for word in match.groups() if word), None)
+    return None
 
 
 def unfence(text):
@@ -162,7 +168,8 @@ def bash_body(command, cwd):
     except ValueError:
         return None
     for i, word in enumerate(words[:-1]):
-        if word in ("cd", "pushd") or word.lstrip("(") == "cd":
+        inside_substitution = i >= 2 and words[i - 1] == "(" and words[i - 2].endswith("$")  # $(cd x && pwd) leaves the folder alone
+        if (word in ("cd", "pushd") or word.lstrip("(") == "cd") and not inside_substitution:
             return None  # the folder the post runs in is unknown
         if word != "gh" or words[i + 1] != "api":
             continue
