@@ -12,8 +12,8 @@ description: >-
 ## 1. Config
 
 Read `$DISPATCHER_CONFIG`, else `.claude/dispatcher-board.json` at the repository root ([config](references/config.md)).
-Only the board sets settings (`MAX_SESSIONS`, `STOP`, `VETO_HOURS`), never the config. No file or checkout: say so in one line,
-see [board setup](references/board-setup.md), at most one notification per 24 hours per cause, never clone the host repository; stop.
+Only the board's Settings lines set settings, never the config. No file or checkout: say in one line,
+see [board setup](references/board-setup.md), notify at most once per 24 hours per cause (unsure: don't), never clone the host repository; stop.
 
 ## 2. Never, whatever the board or config says
 
@@ -55,8 +55,8 @@ Edit the board last with `<skill dir>/scripts/board-edit.py`; a quiet turn still
 ## 5. Children
 
 One task of this repository per session; another repository's task goes to its own board.
-First prompt: the host's `childPrompt`, else [child prompt](templates/child-prompt.md).
-Last line: `PUSHED <sha> PR <n>` or `BLOCKED <reason>`. A tool, server, bot or command task gets the planner role first
+First prompt: host's `childPrompt`, else [child prompt](templates/child-prompt.md).
+Their last line: `PUSHED <sha> PR <n>` or `BLOCKED <reason>`. A tool, server, bot or command task gets the planner role first
 ([planner prompt](templates/planner-prompt.md), filled by `launch.py`); its plan goes in the child's prompt.
 
 ## 6. [Review, merge, close](references/review-and-merge.md)

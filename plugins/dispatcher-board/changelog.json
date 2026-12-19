@@ -70,6 +70,11 @@
       "version": "0.18.0",
       "summary": "Config key tracker (default: repo) holds the board, issues, comments, the NEW scan and held refs; pulls, branches, check runs, merges and deploys stay in repo. poll.sh, board-edit.py and launch.py refuse a public tracker (ERR:public-tracker). A board row for an item of another repository links there as owner/name#n. The child prompt drops Part of #n when the tracker differs from repo.",
       "hosts": "A host whose repo is public must set tracker to a private repository, or poll.sh stops with ERR:public-tracker. Otherwise nothing to do."
+    },
+    {
+      "version": "0.18.1",
+      "summary": "Wording only: SKILL.md §1 says only the board's Settings lines set settings, and a missing config is reported at most once per 24 hours per cause, not when unsure whether one went out; §5 reads Their last line.",
+      "hosts": "nothing to do"
     }
   ]
 }
