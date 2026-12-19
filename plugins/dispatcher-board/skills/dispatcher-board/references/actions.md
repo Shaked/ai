@@ -24,7 +24,7 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 | `GAP:<min>` | Health line: no poll for `<min>` minutes. |
 | `DIGEST:<issues>` | Unreported finished items: one digest, then `reported_add` them. |
 | `DEPS:<issue>:<n,...>` | Waits on `n`: never started or picked. |
-| `NOGATE:<n>` | No `Held:` link or gate `#n`: consult names blocker or unholds. |
+| `NOGATE:<n>` | Unlinked held label or unnumbered gate: consult names blocker or unholds. |
 | `STACK:behind <n>` | `set` `last_stack_check` to now; file "Update the stack to `<version>`" (installed shaked-stack version) unless already open. |
 | `FILL:<n>` | Start `n` sessions this turn: `PICK` lines, then `READY` items not before `notBefore`, then Backlog. No day count, review, merge, owner answer or veto holds a start. Never two sessions on one item, branch or file set. |
 | `READY:<n>` | After `FILL`: a startable task, in order. |
