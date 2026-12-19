@@ -557,7 +557,7 @@ class EveryListPages(unittest.TestCase):
         seen = 0
         for name in ("poll.sh", "merge-at-sha.sh"):
             for n, line in enumerate((self.SCRIPTS / name).read_text().splitlines(), 1):
-                if re.search(r'"\$R/[^"]*\?', line) and re.search(r'gh_get|gh_try|"\$GH" api', line):
+                if re.search(r'"\$[RT]/[^"]*\?', line) and re.search(r'gh_get|gh_try|"\$GH" api', line):
                     seen += 1
                     self.assertIn("--paginate", line, f"{name}:{n}")
                     self.assertIn("per_page=100", line, f"{name}:{n}")
@@ -1072,6 +1072,79 @@ class ActionRows(unittest.TestCase):
         self.assertIn('owner-updates SKILL.md, "In GitHub Actions"', row)
         owner = (PLUGIN.parent / "owner-updates/skills/owner-updates/SKILL.md").read_text()
         self.assertIn("\n## In GitHub Actions\n", owner)
+
+
+class Tracker(PollCase):
+    """The board and its issues come from tracker; pulls, branches and checks stay in repo. A public tracker stops the poll."""
+
+    def move_to(self, name):
+        for key in [k for k in self.routes if k.startswith(f"{R}/issues")]:
+            self.routes[key.replace(f"{R}/", f"repos/{name}/", 1)] = self.routes.pop(key)
+        self.routes[f"repos/{name}"] = {"full_name": name, "private": True}
+        self.config["tracker"] = name
+
+    def logged(self):
+        log = self.dir / "calls.log"
+        return [json.loads(line)[-1] for line in log.read_text().splitlines()] if log.exists() else []
+
+    def test_the_tracker_serves_the_board_and_its_issues(self):
+        self.comments("Please check the board.")
+        baseline = self.poll()
+        self.move_to("example/board")
+        (self.dir / "calls.log").unlink(missing_ok=True)
+        self.assertEqual(self.poll(), baseline)
+        paths = self.logged()
+        self.assertIn("repos/example/board/issues/7", paths)
+        self.assertIn("repos/example/board/issues?state=open&per_page=100", paths)
+        self.assertIn(f"{R}/pulls?state=all&head=example:feat-done&per_page=100", paths)
+        self.assertIn(f"{R}/commits/sha24/check-runs?per_page=100", paths)
+        self.assertFalse([p for p in paths if p.startswith(f"{R}/issues")])
+
+    def test_a_public_tracker_stops_the_poll_before_any_read(self):
+        self.move_to("example/board")
+        self.routes["repos/example/board"]["private"] = False
+        self.assertEqual(self.poll(), ["ERR:public-tracker example/board"])
+        self.assertEqual([p for p in self.logged() if "/issues" in p], [])
+
+    def test_a_public_repository_with_no_tracker_is_refused_too(self):
+        self.routes[R]["private"] = False
+        self.assertEqual(self.poll(), ["ERR:public-tracker example/app"])
+
+    def test_a_tracker_read_without_private_true_is_refused(self):
+        for value in (None, "true", 1, "missing"):
+            self.move_to("example/board")
+            if value == "missing":
+                del self.routes["repos/example/board"]["private"]
+            else:
+                self.routes["repos/example/board"]["private"] = value
+            self.assertEqual(self.poll(), ["ERR:public-tracker example/board"], value)
+
+    def test_the_repository_own_reply_is_refused_when_private_is_present_and_not_true(self):
+        for value in (None, "true", 1):
+            self.routes[R]["private"] = value
+            self.assertEqual(self.poll(), ["ERR:public-tracker example/app"], value)
+
+    def test_a_private_repository_with_no_tracker_is_unchanged(self):
+        out = self.poll()
+        self.assertFalse([line for line in out if line.startswith("ERR")])
+        self.assertFalse([p for p in self.logged() if "example/board" in p])
+
+    def test_a_failed_tracker_read_is_refused(self):
+        self.config["tracker"] = "example/missing"
+        self.assertEqual(self.poll(), ["ERR:gh repos/example/missing"])
+
+    def test_a_bad_tracker_name_is_a_config_error(self):
+        for bad in ("bad", "", 7, "../x"):
+            self.config["tracker"] = bad
+            self.assertEqual(self.poll(), ["ERR:config tracker"], bad)
+
+    def test_a_row_of_another_repository_reads_that_item(self):
+        self.routes["repos/example/other/issues/21"] = {"labels": [{"name": "owner"}], "state": "open"}
+        state = self.state()
+        state["running"][0]["repo"] = "example/other"
+        self.set_state(state)
+        self.assertIn("BLOCKED:21", self.poll())
+        self.assertIn("repos/example/other/issues/21", self.logged())
 
 
 if __name__ == "__main__":

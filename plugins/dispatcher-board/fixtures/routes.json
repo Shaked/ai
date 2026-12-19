@@ -1,6 +1,7 @@
 {
  "repos/example/app": {
-  "full_name": "example/app"
+  "full_name": "example/app",
+  "private": true
  },
  "repos/example/app/issues/7": {
   "body": "Board\n\n<!-- board-state {\"last_id\":100,\"max\":3,\"stop\":false,\"known\":[7,11],\"running\":[{\"issue\":21,\"branch\":\"feat-blocked\",\"started\":\"2020-01-01T00:00:00Z\",\"reviewed_sha\":\"\"},{\"issue\":22,\"branch\":\"feat-done\",\"started\":\"2020-01-01T00:00:00Z\",\"reviewed_sha\":\"\"},{\"issue\":23,\"branch\":\"feat-closed\",\"started\":\"2020-01-01T00:00:00Z\",\"reviewed_sha\":\"\"},{\"issue\":24,\"branch\":\"feat-green\",\"started\":\"2020-01-01T00:00:00Z\",\"reviewed_sha\":\"sha24\"},{\"issue\":25,\"branch\":\"feat-moved\",\"started\":\"2020-01-01T00:00:00Z\",\"reviewed_sha\":\"oldsha\"},{\"issue\":26,\"branch\":\"feat-red\",\"started\":\"2020-01-01T00:00:00Z\",\"reviewed_sha\":\"\"},{\"issue\":27,\"branch\":\"feat-idle\",\"started\":\"2020-01-01T00:00:00Z\",\"reviewed_sha\":\"\"}],\"held\":[{\"issue\":31,\"not_before\":\"2020-01-01T00:00:00Z\",\"deps\":[41]},{\"issue\":32,\"not_before\":\"2999-01-01T00:00:00Z\",\"deps\":[]}],\"queued\":[{\"issue\":51,\"not_before\":\"2020-01-01T00:00:00Z\"},{\"issue\":52,\"not_before\":\"2999-01-01T00:00:00Z\"}]} -->\n"

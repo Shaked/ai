@@ -1,5 +1,6 @@
 # Board setup
 
+0. Board elsewhere: tracker: a private repository.
 1. Write `.claude/dispatcher-board.json` at the repository root (keys: references/config.md). Start with `repo`, `board`, `ownerLogin`, `ownerName`, `dispatcherPrefix`, `footer` and `deploy.workflowId`.
 2. Open one issue, the board. Keep it open. Never label it as a task or close it from automation. Put the number into `board`.
 3. Body sections, in order:

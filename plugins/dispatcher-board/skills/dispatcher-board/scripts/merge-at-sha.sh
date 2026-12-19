@@ -13,7 +13,7 @@ def load_cfg():
     path = os.environ.get("DISPATCHER_CONFIG") or "./.claude/dispatcher-board.json"
     with open(path) as f:
         return json.load(f)
-KEYS = {"repo", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
+KEYS = {"repo", "tracker", "board", "ownerLogin", "ownerName", "dispatcherPrefix", "footer", "botPrefix", "botAllowed",
         "labels", "neverPick", "notBefore", "trackers", "ideas", "extraNever", "models", "childPrompt",
         "validator", "limits", "acceptedRed", "deploy", "productionCheck", "reply", "picker", "rulesDoc", "notify", "handoverTokens"}
 SUB = {"labels": {"owner", "held", "parked", "task", "epic"}, "picker": {"command"},

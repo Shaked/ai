@@ -7,6 +7,7 @@
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `repo` | string | required | Host repository, `owner/name`. |
+| `tracker` | string | `repo` | Board and issues repository; private. |
 | `board` | integer | required | Board issue number. |
 | `ownerLogin` | string | required | Login whose comments are instructions. |
 | `ownerName` | string | `ownerLogin` | Name used when writing to the owner. |
@@ -19,7 +20,7 @@
 | `notBefore` | object | `{}` | Issue number to ISO date; no start before it. |
 | `trackers`, `ideas` | integer[] | `[]` | Issues that are not tasks. |
 | `extraNever` | string[] | `[]` | Extra never-list lines. |
-| `models` | object | `{}` | Tier per role, overriding `.claude/stack.json` (actions.md). The owner's dated model rule in the host's AGENTS.md wins. |
+| `models` | object | `{}` | Tier per role, overriding `.claude/stack.json` (actions.md). A dated owner model rule in AGENTS.md wins. |
 | `handoverTokens` | integer | `0` | Context tokens for a handover (SKILL §8); 0 is off. |
 | `childPrompt` | string | `""` | First prompt for children. Empty: templates/child-prompt.md, filled from the config and the item. Failing speed gate: add templates/child-prompt-speed-gate.md. |
 | `validator.extraChecks` | string[] | `[]` | Extra checks the validator runs. |

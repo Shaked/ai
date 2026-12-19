@@ -4,7 +4,7 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 
 | Line | Meaning: action |
 |---|---|
-| `ERR:config <key>`, `ERR:no-state` | Config missing (`file`), a key missing, unknown, `allow...` or unparsable, or no valid state block. Do nothing else; tell the owner. |
+| `ERR:config <key>`, `ERR:no-state`, `ERR:public-tracker <name>` | Config missing (`file`), a key missing, unknown, `allow...` or unparsable, no valid state block, or a public tracker. Do nothing else; tell the owner. |
 | `ERR:gh <path>` | A failed repository read prints no FILL or READY; a failed owner-comment or open-list read ends the poll. Tell the owner on repeat. A failed read of one running row blocks only that row. |
 | `ERR:moved <name>` | Stop; tell the owner the new name (`?`: unknown) and to start a dispatcher there. |
 | `ID:<id>` | Owner comment newer than `last_id`: apply it; set `last_id` to the highest id. |

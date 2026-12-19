@@ -65,6 +65,11 @@
       "version": "0.17.0",
       "summary": "FILL starts at once and counts only live rows; Backlog rule; a BLOCKED row frees its slot; day and started_today are gone.",
       "hosts": "One board-edit.py edit drops day and started_today; move rows of another repository's issues to that repository's board; keep the hourly poll enabled."
+    },
+    {
+      "version": "0.18.0",
+      "summary": "Config key tracker (default: repo) holds the board, issues, comments, the NEW scan and held refs; pulls, branches, check runs, merges and deploys stay in repo. poll.sh, board-edit.py and launch.py refuse a public tracker (ERR:public-tracker). A board row for an item of another repository links there as owner/name#n. The child prompt drops Part of #n when the tracker differs from repo.",
+      "hosts": "A host whose repo is public must set tracker to a private repository, or poll.sh stops with ERR:public-tracker. Otherwise nothing to do."
     }
   ]
 }

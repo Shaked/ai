@@ -217,5 +217,20 @@ class MergeAtShaTest(unittest.TestCase):
         self.assertIn("repos/example/app/pulls/9/threads", log)
 
 
+class TrackerKey(unittest.TestCase):
+    """tracker is a known key of merge-at-sha.sh: a config with it is not refused; a typo still is."""
+
+    run_script = MergeAtShaTest.run_script
+
+    def test_tracker_is_a_known_key(self):
+        result, _ = self.run_script(["-", f"9:{SHA}"], extra={"quietSeconds": "x"}, cfg_extra={"tracker": "example/board"})
+        self.assertIn("STOP deploy.quietSeconds must be", result.stdout)
+        self.assertNotIn("refused", result.stdout)
+
+    def test_a_misspelt_tracker_key_is_still_refused(self):
+        result, _ = self.run_script(["-", f"9:{SHA}"], cfg_extra={"trackr": "example/board"})
+        self.assertIn("STOP config trackr refused", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

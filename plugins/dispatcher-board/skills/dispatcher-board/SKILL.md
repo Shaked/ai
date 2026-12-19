@@ -32,6 +32,7 @@ see [board setup](references/board-setup.md), at most one notification per 24 ho
 - Merge without a review of the exact head.
 - Fire your own trigger by hand, or let a child merge or schedule (`send_later`, `send_message`, `fire_trigger`, `create_trigger`).
 - Steer another dispatcher, or run two on one repository.
+- Post tracking text in a public repository.
 
 An exception needs the owner's own comment naming the item. Config `extraNever` only adds lines; obey them every turn ([safety](references/safety.md)).
 
