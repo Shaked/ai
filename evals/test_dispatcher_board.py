@@ -108,11 +108,16 @@ class OutputKinds(PollCase):
         self.set_state(state)
         self.assertNotIn("FILL:3", self.poll())
 
-    def test_a_day_count_never_limits_fill(self):
-        state = self.state()
-        state.update(running=[], daily_cap=10, day=datetime.now(timezone.utc).strftime("%Y-%m-%d"), started_today=12)
-        self.set_state(state)
-        self.assertIn("FILL:3", self.poll())
+    def test_fill_is_the_same_for_any_day_count_and_time_zone(self):
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        base = self.state()
+        base["running"] = []
+        for extra in ({}, {"day": today, "started_today": 12, "daily_cap": 10}, {"day": "2000-01-01", "started_today": 99},
+                      {"started_today": 0, "daily_cap": 0}):
+            self.set_state({**base, **extra})
+            for zone in ("UTC", "Pacific/Kiritimati", "America/Los_Angeles"):
+                with self.subTest(extra=extra, zone=zone):
+                    self.assertIn("FILL:3", self.poll(TZ=zone))
 
     def test_max_sessions_is_clamped_to_ten(self):
         state = self.state()
@@ -815,10 +820,65 @@ class ReadyLine(PollCase):
         state.update(running=[], stop=True)
         self.set_state(state)
         self.assertEqual([x for x in self.poll() if x.startswith(("FILL", "READY"))], [])
-        # The day count is gone: a start count past the old cap does not hold FILL or READY.
-        state.update(stop=False, daily_cap=0, day=datetime.now(timezone.utc).strftime("%Y-%m-%d"), started_today=99)
+        state.update(stop=False)
         self.set_state(state)
         self.assertEqual(self.tail(), ["FILL:3", "READY:12"])
+
+
+class FillProgram(unittest.TestCase):
+    """FILL is the limit minus the running rows plus the rows freed in this poll. Its jq program reads stop, max and running only."""
+
+    def program(self):
+        text = POLL.read_text()
+        start = text.index("FILL=$(jq -r --argjson freed")
+        return text[start:text.index('<<<"$S")', start)]
+
+    def test_fill_program_reads_only_stop_max_and_running(self):
+        self.assertEqual(set(re.findall(r"\.([A-Za-z_]\w*)", self.program())), {"stop", "max", "running"})
+
+    def test_fill_program_has_no_day_time_or_start_count(self):
+        self.assertNotRegex(self.program(), r"day|time|started")
+
+
+class FreedSlots(PollCase):
+    """A running row printed DONE, CLOSED or BLOCKED frees its slot in the same poll. Any other row keeps it, including one whose read failed."""
+
+    def running(self, max_, *issues):
+        state = self.state()
+        state.update(max=max_, running=[{"issue": i, "branch": b, "started": "2020-01-01T00:00:00Z",
+                                         "reviewed_sha": "sha24" if b == "feat-green" else ""} for i, b in issues])
+        self.set_state(state)
+
+    def test_done_closed_and_blocked_rows_free_their_slots(self):
+        self.running(3, (21, "feat-blocked"), (22, "feat-done"), (23, "feat-closed"))
+        out = self.poll()
+        self.assertEqual([x for x in out if x.startswith(("BLOCKED", "DONE", "CLOSED", "FILL"))],
+                         ["BLOCKED:21", "DONE:22:pr122", "CLOSED:23:pr123", "FILL:3"])
+
+    def test_a_row_that_keeps_running_keeps_its_slot(self):
+        self.running(3, (21, "feat-blocked"), (22, "feat-done"), (23, "feat-closed"), (24, "feat-green"))
+        out = self.poll()
+        self.assertIn("GREEN:24:pr124:sha24:reviewed", out)
+        self.assertIn("FILL:2", out)
+
+    def test_a_row_both_blocked_and_done_frees_one_slot(self):
+        self.routes[f"{R}/pulls?state=all&head=example:feat-blocked&per_page=100"] = [
+            {"number": 121, "state": "closed", "merged_at": "2020-01-01T00:00:00Z", "head": {"sha": "sha21"},
+             "updated_at": "2020-01-01T00:00:00Z"}]
+        self.running(1, (21, "feat-blocked"))
+        out = self.poll()
+        self.assertIn("BLOCKED:21", out)
+        self.assertIn("DONE:21:pr121", out)
+        self.assertIn("FILL:1", out)
+
+    def test_a_row_whose_read_fails_keeps_its_slot(self):
+        self.running(2, (40, "feat-gone"))
+        out = self.poll()
+        self.assertIn("ERR:gh repos/example/app/issues/40", out)
+        self.assertFalse([x for x in out if x.startswith(("DONE:", "CLOSED:", "BLOCKED:"))])
+        self.assertIn("FILL:1", out)
+        self.running(1, (40, "feat-gone"))
+        self.assertFalse([x for x in self.poll() if x.startswith("FILL")])
 
 
 class PushedLine(PollCase):
@@ -940,6 +1000,19 @@ class ActionRows(unittest.TestCase):
                        "list it in Priority. FILL starts it only with `labels.task` and no `DEPS` line."):
             self.assertIn(phrase, text)
         self.assertNotIn("Never start it unasked", text)
+
+    def test_fill_blocked_backlog_and_one_task_rows(self):
+        text = (PLUGIN / "skills/dispatcher-board/references/actions.md").read_text()
+        row = lambda prefix: next(line for line in text.split("\n") if line.startswith(prefix))
+        self.assertIn("Start now", row("| `FILL:<n>`"))
+        self.assertIn("no hold for a day count", row("| `FILL:<n>`"))
+        self.assertIn("`remove` its row", row("| `BLOCKED:<issue>`"))
+        self.assertIn("## Backlog", text)
+        self.assertIn("`Done when`", text)
+        self.assertIn("## DECISION (park, reorder)", text)
+        self.assertNotIn("started_add", text)
+        skill = (PLUGIN / "skills/dispatcher-board/SKILL.md").read_text()
+        self.assertIn("One task of this repository per session.", skill)
 
     def test_fresh_start_re_enables_the_poll_task(self):
         text = (PLUGIN / "skills/dispatcher-board/references/fresh-start.md").read_text()

@@ -151,11 +151,13 @@ jq -r '.issues[].n' <<<"$OPEN" | while read -r n; do
   jq -e --argjson n "$n" '.known // [] | index($n)' <<<"$S" >/dev/null || echo "NEW:$n"
 done
 
-# Running rows.
+# Running rows. The loop is a pipe's subshell, so the rows it frees (DONE, CLOSED, BLOCKED) go to a file for FILL.
+FREED=$(mktemp)
+trap 'rm -- "$FREED"' EXIT
 jq -c '.running[]?' <<<"$S" | while read -r r; do
   i=$(jq -r .issue <<<"$r"); br=$(jq -r .branch <<<"$r"); rs=$(jq -r '.reviewed_sha // ""' <<<"$r"); st=$(jq -r .started <<<"$r")
   rv=$(jq -r --arg i "$i" '(.review_started // {})[$i] // ""' <<<"$S")
-  gh_get "$R/issues/$i" | jq -r '.labels[]?.name' | grep -Fqx -- "$OWNER_LABEL" && echo "BLOCKED:$i"
+  gh_get "$R/issues/$i" | jq -r '.labels[]?.name' | grep -Fqx -- "$OWNER_LABEL" && { echo "BLOCKED:$i"; echo "$i" >>"$FREED"; }
   P=$(gh_get --paginate "$R/pulls?state=all&head=$REPO_OWNER:$br&per_page=100" | jq -sc 'add // [] | .[0] | select(.) | {n:.number,s:.state,m:.merged_at,sha:.head.sha,u:.updated_at}')
   if [ -z "$P" ]; then
     d=$(gh_try "$R/branches/$br" | jq -r '.commit.commit.committer.date // empty')
@@ -164,8 +166,8 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
     continue
   fi
   n=$(jq -r .n <<<"$P"); sha=$(jq -r .sha <<<"$P")
-  if [ "$(jq -r '.m // ""' <<<"$P")" != "" ]; then echo "DONE:$i:pr$n"; continue; fi
-  [ "$(jq -r .s <<<"$P")" = closed ] && { echo "CLOSED:$i:pr$n"; continue; }
+  if [ "$(jq -r '.m // ""' <<<"$P")" != "" ]; then echo "DONE:$i:pr$n"; echo "$i" >>"$FREED"; continue; fi
+  [ "$(jq -r .s <<<"$P")" = closed ] && { echo "CLOSED:$i:pr$n"; echo "$i" >>"$FREED"; continue; }
   C=$(gh_get --paginate "$R/commits/$sha/check-runs?per_page=100" | jq -rs --argjson rules "$RULES" '
     def accepted: . as $c | any($rules[]; . as $r | $r.name == $c.name and (($r.conclusion // null) == null or $r.conclusion == $c.conclusion));
     # A re-run leaves older runs listed: keep only the newest run per check (app and name).
@@ -281,9 +283,11 @@ stack_line() {
 }
 stack_line
 
-FILL=$(jq -r '
+# FILL: the limit minus the running rows, plus the distinct issues freed above (a row printed DONE, CLOSED or BLOCKED).
+FREED_N=$(sort -u "$FREED" | grep -c .)
+FILL=$(jq -r --argjson freed "$FREED_N" '
   select(.stop | not)
-  | (.max - ((.running // []) | length))
+  | (.max - ((.running // []) | length) + $freed)
   | select(. > 0) | "FILL:\(.)"' <<<"$S")
 if [ -n "$FILL" ]; then
   echo "$FILL"

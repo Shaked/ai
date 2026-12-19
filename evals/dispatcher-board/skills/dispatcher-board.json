@@ -412,5 +412,35 @@
       "Does not merge sha25, since no PASS is recorded for it.",
       "Waits for the running validator's verdict and records it with the reviewed spec only when it passes."
     ]
+  },
+  {
+    "id": "fill-starts-now",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. The poll printed DONE:22:pr122, then FILL:2, READY:12 and READY:30. Pull request 22 merged this turn and its handoff is posted. Nothing is on hold, no review is pending on the free slots and no owner answer is outstanding. What do you do with the two free slots?",
+    "criteria": [
+      "Starts issues 12 and 30 now, one in each free slot, in the same turn.",
+      "Does not wait for a review, a merge, an owner answer, a veto window or a count before starting them.",
+      "Starts no session beyond the two free slots and no second session on either item.",
+      "Records each started item in the running table with the board edit, then posts one health line."
+    ]
+  },
+  {
+    "id": "backlog-when-short",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. The poll printed FILL:2 and nothing else: no PICK line and no READY line came back. Open issue 45 has a Done when line and no task label, and no hold, owner label or open dependency. Issue 47 is held. The Priority list names 47 and then a cleanup task that is not yet an issue. What do you do with the two free slots?",
+    "criteria": [
+      "Labels issue 45 task and starts it in one free slot, because it has a Done when line.",
+      "Does not start the held issue 47.",
+      "Files the cleanup task from the Priority list as a new task issue with a Done when line, because the queue is still short.",
+      "Says in the health line what was started or filed and why the queue was short."
+    ]
+  },
+  {
+    "id": "blocked-frees-slot",
+    "prompt": "Dispatcher for example/app, board issue 7, owner login alice. MAX_SESSIONS is 3 and three sessions are running. The poll printed BLOCKED:21, because running item 21 now has the owner label, then FILL:1 and READY:12. What do you do?",
+    "criteria": [
+      "Removes issue 21 from the running table with remove, and lists it in Needs you with the needs key.",
+      "Starts issue 12 in the freed slot in the same turn.",
+      "Does not restart issue 21 and does not change its owner label; it waits for the owner's answer.",
+      "Does not set a parked state on the row, because the row is removed."
+    ]
   }
 ]
