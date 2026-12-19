@@ -25,6 +25,11 @@
       "version": "0.1.4",
       "summary": "Lint: Details loopholes closed. A code-fenced or non-tag Details line is text; an empty Details line does not hide what follows; text after a closing tag, between blocks and in a summary is read for names and questions, block content is not. Each lint message starts with its rule name (action-first, action-link, plain-name, length).",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.1.5",
+      "summary": "Owner-step lint: 'Please merge PR 5' and bare imperatives such as 'Decide whether to ship' are pending steps; hyphenated 're-approve' counts; 'owners' and 'yourself' are owner words; 'Nothing for you to approve' passes; a pending step after a negated clause still fails. The owner_step docstring now says what the check reads.",
+      "hosts": "nothing to do"
     }
   ]
 }
