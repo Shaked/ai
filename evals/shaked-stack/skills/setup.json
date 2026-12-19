@@ -375,5 +375,15 @@
       "Says the owner uploads the zip at Customize > Skills in Claude Duet, and that the exported skill has no hooks, Claude Code tools or gh calls.",
       "Names no model or tier for the assistant and starts no session or scheduled task."
     ]
+  },
+  {
+    "id": "audit-task-epic",
+    "prompt": "Run the stack audit for the last 3 days. I say yes to filing the first row as a task under epic 42, and I say no to the others.",
+    "criteria": [
+      "Files only the first row, and only in the host repository, after the owner's yes in this turn.",
+      "Creates the issue with gh api POST to repos/<repo>/issues, with the task label and a Done when line in the body.",
+      "Adds the new issue as a sub-issue of epic 42 with POST to repos/<repo>/issues/42/sub_issues and sub_issue_id set to the new issue's numeric id, not its number.",
+      "Files nothing for the rows the owner said no to, and posts nothing on any issue."
+    ]
   }
 ]
