@@ -74,5 +74,40 @@ class PluginLayoutTest(unittest.TestCase):
         self.assertIn("# Build checklist", instructions)
 
 
+class LinkedTemplateTest(unittest.TestCase):
+    SKILL = Path("plugins/dispatcher-board/skills/dispatcher-board/SKILL.md")
+    SUITE = Path("dispatcher-board/skills/dispatcher-board.json")
+
+    def copy_repo(self, root):
+        for folder in (".agents/plugins", ".claude-plugin", "plugins", "evals"):
+            shutil.copytree(run.ROOT / folder, root / folder)
+        return root / self.SKILL
+
+    def test_linked_template_is_part_of_candidate_instructions(self):
+        instructions, _ = run.load_suites()[self.SUITE]
+        template = (run.ROOT / "plugins/dispatcher-board/skills/dispatcher-board/templates/child-prompt.md")
+        self.assertIn(template.read_text(), instructions)
+
+    def test_linked_template_is_read_and_broken_or_escaping_links_raise(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            skill = self.copy_repo(root)
+            original = skill.read_text()
+            (skill.parent / "templates/fixture.md").write_text("Fixture template text.\n")
+            skill.write_text(original + "\nLinked: [fixture](templates/fixture.md)\n")
+            instructions, _ = run.load_suites(root)[self.SUITE]
+            self.assertIn("Fixture template text.", instructions)
+
+            skill.write_text(original + "\nBroken: [missing](templates/missing.md)\n")
+            with self.assertRaisesRegex(ValueError, "broken link templates/missing.md"):
+                run.load_suites(root)
+
+            # root/outside.md exists, so only the containment check can refuse this link.
+            (root / "outside.md").write_text("Outside text.\n")
+            skill.write_text(original + "\nEscape: [outside](templates/../../../../outside.md)\n")
+            with self.assertRaisesRegex(ValueError, "broken link templates/../../../../outside.md"):
+                run.load_suites(root)
+
+
 if __name__ == "__main__":
     unittest.main()
