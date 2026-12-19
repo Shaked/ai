@@ -897,6 +897,15 @@ class SharedReads(PollCase):
         self.assertIn(f"ERR:gh {R}/issues/7/comments?per_page=100", out)
         self.assertEqual([x for x in out if x.startswith(("FILL", "DONE", "READY", "GREEN", "NEW", "UNHOLD"))], [])
 
+    def test_failed_repository_read_prints_no_fill_or_ready(self):
+        state = self.state()
+        state["running"] = []
+        self.set_state(state)
+        del self.routes[R]
+        out = self.poll()
+        self.assertIn(f"ERR:gh {R}", out)
+        self.assertEqual([x for x in out if x.startswith(("FILL", "READY"))], [])
+
     def test_failed_open_list_read_ends_the_poll(self):
         del self.routes[f"{R}/issues?state=open&per_page=100"]
         out = self.poll()

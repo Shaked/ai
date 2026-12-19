@@ -73,6 +73,7 @@ elif grep -Eqi 'renamed or transferred|moved permanently|(^|[^0-9])301([^0-9]|$)
   echo "ERR:moved ?"; exit 0
 else
   echo "ERR:gh $R" >&3
+  REPO_FAILED=1  # the poll goes on, but prints no FILL or READY
 fi
 
 prefix_re() {
@@ -294,7 +295,7 @@ FILL=$(jq -r --argjson freed "$FREED_N" '
   select(.stop | not)
   | (.max - ((.running // []) | length) + $freed)
   | select(. > 0) | "FILL:\(.)"' <<<"$S")
-if [ -n "$FILL" ]; then
+if [ -n "$FILL" ] && [ -z "${REPO_FAILED:-}" ]; then
   echo "$FILL"
   if [ -n "$PICKER" ]; then
     timeout 120 bash -c "$PICKER" </dev/null 2>/dev/null | grep -E '^(PICK|EMPTY) slot [0-9]+:'

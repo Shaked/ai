@@ -58,7 +58,7 @@
     },
     {
       "version": "0.17.0",
-      "summary": "FILL is the parallel limit minus running rows, plus each row printed DONE, CLOSED or BLOCKED in that poll; no day, time or start count enters it. A failed read of a running row blocks only that row; a failed owner-comment or open-list read ends the poll. BLOCKED removes the row and lists it in Needs you. FILL starts now; a short queue takes task-labelled issues (Backlog). board-edit.py drops day, started_today and daily_cap on every edit and ignores started_add.",
+      "summary": "FILL is the parallel limit minus running rows, plus each row printed DONE, CLOSED or BLOCKED in that poll; no day, time or start count enters it. A failed read of a running row blocks only that row; a failed repository read prints no FILL or READY; a failed owner-comment or open-list read ends the poll. BLOCKED removes the row and lists it in Needs you. FILL starts now; a short queue takes task-labelled issues (Backlog). board-edit.py drops day, started_today and daily_cap on every edit and ignores started_add.",
       "hosts": "nothing to do: the next board edit drops the day count from the board state"
     }
   ]
