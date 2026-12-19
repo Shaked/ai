@@ -562,7 +562,11 @@ def requires(args):
     plugins, skills = got
     home, here = os.path.expanduser("~"), os.getcwd()
     deps = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"), "ai-deps", ".state")
-    roots = [os.path.join(b, d) for b in (home, here) for d in (".claude", ".codex", ".agents")] + [os.path.join(deps, r) for r in RUNTIMES] + (args.root or [])
+    if args.installed is None:
+        roots = [os.path.join(b, d) for b in (home, here) for d in (".claude", ".codex", ".agents")] + [os.path.join(deps, r) for r in RUNTIMES]
+    else:  # the report given with the names stands in for the Claude Code folders
+        roots = [os.path.join(b, d) for b in (home, here) for d in (".codex", ".agents")]
+    roots += args.root or []
     installed = set(args.installed or ())
     gone = [p for p in plugins if not has_plugin(p, roots, installed)]
     gone += [f"{g}:{n}" for g, n in skills if g not in gone and not has_skill(g, n, roots, installed)]
@@ -1169,7 +1173,7 @@ def main(argv=None):
         if name == "requires":
             s.add_argument("--stack", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../stack.json"))
             s.add_argument("--root", action="append", help="another folder to look in, added to the user and project .claude, .codex, .agents and the ai-deps .state folders")
-            s.add_argument("--installed", nargs="*", help="names the runtime or the owner reported, as name or set:name")
+            s.add_argument("--installed", nargs="*", help="names the runtime or the owner reported, as name or set:name; with it only the .codex and .agents folders are scanned")
             continue
         s.add_argument("--path", default=".claude/stack.json")
         if name == "init":

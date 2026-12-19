@@ -40,6 +40,11 @@
       "version": "0.8.0",
       "summary": "set repo changes the repository in stack.json and in the dispatcher board config; init and set repo print one APPS line (repo, board, members, stackVersion) for the apps list.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.8.1",
+      "summary": "requires with --installed scans only that list and the .codex and .agents folders, so a Claude Code install no longer satisfies a Codex check.",
+      "hosts": "nothing to do"
     }
   ]
 }
