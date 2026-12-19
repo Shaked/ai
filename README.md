@@ -183,7 +183,7 @@ codex plugin add metrics@shaked-plugins
 
 ## PR Workflow
 
-[PR Workflow](plugins/pr-workflow/skills/pr-workflow/SKILL.md) is the order of work for an agent that changes a GitHub repository: scope, branch, commit, pull request, then read the checks. Its helper `agent-pr.sh` (`repo`, `branch`, `push`, `pr`, `checks`) calls the GitHub REST API through `gh api`, so it works in shallow clones and where GraphQL is blocked. It never merges and never runs a workflow. The repository comes from `AGENT_PR_REPO`, else `repo` in `.claude/stack.json`, else the `origin` remote. It needs `git`, `gh` and `python3`; a project keeps its own extras in a wrapper that calls the helper.
+[PR Workflow](plugins/pr-workflow/skills/pr-workflow/SKILL.md) is the order of work for an agent that changes a GitHub repository, from scope and branch to checks; its helper `agent-pr.sh` and its settings are in that file.
 
 **Claude Code**
 
