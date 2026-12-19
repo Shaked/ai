@@ -25,5 +25,19 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "mcp__Neon",
+      "mcp__claude_ai_Neon",
+      "Bash(psql *)",
+      "Bash(pg_dump *)",
+      "Bash(pg_restore *)",
+      "Bash(pgcli *)",
+      "Bash(mysql *)",
+      "Bash(neonctl *)",
+      "Bash(fly postgres *)",
+      "Bash(flyctl postgres *)"
+    ]
   }
 }
