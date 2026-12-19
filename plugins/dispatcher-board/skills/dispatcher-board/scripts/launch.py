@@ -9,6 +9,7 @@ Refusals print one fixed line, ERR:<reason>, and exit 1. Errors never echo a typ
 """
 
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -111,6 +112,16 @@ def board_state(repo, board):
     except ValueError:
         return None
     return state if isinstance(state, dict) else None
+
+
+def board_max(state):
+    """The board's max as poll.sh clamps it: 5 when absent (null or false too), else a whole number from 1 to 10. None when not a number."""
+    value = state.get("max")
+    if value is None or value is False:
+        return 5
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return min(10, max(1, math.floor(value)))
 
 
 def never_list(extra):
@@ -265,6 +276,14 @@ def main(argv):
         "clone_path": os.getcwd(), "pr": pr_number, "sha": head, "never_list": never_list(extra),
         "extra_never": " ".join(extra), "pr_counts": pr_counts_command(branch),
     }
+    if role == "planner":  # the session cap has one source: the board state's max
+        state = board_state(tracker, board)
+        if state is None:
+            refuse("board state")
+        cap = board_max(state)
+        if cap is None:
+            refuse("board max")
+        values["max"] = str(cap)
     prompt = cfg.get("childPrompt") if role == "child" else None
     if not isinstance(prompt, str) or not prompt:
         prompt = (SKILL / TEMPLATES[role]).read_text()

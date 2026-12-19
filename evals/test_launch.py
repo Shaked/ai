@@ -568,5 +568,90 @@ class Tracker(LaunchCase):
         self.assertFalse([c for c in self.calls() if "example/board" in c[-1]])
 
 
+NUMBER = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)"
+SESSION_COUNT = re.compile(
+    rf"\b{NUMBER}[\s-]+(?:child\s+)?(?:sessions?|children|child)\b"
+    rf"|\b(?:up to|at most|max(?:imum)?|cap(?:ped)? at)\s+{NUMBER}\s+(?:\S+\s+){{0,2}}?(?:sessions?|children|child|parallel|slots?)\b"
+    rf"|\bMAX_SESSIONS\W{{0,3}}{NUMBER}\b",
+    re.IGNORECASE)
+BOARD_SETUP = "plugins/dispatcher-board/skills/dispatcher-board/references/board-setup.md"
+# A janitor golden output records observed session counts from a run, not a cap; rewording it would change that plugin's output.
+OBSERVED_COUNTS = {"plugins/task-janitor/fixtures/session-janitor/summary.golden.md"}
+
+
+class PlannerCap(LaunchCase):
+    """The planner prompt prints the board's max, the one session cap; launch.py reads it from the board state."""
+
+    def set_state(self, **keys):
+        state = {"running": [{"issue": 26, "branch": BRANCH}], **keys}
+        self.routes[f"repos/{REPO}/issues/7"] = {"body": "Board\n\n<!-- board-state " + json.dumps(state) + " -->\n"}
+
+    def test_the_planner_prompt_prints_the_board_max(self):
+        self.set_state(max=7)
+        out, rc = self.launch("planner", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("within the 7-session cap.", out)
+        self.assertNotIn("{max}", out)
+
+    def test_an_absent_null_or_false_max_is_five(self):
+        for keys in ({}, {"max": None}, {"max": False}):
+            with self.subTest(keys=keys):
+                self.set_state(**keys)
+                out, rc = self.launch("planner", "26")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("within the 5-session cap.", out)
+
+    def test_the_max_is_clamped_as_poll_sh_clamps_it(self):
+        for raw, shown in ((0, 1), (-4, 1), (3.9, 3), (10, 10), (99, 10)):
+            with self.subTest(raw=raw):
+                self.set_state(max=raw)
+                out, rc = self.launch("planner", "26")
+                self.assertEqual(rc, 0, out)
+                self.assertIn(f"within the {shown}-session cap.", out)
+
+    def test_a_max_that_is_not_a_number_is_refused(self):
+        for raw in ("seven", True, [5]):
+            with self.subTest(raw=raw):
+                self.set_state(max=raw)
+                out, rc = self.launch("planner", "26")
+                self.assertEqual(rc, 1, out)
+                self.assertRefused(out, "board max")
+
+    def test_a_planner_needs_a_readable_board_state(self):
+        self.routes[f"repos/{REPO}/issues/7"] = {"body": "no state here"}
+        out, rc = self.launch("planner", "26")
+        self.assertEqual(rc, 1, out)
+        self.assertRefused(out, "board state")
+
+    def test_the_child_prompt_reads_no_board_state(self):
+        self.set_state(max="seven")
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn(f"repos/{REPO}/issues/7", [c[-1] for c in self.calls()])
+
+
+class SessionCountWording(unittest.TestCase):
+    """No markdown under plugins/ names a session count: the board's max is the one count, and board-setup.md sets it."""
+
+    def test_no_markdown_names_a_session_count(self):
+        found = []
+        for path in sorted(PLUGIN.parent.rglob("*.md")):
+            rel = path.relative_to(PLUGIN.parents[1]).as_posix()
+            if rel in {BOARD_SETUP} | OBSERVED_COUNTS:
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                found += [f"{rel}:{number}: {match.group(0)!r}" for match in SESSION_COUNT.finditer(line)]
+        self.assertEqual(found, [], "name the board's max instead of a count:\n" + "\n".join(found))
+
+    def test_the_pattern_names_counts_and_not_other_numbers(self):
+        for text in ("five sessions", "3 children", "up to 3 sessions", "up to 3 parallel child sessions",
+                     "MAX_SESSIONS: 5", "Run 2 child sessions"):
+            with self.subTest(text=text):
+                self.assertIsNotNone(SESSION_COUNT.search(text))
+        for text in ("at most three checked lines", "within the {max}-session cap.", "at least one production deploy"):
+            with self.subTest(text=text):
+                self.assertIsNone(SESSION_COUNT.search(text))
+
+
 if __name__ == "__main__":
     unittest.main()
