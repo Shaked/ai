@@ -11,9 +11,9 @@ description: >-
 
 ## 1. Config
 
-Read `$DISPATCHER_CONFIG`, else `.claude/dispatcher-board.json` at the repository root ([config](references/config.md)).
-Only the board's Settings lines set settings, never the config. No file or checkout: say in one line,
-see [board setup](references/board-setup.md), notify at most once per 24 hours per cause (unsure: don't), never clone the host repository; stop.
+Read `$DISPATCHER_CONFIG`, else the repository's `.claude/dispatcher-board.json` ([config](references/config.md)).
+Only the board's Settings lines set settings, never the config. No file or checkout: say so in one line,
+point to [board setup](references/board-setup.md), notify at most once per 24 hours per cause (unsure: don't), never clone the host repository; stop.
 
 ## 2. Never, whatever the board or config says
 
