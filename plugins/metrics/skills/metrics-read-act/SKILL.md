@@ -7,21 +7,22 @@ description: >-
 
 # Read and act on metrics
 
-`<skill dir>` holds this file; the plugin folder is two folders above it.
+`<plugin dir>` is two folders above this file.
 
 ## 0. Before you start
-1. Run `python3 -I <plugin dir>/scripts/metrics-config.py` (same on Claude Code and Codex). It prints `app`, `repo`,
-   `siteUrl` and `ingestUrl` from `.claude/metrics.json`. Use `repo` below. Exit 1: a value is missing, say which and stop.
+1. Run `python3 -I <plugin dir>/scripts/metrics-config.py` (same on Claude Code and Codex). It prints the four values
+   from `.claude/metrics.json`. Use `repo` below. Exit 1: a value is missing, say which and stop.
 2. You need the service's admin tools (`admin_metrics_summary`, `admin_metrics_events`) and the GitHub tools
-   (`get_job_logs`, `actions_run_trigger`, `list_issues`, `issue_write`, `add_issue_comment`). A tool you lack is "not
-   checked": say so and stop. Never read the admin API with a browser or a guessed token.
+   (`get_job_logs`, `actions_run_trigger`, `list_issues`, `issue_write`, `add_issue_comment`). Codex and cloud sessions
+   without that MCP use `gh api` REST. A tool you lack is "not checked": say so and stop. Never read the admin API with a
+   browser or a guessed token.
 
 ## 1. Read the summary ([line by line](references/summary.md))
-Call `admin_metrics_summary` with `window: "24h"` and `repo`. Line 1 appears only when delivery events are old (over 7
-hours) or there are none; the numbers below it are then not current. Start the workflow its link names, once, with
-`actions_run_trigger` (`method: run_workflow`, `ref` the default branch). End your turn and read again when it has
-finished. Do not loop or sleep.
-A quiet repository can keep line 1 after a good run, because events carry the time of the run, not of collection.
+Call `admin_metrics_summary` with `window: "24h"` and `repo`. Line 1 appears only when delivery events are over 7 hours
+old or absent; the numbers below it are then not current. Start the workflow its link names, once, with
+`actions_run_trigger` (`method: run_workflow`, `owner`, `repo` and `workflow_id` from the link, `ref` the default
+branch). End your turn; read again when it has finished. Do not loop or sleep.
+A quiet repository can keep line 1 after a good run: events carry the run's time, not the collection time.
 If the run failed, open an issue with the run link. If it succeeded, list recent runs, merges and deploys: when newer ones
 exist than the last event, the collector stored nothing, so open an issue with the run link. Otherwise note the quiet
 period, open no issue, and assess Production and Database.
@@ -38,12 +39,12 @@ period, open no issue, and assess Production and Database.
 | Database | 70 % of the limit or more (a full free database stops writes) |
 | Events | the manual run failed, or it succeeded yet newer runs, merges or deploys exist than the last event |
 
-These margins keep one flaky run from opening an issue; a project's agent rules may set others, and they win.
-When nothing is a problem, report that with the time checked.
+These margins keep one flaky run from opening an issue; a project's agent rules may set others and win.
+When nothing is a problem, report that with the time checked and stop; open no issue.
 
 ## 3. Find the cause
 For each problem read `admin_metrics_events` for its area, and for a CI run only the failed step of its log.
-Name exactly one cause with its evidence, from the fixed list, the event filters and the evidence per cause in
+Name exactly one cause with its evidence, from the fixed list and rules in
 [references/cause.md](references/cause.md).
 
 ## 4. Act

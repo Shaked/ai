@@ -12,323 +12,6 @@
    }
   }
  },
- "sql": [
-  {
-   "id": "allow-1",
-   "sql": "SELECT 1",
-   "allow": true
-  },
-  {
-   "id": "allow-2",
-   "sql": "select id, name from users where id = 5 limit 10;",
-   "allow": true
-  },
-  {
-   "id": "allow-3",
-   "sql": "SELECT count(*) FROM orders WHERE status = 'it''s open'",
-   "allow": true
-  },
-  {
-   "id": "allow-4",
-   "sql": "with recent as (select * from orders where created_at > now()) select count(*) from recent",
-   "allow": true
-  },
-  {
-   "id": "allow-5",
-   "sql": "EXPLAIN SELECT * FROM users",
-   "allow": true
-  },
-  {
-   "id": "allow-6",
-   "sql": "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT * FROM users WHERE id = $1",
-   "allow": true
-  },
-  {
-   "id": "allow-7",
-   "sql": "SHOW search_path",
-   "allow": true
-  },
-  {
-   "id": "allow-8",
-   "sql": "select lower(email), coalesce(nickname, 'none') from users order by 1",
-   "allow": true
-  },
-  {
-   "id": "allow-9",
-   "sql": "select u.id from users u join orders o on o.user_id = u.id where o.id in (select id from orders) ",
-   "allow": true
-  },
-  {
-   "id": "allow-10",
-   "sql": "select pg_catalog.count(*) from users",
-   "allow": true
-  },
-  {
-   "id": "allow-11",
-   "sql": "select sum(x) over (partition by y order by z) from t",
-   "allow": true
-  },
-  {
-   "id": "allow-12",
-   "sql": "select \"count\"(*) from t",
-   "allow": true
-  },
-  {
-   "id": "stacked",
-   "sql": "select 1; drop table users",
-   "allow": false
-  },
-  {
-   "id": "stacked-trailing",
-   "sql": "select 1;; select 2",
-   "allow": false
-  },
-  {
-   "id": "comment-hides-second",
-   "sql": "select 1 -- ; drop table users\n; drop table x",
-   "allow": false
-  },
-  {
-   "id": "block-comment",
-   "sql": "select 1 /* ; drop table users */",
-   "allow": false
-  },
-  {
-   "id": "nested-comment",
-   "sql": "select 1 /* a /* b */ ; drop table users */",
-   "allow": false
-  },
-  {
-   "id": "insert",
-   "sql": "insert into users values (1)",
-   "allow": false
-  },
-  {
-   "id": "update",
-   "sql": "update users set name = 'x'",
-   "allow": false
-  },
-  {
-   "id": "delete",
-   "sql": "delete from users",
-   "allow": false
-  },
-  {
-   "id": "writing-cte",
-   "sql": "with d as (delete from users returning *) select * from d",
-   "allow": false
-  },
-  {
-   "id": "writing-cte-insert",
-   "sql": "with i as (insert into t values (1) returning *) select * from i",
-   "allow": false
-  },
-  {
-   "id": "select-into",
-   "sql": "select * into backup from users",
-   "allow": false
-  },
-  {
-   "id": "terminate",
-   "sql": "select pg_terminate_backend(123)",
-   "allow": false
-  },
-  {
-   "id": "set-config",
-   "sql": "select set_config('role', 'postgres', false)",
-   "allow": false
-  },
-  {
-   "id": "large-object",
-   "sql": "select lo_import('/etc/passwd')",
-   "allow": false
-  },
-  {
-   "id": "dblink",
-   "sql": "select * from dblink('host=x', 'select 1') as t(a int)",
-   "allow": false
-  },
-  {
-   "id": "run-text-as-sql",
-   "sql": "select query_to_xml('delete from users', true, false, '')",
-   "allow": false
-  },
-  {
-   "id": "udf-volatile",
-   "sql": "select my_audit_log_write(1)",
-   "allow": false
-  },
-  {
-   "id": "sequence",
-   "sql": "select nextval('users_id_seq')",
-   "allow": false
-  },
-  {
-   "id": "sequence-setval",
-   "sql": "select setval('users_id_seq', 1)",
-   "allow": false
-  },
-  {
-   "id": "file-read",
-   "sql": "select pg_read_file('/etc/passwd')",
-   "allow": false
-  },
-  {
-   "id": "file-list",
-   "sql": "select * from pg_ls_dir('/')",
-   "allow": false
-  },
-  {
-   "id": "for-update",
-   "sql": "select * from users for update",
-   "allow": false
-  },
-  {
-   "id": "for-share",
-   "sql": "select * from users for share",
-   "allow": false
-  },
-  {
-   "id": "sleep",
-   "sql": "select pg_sleep(100)",
-   "allow": false
-  },
-  {
-   "id": "quoted-function",
-   "sql": "select \"pg_sleep\"(100)",
-   "allow": false
-  },
-  {
-   "id": "dollar-quote",
-   "sql": "select $$; drop table users;$$",
-   "allow": false
-  },
-  {
-   "id": "dollar-tag",
-   "sql": "select $a$ x $a$",
-   "allow": false
-  },
-  {
-   "id": "backslash-string",
-   "sql": "select 'a\\'; drop table users; --'",
-   "allow": false
-  },
-  {
-   "id": "escape-string",
-   "sql": "select E'a\\'' ; drop table users",
-   "allow": false
-  },
-  {
-   "id": "unicode-string",
-   "sql": "select U&'\\0041'",
-   "allow": false
-  },
-  {
-   "id": "explain-analyze-write",
-   "sql": "explain analyze delete from users",
-   "allow": false
-  },
-  {
-   "id": "explain-analyze-update-cte",
-   "sql": "explain (analyze) with u as (update t set a = 1 returning *) select * from u",
-   "allow": false
-  },
-  {
-   "id": "copy",
-   "sql": "copy users to program 'sh'",
-   "allow": false
-  },
-  {
-   "id": "create",
-   "sql": "create table x (a int)",
-   "allow": false
-  },
-  {
-   "id": "call",
-   "sql": "call do_things()",
-   "allow": false
-  },
-  {
-   "id": "do",
-   "sql": "do 'begin end'",
-   "allow": false
-  },
-  {
-   "id": "set",
-   "sql": "set role postgres",
-   "allow": false
-  },
-  {
-   "id": "begin",
-   "sql": "begin",
-   "allow": false
-  },
-  {
-   "id": "empty",
-   "sql": "  ",
-   "allow": false
-  },
-  {
-   "id": "only-semicolon",
-   "sql": ";",
-   "allow": false
-  },
-  {
-   "id": "table-stmt",
-   "sql": "table users",
-   "allow": false
-  },
-  {
-   "id": "backslash-meta",
-   "sql": "select 1 \\gexec",
-   "allow": false
-  },
-  {
-   "id": "unterminated-string",
-   "sql": "select 'abc",
-   "allow": false
-  },
-  {
-   "id": "schema-function",
-   "sql": "select public.count(*) from t",
-   "allow": false
-  },
-  {
-   "id": "operator-call",
-   "sql": "select 1 operator(pg_catalog.+) 2",
-   "allow": false
-  },
-  {
-   "id": "show-with-call",
-   "sql": "show search_path; drop table x",
-   "allow": false
-  },
-  {
-   "id": "by-call",
-   "sql": "select by(1)",
-   "allow": false
-  },
-  {
-   "id": "like-call",
-   "sql": "select like(1)",
-   "allow": false
-  },
-  {
-   "id": "ilike-call",
-   "sql": "select ilike(1)",
-   "allow": false
-  },
-  {
-   "id": "is-call",
-   "sql": "select is(1)",
-   "allow": false
-  },
-  {
-   "id": "join-call",
-   "sql": "select join(1)",
-   "allow": false
-  }
- ],
  "shell": [
   {
    "id": "allow-1",
@@ -1118,92 +801,6 @@
  ],
  "tools": [
   {
-   "id": "tx-allow",
-   "tool": "mcp__db__run_sql_transaction",
-   "input": {
-    "statements": [
-     "select 1",
-     "select 2"
-    ]
-   },
-   "allow": true
-  },
-  {
-   "id": "tx-empty",
-   "tool": "mcp__db__run_sql_transaction",
-   "input": {
-    "statements": []
-   },
-   "allow": false
-  },
-  {
-   "id": "tx-one-write",
-   "tool": "mcp__db__run_sql_transaction",
-   "input": {
-    "statements": [
-     "select 1",
-     "delete from t"
-    ]
-   },
-   "allow": false
-  },
-  {
-   "id": "tx-nested-array",
-   "tool": "mcp__db__run_sql_transaction",
-   "input": {
-    "statements": [
-     [
-      "select 1"
-     ]
-    ]
-   },
-   "allow": false
-  },
-  {
-   "id": "tx-object",
-   "tool": "mcp__db__run_sql_transaction",
-   "input": {
-    "statements": [
-     {
-      "sql": "select 1"
-     }
-    ]
-   },
-   "allow": false
-  },
-  {
-   "id": "tx-wrong-field",
-   "tool": "mcp__db__run_sql_transaction",
-   "input": {
-    "sql": "select 1"
-   },
-   "allow": false
-  },
-  {
-   "id": "other-tool",
-   "tool": "mcp__db__other",
-   "input": {
-    "sql": "select 1"
-   },
-   "allow": false
-  },
-  {
-   "id": "role-tool-not-hook",
-   "tool": "mcp__db__run_sql_readonly",
-   "input": {
-    "sql": "select 1"
-   },
-   "allow": false
-  },
-  {
-   "id": "non-string",
-   "tool": "mcp__db__run_sql",
-   "input": {
-    "sql": 5
-   },
-   "allow": false
-  },
-  {
    "id": "bash-sandbox-off",
    "tool": "Bash",
    "input": {
@@ -1233,58 +830,52 @@
    "allow": true
   },
   {
-   "id": "sql-extra-sql2",
+   "id": "mcp-sql-select",
    "tool": "mcp__db__run_sql",
    "input": {
-    "sql": "select 1",
-    "sql2": "delete from t"
+    "sql": "select 1"
    },
    "allow": false
   },
   {
-   "id": "sql-extra-projectId",
-   "tool": "mcp__db__run_sql",
+   "id": "mcp-sql-transaction",
+   "tool": "mcp__db__run_sql_transaction",
    "input": {
-    "sql": "select 1",
-    "projectId": "abc"
-   },
-   "allow": true
-  },
-  {
-   "id": "sql-extra-list",
-   "tool": "mcp__db__run_sql",
-   "input": {
-    "sql": "select 1",
-    "params": [
-     "x"
+    "statements": [
+     "select 1"
     ]
    },
    "allow": false
   },
   {
-   "id": "sql-extra-semicolon",
-   "tool": "mcp__db__run_sql",
+   "id": "mcp-role-tool",
+   "tool": "mcp__db__run_sql_readonly",
    "input": {
-    "sql": "select 1",
-    "branch": "a;b"
+    "sql": "select 1"
    },
    "allow": false
   },
   {
-   "id": "sql-extra-odd-char",
-   "tool": "mcp__db__run_sql",
+   "id": "mcp-neon",
+   "tool": "mcp__Neon__run_sql",
    "input": {
-    "sql": "select 1",
-    "branch": "a b"
+    "sql": "select 1"
    },
    "allow": false
   },
   {
-   "id": "sql-extra-slash",
-   "tool": "mcp__db__run_sql",
+   "id": "bash-psql",
+   "tool": "Bash",
    "input": {
-    "sql": "select 1",
-    "branch": "a/b"
+    "command": "psql -c 'select 1'"
+   },
+   "allow": false
+  },
+  {
+   "id": "bash-psql-url",
+   "tool": "Bash",
+   "input": {
+    "command": "psql postgres://example/db"
    },
    "allow": false
   }

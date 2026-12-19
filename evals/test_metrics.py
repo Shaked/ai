@@ -22,6 +22,7 @@ def load(name):
 
 config = load("metrics-config")
 finding = load("finding-check")
+GOOD = json.loads((FIXTURES / "config" / "good-2.json").read_text())
 
 
 def run(module, argv, **kwargs):
@@ -41,6 +42,11 @@ class Project(unittest.TestCase):
 
     def put(self, name, text):
         (self.root / ".claude" / name).write_text(text)
+
+    def write(self, data):
+        path = self.root / "named.json"
+        path.write_text(json.dumps(data))
+        return str(path)
 
 
 class Config(Project):
@@ -116,6 +122,38 @@ class Config(Project):
         self.assertEqual(code, 2)
         self.assertIn("does not exist", err)
 
+    def test_repo_must_be_owner_slash_name(self):
+        for repo in ("../..", "acme/..", "acme/.", "acme_x/app", "acme/app/x", "acme/app\n"):
+            with self.subTest(repo=repo):
+                code, out, _ = run(config, ["--config", self.write({**GOOD, "repo": repo})])
+                self.assertEqual(code, 2, out)
+
+    def test_urls_need_a_host_and_no_user_name(self):
+        for url in ("https://", "https://u:SECRET@sample-app.example.com", "https://sample-app.example.com@evil.example",
+                    "https://[SECRET]", "https://a[SECRET]", "https://h:SECRET", "https://[::1]:SECRET"):
+            with self.subTest(url=url):
+                code, _, err = run(config, ["--config", self.write({**GOOD, "siteUrl": url})])
+                self.assertEqual(code, 2)
+                self.assertNotIn("SECRET", err)
+
+    def test_values_are_one_line(self):
+        code, out, err = run(config, ["--config", self.write({**GOOD, "app": "Sample\nrepo: evil/x"})])
+        self.assertEqual(code, 2)
+        self.assertNotIn("repo: evil", out)
+        self.assertIn("one line", err)
+
+    def test_stack_repo_with_a_newline_is_ignored(self):
+        self.put("metrics.json", (FIXTURES / "config" / "good-1.json").read_text())
+        self.put("stack.json", json.dumps({"repo": "acme/sample-app\nrepo: evil/x"}))
+        code, out, _ = run(config, [], cwd=self.root, env={})
+        self.assertEqual(code, 1)
+        self.assertNotIn("evil", out)
+
+    def test_unknown_key_is_refused(self):
+        code, _, err = run(config, ["--config", self.write({**GOOD, "siteURL": "https://sample-app.example.com"})])
+        self.assertEqual(code, 2)
+        self.assertIn('"siteURL" in', err)
+
 
 class Finding(unittest.TestCase):
     def rules(self, name):
@@ -152,8 +190,46 @@ class Finding(unittest.TestCase):
         self.assertEqual(run(finding, [])[0], 2)
         self.assertEqual(run(finding, ["missing.md"])[0], 2)
 
+    def test_unknown_cause_needs_evidence(self):
+        good = (FIXTURES / "finding" / "good-1.md").read_text()
+        bare = re.sub(r"(## Likely cause\n).*", r"\1unknown:", good)
+        self.assertEqual({rule for rule, _ in finding.check(bare)}, {"cause"})
+        explained = re.sub(r"(## Likely cause\n).*", r"\1unknown: the log has no matching step", good)
+        self.assertEqual(finding.check(explained), [])
+
 
 class Wiring(unittest.TestCase):
+    def read_act(self):
+        return (PLUGIN / "skills/metrics-read-act/SKILL.md").read_text()
+
+    def test_each_skill_names_only_the_plugin_dir(self):
+        for name in ("metrics-emit", "metrics-read-act"):
+            text = (PLUGIN / "skills" / name / "SKILL.md").read_text()
+            self.assertIn("`<plugin dir>` is two folders above this file.", text, name)
+            self.assertNotIn("<skill dir>", text, name)
+
+    def test_run_trigger_names_owner_repo_and_workflow(self):
+        self.assertRegex(
+            " ".join(self.read_act().split()),
+            r"`actions_run_trigger` \(`method: run_workflow`, `owner`, `repo` and `workflow_id` from the link, `ref` the default branch\)",
+        )
+
+    def test_nothing_wrong_stops_without_an_issue(self):
+        self.assertIn("When nothing is a problem, report that with the time checked and stop; open no issue.", self.read_act())
+
+    def test_github_steps_have_a_rest_fallback(self):
+        self.assertIn("Codex and cloud sessions without that MCP use `gh api` REST.", " ".join(self.read_act().split()))
+
+    def test_no_tool_outside_the_admin_list(self):
+        for path in PLUGIN.rglob("*.md"):
+            self.assertNotIn("admin_metrics_series", path.read_text(), str(path))
+
+    def test_readme_says_where_the_values_live(self):
+        readme = (PLUGIN.parents[1] / "README.md").read_text()
+        section = readme.split("## Metrics", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("`.claude/metrics.json`", section)
+        self.assertIn("`.claude/agent-kit.json`", section)
+
     def test_skills_name_existing_scripts_and_templates(self):
         for skill in sorted((PLUGIN / "skills").glob("*/SKILL.md")):
             text = skill.read_text()
