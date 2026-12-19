@@ -888,6 +888,22 @@ class FreedSlots(PollCase):
         self.assertFalse([x for x in out if x.startswith(("DONE", "FILL"))])
 
 
+class SharedReads(PollCase):
+    """A failed owner-comment or open-list read ends the poll: nothing after it (FILL, DONE, READY) is printed."""
+
+    def test_failed_comments_read_ends_the_poll(self):
+        del self.routes[f"{R}/issues/7/comments?per_page=100"]
+        out = self.poll()
+        self.assertIn(f"ERR:gh {R}/issues/7/comments?per_page=100", out)
+        self.assertEqual([x for x in out if x.startswith(("FILL", "DONE", "READY", "GREEN", "NEW", "UNHOLD"))], [])
+
+    def test_failed_open_list_read_ends_the_poll(self):
+        del self.routes[f"{R}/issues?state=open&per_page=100"]
+        out = self.poll()
+        self.assertIn(f"ERR:gh {R}/issues?state=open&per_page=100", out)
+        self.assertEqual([x for x in out if x.startswith(("FILL", "DONE", "READY", "GREEN", "UNHOLD"))], [])
+
+
 class PushedLine(PollCase):
     """PUSHED:<issue>:pr<n>:<sha> when checks are not done on a head whose review has not started (review_started)."""
 

@@ -5,7 +5,7 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 | Line | Meaning: action |
 |---|---|
 | `ERR:config <key>`, `ERR:no-state` | Config missing (`file`), a key missing, unknown, `allow...` or unparsable, or no valid state block. Do nothing else; tell the owner. |
-| `ERR:gh <path>` | A failed read blocks only its running row, which keeps its slot; other failed reads block `DONE`, `GREEN`, `FILL` and `READY`. Tell the owner if it repeats. |
+| `ERR:gh <path>` | A failed running-row read blocks only that row, which keeps its slot. A failed owner-comment or open-list read ends the poll. Tell the owner on repeat. |
 | `ERR:moved <name>` | Stop; tell the owner the new name (`?`: unknown) and to start a dispatcher there. |
 | `ID:<id>` | Owner comment newer than `last_id`: apply it; set `last_id` to the highest id. |
 | `NEW:<issue>` | Open issue not in `known`: add it. Unless in `trackers`, `ideas` or `neverPick`, list it in Priority. FILL starts it only with `labels.task` and no `DEPS` line. |

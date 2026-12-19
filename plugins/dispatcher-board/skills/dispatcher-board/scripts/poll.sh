@@ -109,7 +109,9 @@ age() { echo $(( (now - $(date -u -d "$1" +%s)) / 60 )); }
 # bot comments only when every non-empty line matches an allowed pattern.
 last=$(jq -r 'if (.last_id // 0) | type == "number" then .last_id // 0 else empty end' <<<"$S")
 [ -n "$last" ] || { echo "ERR:no-state"; exit 0; }
-gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" | jq -r \
+# A failed read here ends the poll (ERR:gh printed): owner instructions are unread, so nothing after it may print.
+CM=$(gh_get --paginate "$R/issues/$BOARD/comments?per_page=100") || exit 0
+jq -r \
   --arg owner "$OWNER" --arg footer "$FOOTER" --arg dre "$DRE" --arg bre "$BRE" \
   --argjson allowed "$ALLOWED" --argjson last "$last" '
   def botok: if $bre == "" or ((.body | test($bre; "i")) | not) then true
@@ -119,7 +121,7 @@ gh_get --paginate "$R/issues/$BOARD/comments?per_page=100" | jq -r \
   .[] | select(.user.login == $owner and .id > $last
     and ((.body // "") | test($dre; "i") | not)
     and ((.body // "") | contains($footer) | not)
-    and ((.body = (.body // "")) | botok)) | "ID:\(.id)"'
+    and ((.body = (.body // "")) | botok)) | "ID:\(.id)"' <<<"$CM"
 
 # Held refs: an integer (this repository) or "owner/name#n" (another repository). "!" marks a bad dep (stays held).
 REF_DEFS='
@@ -140,13 +142,14 @@ def held_refs:
 
 # One read of the open list serves NEW (issues the board does not know; never the board itself)
 # and DEPS (below). An open pull request counts as an open dependency too. refs: the Held: links.
-OPEN=$(gh_get --paginate "$R/issues?state=open&per_page=100" | jq -sc --argjson b "$BOARD" --arg hl "$HELD_LABEL" --arg tl "$TASK_LABEL" --arg pl "$PARKED_LABEL" --arg ol "$OWNER_LABEL" "$REF_DEFS"'
+OPENRAW=$(gh_get --paginate "$R/issues?state=open&per_page=100") || exit 0
+OPEN=$(jq -sc --argjson b "$BOARD" --arg hl "$HELD_LABEL" --arg tl "$TASK_LABEL" --arg pl "$PARKED_LABEL" --arg ol "$OWNER_LABEL" "$REF_DEFS"'
   add // [] | {all: [.[].number],
     issues: [.[] | select(.pull_request | not) | select(.number != $b)
       | {n: .number, deps: [(.body // "") | match("(depends on|waits on)[^\n]*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber],
          held: any((.labels // [])[]; .name == $hl), refs: held_refs,
          task: any((.labels // [])[]; .name == $tl), parked: any((.labels // [])[]; .name == $pl),
-         owner: any((.labels // [])[]; .name == $ol)}]}')
+         owner: any((.labels // [])[]; .name == $ol)}]}' <<<"$OPENRAW")
 jq -r '.issues[].n' <<<"$OPEN" | while read -r n; do
   jq -e --argjson n "$n" '.known // [] | index($n)' <<<"$S" >/dev/null || echo "NEW:$n"
 done
