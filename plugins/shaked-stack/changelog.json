@@ -50,6 +50,11 @@
       "version": "0.9.0",
       "summary": "The model rule carries the no-direct-database policy; session keeps the pin on the marketplace and denies database tools and clients. The permissions member no longer asks about a query tool.",
       "hosts": "run setup update to write the rule and the deny entries"
+    },
+    {
+      "version": "0.9.1",
+      "summary": "audit files an approved task with the task label and a Done when line, and adds it as a sub-issue of the epic the owner names, so the dispatcher's Backlog picks it up.",
+      "hosts": "nothing to do"
     }
   ]
 }
