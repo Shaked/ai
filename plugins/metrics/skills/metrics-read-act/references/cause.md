@@ -20,5 +20,5 @@ For a CI run read the failed step only: `get_job_logs` with `run_id`, `failed_on
 | flaky test | the same commit has a later attempt of the same run (`<run id>.2`) that passed |
 | real failure | the error is in the project's own code or test, and it fails on every attempt |
 | slow external service | the log shows a timeout or an error status from a host the project does not run |
-| more traffic | `admin_metrics_series` with `name: requests` shows the count well above the days before |
+| more traffic | the Production line's request count is well above the days before (summary with a longer `window`) |
 | unknown | none of the above fits. Say what you checked |
