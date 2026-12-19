@@ -1767,7 +1767,7 @@ class Throughput(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(self.values(out), {
             "hours with 0 child sessions": "2", "hours with 1-2 child sessions": "2", "hours with 3-4 child sessions": "0",
-            "hours with 5+ child sessions": "0", "median minutes from start to merge": "55", "review FAIL share": "25% (1 of 4)"})
+            "hours with 5+ child sessions": "0", "median minutes from start to merge": "55", "review FAIL share": "33% (1 of 3)"})
         self.assertTrue(out.startswith("**Throughput, 2026-12-12 08:00 to 2026-12-12 12:00 UTC**\n"))
 
     def test_empty_prints_zero_hours_and_n_a(self):
@@ -1783,6 +1783,26 @@ class Throughput(unittest.TestCase):
         self.assertEqual(code, 0)
         got = self.values(out)
         self.assertEqual([got["hours with %s child sessions" % b] for b in ("0", "1-2", "3-4", "5+")], ["0", "0", "0", "4"])
+
+    def test_listing_rows_name_the_parent_parent_session_id(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "p.json").write_text("[]")
+        code, out, _ = run("throughput", folder, "--days", "7", "--now", NOW, "--sessions", FX / "sessions-1.json", "--prs", folder / "p.json")
+        self.assertEqual(code, 0)
+        got = self.values(out)
+        self.assertEqual(sum(int(got["hours with %s child sessions" % b]) for b in ("0", "1-2", "3-4", "5+")), 168)
+        self.assertNotEqual(got["hours with 0 child sessions"], "168")
+
+    def test_rows_past_the_cap_and_has_more_are_reported(self):
+        passes = [{"number": n, "created_at": "2026-12-12T10:00:00Z", "comments": ["PASS"]} for n in range(1000)]
+        fail = {"number": 1000, "created_at": "2026-12-12T11:00:00Z", "comments": ["FAIL late"]}
+        code, out, _ = self.go([], passes + [fail])
+        self.assertEqual(code, 0)
+        self.assertIn("| review FAIL share | 0% (0 of 1000) |", out)
+        self.assertIn("Not read:\n- rows past the 1000-row cap: 1\n", out)
+        code, out, _ = self.go([], {"data": [], "has_more": True})
+        self.assertIn("- pages with more rows than were saved (has_more): 1\n", out)
 
     def test_missing_files_are_counted_and_do_not_crash(self):
         folder = Path(tempfile.mkdtemp())

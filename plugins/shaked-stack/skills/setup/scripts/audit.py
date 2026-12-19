@@ -101,7 +101,6 @@ ENVELOPE, OBJECT = re.compile(r'\{\s*"ccr"'), re.compile(r'\{\s*"')
 LISTING_SCOPE = json.dumps({"mine": True}, sort_keys=True)  # the scope of the audit's own listing, as its harvest key names it
 FLOOR = datetime.datetime(1, 1, 1, tzinfo=UTC)
 VERDICT = re.compile(r"^(?:VERDICT:\s*)?(FAIL|PASS)\b")  # a review verdict line in a PR comment
-DISPATCHED_FIX = re.compile(r"^\[dispatcher\].*\bFIX\b")  # a dispatcher line that sends a fix round
 BUCKETS = (("0", 0, 0), ("1-2", 1, 2), ("3-4", 3, 4), ("5+", 5, None))  # child sessions running in one hour
 
 
@@ -1432,6 +1431,12 @@ def throughput_rows(path, notes, budget):
     got = page_items(doc) if ok else None
     if ok and got is None:
         bump(notes, "files with an unknown shape")
+    node = doc.get("ccr") if ok and isinstance(doc, dict) and isinstance(doc.get("ccr"), dict) else doc
+    full = node.get("data") if ok and isinstance(node, dict) else node
+    if isinstance(full, list) and len(full) > MAX_ITEMS:
+        bump(notes, "rows past the %d-row cap" % MAX_ITEMS, len(full) - MAX_ITEMS)
+    if got and got[1]:
+        bump(notes, "pages with more rows than were saved (has_more)")
     return [r for r in got[0] if isinstance(r, dict)] if got else []
 
 
@@ -1476,7 +1481,7 @@ def throughput(args):
     kids, by_id, by_pr = [], {}, {}
     for raw in sessions:  # a child has a parent; its PR is the session's `pr` number or the PR's `session` id
         made, ended = parse_ts(raw.get("created_at")), parse_ts(raw.get("ended_at")) or now
-        if isinstance(raw.get("id"), str) and raw.get("parent") and made and made <= now and ended >= made:
+        if isinstance(raw.get("id"), str) and (raw.get("parent") or raw.get("parent_session_id")) and made and made <= now and ended >= made:
             kids.append((made, ended))
             by_id[raw["id"]] = made
             if isinstance(raw.get("pr"), int) and not isinstance(raw.get("pr"), bool):
@@ -1495,7 +1500,7 @@ def throughput(args):
             body = item.get("body") if isinstance(item, dict) else item
             for line in body.splitlines() if isinstance(body, str) else []:
                 hit = VERDICT.match(line.strip())
-                verdicts += bool(hit or DISPATCHED_FIX.match(line.strip()))
+                verdicts += bool(hit)
                 fails += bool(hit and hit.group(1) == "FAIL")
     mid = median(minutes) if minutes else None
     rows = [["hours with %s child sessions" % label, str(n)] for (label, _, _), n in zip(BUCKETS, running_hours(kids, start, now))]
