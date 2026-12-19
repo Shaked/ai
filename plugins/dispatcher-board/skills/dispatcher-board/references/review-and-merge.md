@@ -8,7 +8,7 @@
 
 ## Merge without asking
 
-On `GREEN ...:reviewed`, with a launch that grants merge, merge at once and ask nothing. Only SKILL.md §2 and §7 stop a merge. Fix PR-text findings yourself (PATCH the body); merge the same head. Agent config, workflows and guides merge the same way.
+On `GREEN ...:reviewed`, with a launch that grants merge, merge at once and ask nothing. Only SKILL.md §2 and §7 stop a merge. Fix PR-text findings yourself (PATCH the body); merge the same head. Agent config, workflows and guides likewise.
 
 ## Accepted reds
 

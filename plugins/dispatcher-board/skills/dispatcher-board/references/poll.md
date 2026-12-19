@@ -1,6 +1,6 @@
 # Poll
 
-`scripts/poll.sh` makes GET calls only and prints one line per change. [actions.md](actions.md) lists every line.
+`scripts/poll.sh` makes GET calls only. [actions.md](actions.md) lists every line.
 
 ## Board-state block
 
