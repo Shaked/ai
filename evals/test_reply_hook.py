@@ -395,5 +395,80 @@ class Transcript(Project):
         self.assertEqual((proc.returncode, proc.stdout), (0, ""))
 
 
+ASK_JSON = "Reply in JSON: the release states."
+RELEASE_JSON = json.dumps({"releases": [{"version": "2.4.0", "state": "built"}]})
+
+
+class OwnerFormat(Project):
+    def stop_with(self, *rows):
+        path = self.root / "t.jsonl"
+        path.write_text("\n".join(json.dumps(r) for r in rows))
+        return reply_hook.run({"hook_event_name": "Stop", "transcript_path": str(path)}, self.env)
+
+    def turn(self, ask, reply):
+        return self.stop_with(row("user", ask), row("assistant", reply))
+
+    def test_reply_in_the_format_the_owner_asked_for_passes(self):
+        self.assertIsNone(self.turn(ASK_JSON, RELEASE_JSON))
+        self.assertIsNone(self.turn(ASK_JSON, "```json\n" + RELEASE_JSON + "\n```"))
+        self.assertIsNone(self.turn("Send the list as CSV.", "name,state\nCLI,built\nDocs,paused\n"))
+        self.assertIsNone(self.turn("Write it as TSV", "name\tstate\nCLI\tbuilt\n"))
+
+    def test_a_reply_with_anything_beside_the_format_is_still_linted(self):
+        out = self.turn(ASK_JSON, "Here is the list.\n" + RELEASE_JSON)
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("A format the owner requires", out["reason"])
+        self.assertIsNotNone(self.turn(ASK_JSON, "What you need to do\n1. Approve it.\n\n- Build: checked\n"))
+
+    def test_a_reply_that_is_not_the_format_is_still_linted(self):
+        self.assertIsNotNone(self.turn(ASK_JSON, "42"))
+        self.assertIsNotNone(self.turn("Send the list as CSV.", "Done, ok.\n"))
+        self.assertIsNotNone(self.turn("Send the list as CSV.", "a,b\n1,2,3\n"))
+
+    def test_a_format_not_asked_for_is_linted(self):
+        self.assertIsNotNone(self.turn("Show me the release states.", RELEASE_JSON))
+        self.assertIsNotNone(self.turn("Check the json file for me.", RELEASE_JSON))
+
+    def test_only_the_owners_last_message_asks_for_a_format(self):
+        out = self.stop_with(row("user", ASK_JSON), row("assistant", RELEASE_JSON),
+                             row("user", "Thanks, now check the build."), row("assistant", RELEASE_JSON))
+        self.assertEqual(out["decision"], "block")
+
+
+class GitHubPosts(Project):
+    def setUp(self):
+        super().setUp()
+        self.config(ownerLogin="owner-login")
+
+    def post(self, command):
+        return self.pre("Bash", {"command": command})
+
+
+class GitHubInputFiles(GitHubPosts):
+    def test_body_file_text_with_a_dollar_or_backtick_is_linted(self):
+        (self.root / "body.json").write_text(json.dumps({"body": "@owner-login the backup costs $20 and `ticket 26` needs you"}))
+        out = self.post("gh api repos/example/app/issues/7/comments --input body.json")
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_a_clean_body_file_with_a_dollar_and_backticks_passes(self):
+        (self.root / "good.json").write_text(json.dumps({"body": GOOD + "- Cost: $20 in `cache`: checked\n"}))
+        self.assertIsNone(self.post("gh api repos/example/app/issues/7/comments --input good.json"))
+
+
+class GitHubSeparators(GitHubPosts):
+    def test_a_cd_glued_to_a_separator_still_counts_as_a_cd(self):
+        (self.root / "reply.md").write_text("@owner-login ticket 26 needs you")
+        for prefix in ("true;cd sub && ", "true&&cd sub && ", "echo ok|pushd sub; ", "(true;cd sub) && "):
+            with self.subTest(prefix=prefix):
+                self.assertIsNone(self.post(prefix + gh("-F body=@reply.md")))
+
+    def test_a_separator_without_a_cd_still_lints_the_post(self):
+        (self.root / "reply.md").write_text("@owner-login ticket 26 needs you")
+        self.assertIsNotNone(self.post("true;ls && " + gh("-F body=@reply.md")))
+
+    def test_a_quoted_separator_stays_inside_the_body(self):
+        self.assertIsNotNone(self.post(gh("-f body='@owner-login ticket 26; needs you'")))
+
+
 if __name__ == "__main__":
     unittest.main()
