@@ -1110,6 +1110,20 @@ class Tracker(PollCase):
         self.routes[R]["private"] = False
         self.assertEqual(self.poll(), ["ERR:public-tracker example/app"])
 
+    def test_a_tracker_read_without_private_true_is_refused(self):
+        for value in (None, "true", 1, "missing"):
+            self.move_to("example/board")
+            if value == "missing":
+                del self.routes["repos/example/board"]["private"]
+            else:
+                self.routes["repos/example/board"]["private"] = value
+            self.assertEqual(self.poll(), ["ERR:public-tracker example/board"], value)
+
+    def test_the_repository_own_reply_is_refused_when_private_is_present_and_not_true(self):
+        for value in (None, "true", 1):
+            self.routes[R]["private"] = value
+            self.assertEqual(self.poll(), ["ERR:public-tracker example/app"], value)
+
     def test_a_private_repository_with_no_tracker_is_unchanged(self):
         out = self.poll()
         self.assertFalse([line for line in out if line.startswith("ERR")])

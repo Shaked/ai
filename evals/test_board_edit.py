@@ -460,6 +460,16 @@ class TrackerEdit(unittest.TestCase):
         self.assertIn("ERR:public-tracker", proc.stderr)
         self.assertIsNone(new)
 
+    def test_a_tracker_read_without_private_true_is_refused_and_writes_nothing(self):
+        for value in (None, "true", 1, "missing"):
+            info = {"full_name": "example/board"}
+            if value != "missing":
+                info["private"] = value
+            proc, new, _ = self.run_edit({"repo": "example/app", "tracker": "example/board"}, {"repos/example/board": info})
+            self.assertNotEqual(proc.returncode, 0, value)
+            self.assertIn("ERR:public-tracker", proc.stderr, value)
+            self.assertIsNone(new, value)
+
     def test_a_failed_tracker_read_is_refused_and_writes_nothing(self):
         proc, new, _ = self.run_edit({"repo": "example/app", "tracker": "example/board"}, {})
         self.assertNotEqual(proc.returncode, 0)

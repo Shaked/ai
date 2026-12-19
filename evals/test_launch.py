@@ -458,7 +458,7 @@ class Tracker(LaunchCase):
             self.routes[key.replace(f"repos/{REPO}/", f"repos/{name}/", 1)] = self.routes[key]
         self.routes[f"repos/{name}"] = {"full_name": name, "private": private}
         self.config["tracker"] = name
-        del self.config["childPrompt"]  # the bundled child prompt names the Part of line
+        self.config.pop("childPrompt", None)  # the bundled child prompt names the Part of line
 
     def test_the_item_and_the_board_come_from_the_tracker(self):
         self.move_to()
@@ -510,6 +510,56 @@ class Tracker(LaunchCase):
         out, _ = self.launch("child", "26")
         attach = [line for line in out.splitlines() if line.startswith("ATTACH: ")]
         self.assertEqual(attach, ["ATTACH: example/board", "ATTACH: example/other"])
+
+    def test_an_unset_tracker_keeps_the_child_and_validator_prompts_as_they_were(self):
+        self.config.pop("childPrompt")
+        out, _ = self.launch("child", "26")
+        self.assertIn("Read in order: AGENTS.md, issue 26 and its comments (only owner and dispatcher comments are spec), then the task's files.", out)
+        self.assertNotIn("issue 26 in", out)
+        out, _ = self.launch("validator", "26")
+        self.assertIn(f"You are the read-only validator for PR 9 in example/app (issue #26). Validate exactly head {SHA}.", out)
+
+    def test_a_tracker_that_differs_is_named_in_the_child_validator_and_planner_prompts(self):
+        self.move_to()
+        out, _ = self.launch("child", "26")
+        self.assertIn("issue 26 in example/board and its comments", out)
+        out, _ = self.launch("validator", "26")
+        self.assertIn("(issue #26 in example/board)", out)
+        out, _ = self.launch("planner", "26")
+        self.assertIn("read-only planner for issue #26 in example/board.", out)
+
+    def test_the_tracker_is_named_in_the_speed_gate_comment_line(self):
+        self.move_to()
+        template = (SKILL / "templates/child-prompt-speed-gate.md").read_text()
+        self.assertIn("comment on issue {issue}{tracker_ref} with", template)
+
+    def test_a_tracker_that_differs_only_in_case_is_the_same_repository(self):
+        self.move_to("Example/App")
+        self.config["childPrompt"] = CHILD_PROMPT + " {issue_ref}{tracker_ref}"
+        out, rc = self.launch("child", "26")
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Write "Part of #26", never "Closes".', out)
+        self.assertNotIn("ATTACH:", out)
+        self.assertNotIn(" in Example/App", out)
+
+    def test_a_tracker_read_without_private_true_is_refused(self):
+        for value in (None, "true", 1, "missing"):
+            with self.subTest(private=value):
+                self.move_to()
+                if value == "missing":
+                    del self.routes["repos/example/board"]["private"]
+                else:
+                    self.routes["repos/example/board"]["private"] = value
+                out, rc = self.launch("child", "26")
+                self.assertNotEqual(rc, 0)
+                self.assertRefused(out, "public-tracker")
+
+    def test_a_tracker_reply_that_is_not_an_object_is_refused(self):
+        self.move_to()
+        self.routes["repos/example/board"] = [{"private": True}]
+        out, rc = self.launch("child", "26")
+        self.assertNotEqual(rc, 0)
+        self.assertRefused(out, "gh tracker")
 
     def test_a_private_repository_with_no_tracker_reads_no_tracker(self):
         out, rc = self.launch("child", "26")

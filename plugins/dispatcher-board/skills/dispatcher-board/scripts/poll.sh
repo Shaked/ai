@@ -81,11 +81,13 @@ fi
 # The tracker must be private: one GET of repos/<tracker> (the repo GET above when they are the same). Refused when public.
 repo_ok "$TRACKER" || { echo "ERR:config tracker"; exit 0; }
 TINFO=$RINFO; TRC=$RC
+PRIV='(has("private") | not) or .private == true'  # the repo's own reply: only a present, non-true value is refused
 if [ "$(tr A-Z a-z <<<"$TRACKER")" != "$(tr A-Z a-z <<<"$REPO")" ]; then
   TINFO=$("$GH" api "$T" </dev/null 2>&1) && TRC=0 || TRC=$?
   [ "$TRC" = 0 ] || { echo "ERR:gh $T" >&3; exit 0; }
+  PRIV='.private == true'  # another repository fails closed: missing, null or any other value is refused
 fi
-if [ "$TRC" = 0 ] && [ "$(jq -r '.private' <<<"$TINFO" 2>/dev/null)" = false ]; then
+if [ "$TRC" = 0 ] && ! jq -e "$PRIV" <<<"$TINFO" >/dev/null 2>&1; then
   echo "ERR:public-tracker $TRACKER"; exit 0
 fi
 

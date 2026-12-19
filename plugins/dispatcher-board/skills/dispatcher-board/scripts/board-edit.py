@@ -119,7 +119,7 @@ def check_private(name):
         raise SystemExit("ERR:gh tracker")
     if not isinstance(info, dict):
         raise SystemExit("ERR:gh tracker")
-    if info.get("private") is False:
+    if info.get("private") is not True:  # fails closed: missing, null or any other value is refused
         raise SystemExit("ERR:public-tracker")
 
 

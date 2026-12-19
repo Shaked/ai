@@ -69,7 +69,7 @@
     {
       "version": "0.18.0",
       "summary": "Config key tracker (default: repo) holds the board, issues, comments, the NEW scan and held refs; pulls, branches, check runs, merges and deploys stay in repo. poll.sh, board-edit.py and launch.py refuse a public tracker (ERR:public-tracker). A board row for an item of another repository links there as owner/name#n. The child prompt drops Part of #n when the tracker differs from repo.",
-      "hosts": "nothing to do. Add tracker only when the board lives in another repository; that repository must be private, since a public tracker is refused."
+      "hosts": "A host whose repo is public must set tracker to a private repository, or poll.sh stops with ERR:public-tracker. Otherwise nothing to do."
     }
   ]
 }

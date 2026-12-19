@@ -208,9 +208,9 @@ def main(argv):
         refuse("config extraNever")
     if "tracker" in cfg:  # one GET; a tracker that is not private is refused
         info = gh(f"repos/{tracker}")
-        if info is None:
+        if not isinstance(info, dict):
             refuse("gh tracker")
-        if info.get("private") is False:
+        if info.get("private") is not True:  # fails closed: missing, null or any other value is refused
             refuse("public-tracker")
     item = gh(f"repos/{tracker}/issues/{issue}")
     if not isinstance(item, dict):
@@ -253,9 +253,11 @@ def main(argv):
             conclusion = red.get("conclusion")
             reds.append(f"{red['name']} ({conclusion})" if isinstance(conclusion, str) and conclusion else red["name"])
     limits = cfg.get("limits") if isinstance(cfg.get("limits"), dict) else {}
+    same_repo = tracker.lower() == repo.lower()
     values = {
         "issue": str(issue), "title": title, "goal": goal, "branch": branch, "repo": repo, "tracker": tracker, "board": str(board),
-        "issue_ref": f'Write "Part of #{issue}", never "Closes".' if tracker == repo else 'Never write "Closes".',
+        "issue_ref": f'Write "Part of #{issue}", never "Closes".' if same_repo else 'Never write "Closes".',
+        "tracker_ref": "" if same_repo else f" in {tracker}",
         "owner_label": owner, "limits": ", ".join(limits) or "the host limits", "rules_doc": rules_doc,
         "changelog_rule": f"the host rules in {rules_doc}", "precommit_command": "the checks in validator.extraChecks",
         "extra_checks": " ".join(c.rstrip(".") + "." for c in checks if isinstance(c, str)),
@@ -274,7 +276,7 @@ def main(argv):
     if pr_number:
         print(f"pull request: {pr_number} at {head}")
     print(f"row: {role} {tier} {model} effort {effort} escalation {escalation}")
-    if tracker != repo:
+    if not same_repo:
         print(f"ATTACH: {tracker}")
     for name in attach:
         print(f"ATTACH: {name}")
