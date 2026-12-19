@@ -27,16 +27,25 @@ perm = load()
 
 class Cases(unittest.TestCase):
     def test_counts(self):
-        sql = CASES["sql"]
-        self.assertGreaterEqual(len(sql), 30)
-        self.assertGreaterEqual(sum(c["allow"] for c in sql), 10)
-        self.assertGreaterEqual(sum(not c["allow"] for c in sql), 20)
         self.assertGreaterEqual(len(CASES["shell"]), 20)
+        self.assertNotIn("sql", CASES)
 
-    def test_sql(self):
-        for case in CASES["sql"]:
-            with self.subTest(case["id"]):
-                self.assertEqual(perm.decide("mcp__db__run_sql", {"sql": case["sql"]}, CFG), case["allow"])
+    def test_no_database_call_is_ever_allowed(self):
+        """An old sql key in the config is ignored: an mcp query tool and a database client fall through."""
+        self.assertIn("sql", CFG)
+        for tool, tool_input in (("mcp__db__run_sql", {"sql": "select 1"}), ("mcp__db__run_sql_readonly", {"sql": "select 1"}),
+                                 ("mcp__Neon__run_sql", {"sql": "select 1"}), ("mcp__db__run_sql_transaction", {"statements": ["select 1"]})):
+            with self.subTest(tool=tool):
+                self.assertFalse(perm.decide(tool, tool_input, CFG))
+        for command in ("psql -c 'select 1'", "pg_dump mydb", "mysql -e 'select 1'", "sqlite3 app.db 'select 1'"):
+            with self.subTest(command=command):
+                self.assertFalse(perm.decide("Bash", {"command": command}, CFG))
+
+    def test_no_sql_code_is_left(self):
+        for name in ("sql_ok", "sql_tool_ok", "sql_tokens", "SQL_SAFE"):
+            self.assertFalse(hasattr(perm, name), name)
+        self.assertNotIn("sql", SCRIPT.read_text().lower())
+        self.assertEqual(json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"][0]["matcher"], "Bash")
 
     def test_shell(self):
         for case in CASES["shell"]:
@@ -51,43 +60,6 @@ class Cases(unittest.TestCase):
     def test_no_config_never_allows(self):
         self.assertFalse(perm.decide("Bash", {"command": "git status"}, None))
         self.assertFalse(perm.decide("Bash", "git status", CFG))
-
-
-class JsonAndCasts(unittest.TestCase):
-    ALLOW = [
-        "SELECT count(*) FROM jsonb_object_keys(data) AS k",
-        "SELECT json_object_keys('{\"a\": 1}')",
-        "SELECT json_typeof(payload), count(*) FROM events GROUP BY 1",
-        "SELECT id::text, n::int, b::bool, d::date FROM t",
-        "SELECT x::bigint, y::numeric, ts::timestamptz, j::json, jb::jsonb, u::uuid FROM t",
-        "SELECT count(*) FROM t WHERE json_typeof(data)::text = 'object'",
-    ]
-    FALL = [
-        "SELECT id::regclass FROM t",
-        "SELECT 1::int; DELETE FROM t",
-        "SELECT 1::int INTO x FROM t",
-        "SELECT id::int FROM t FOR UPDATE",
-        "SELECT json_typeof(x)::text INTO t FROM s",
-        "SELECT json_object_keys(d); DROP TABLE t",
-        "SELECT 1:::int",
-        "SELECT id::",
-        "SELECT id::\"int\" FROM t",
-        "SELECT id::nosuchtype FROM t",
-        "WITH d AS (DELETE FROM t RETURNING 1) SELECT 1::int",
-        "SELECT set_config('a', 'b', false)::text",
-        "SELECT x::text.evil FROM t",
-        "SELECT x::int4.evil FROM t",
-    ]
-
-    def test_each_form_passes(self):
-        for sql in self.ALLOW:
-            with self.subTest(sql=sql):
-                self.assertTrue(perm.decide("mcp__db__run_sql", {"sql": sql}, CFG))
-
-    def test_write_or_regclass_falls_through(self):
-        for sql in self.FALL:
-            with self.subTest(sql=sql):
-                self.assertFalse(perm.decide("mcp__db__run_sql", {"sql": sql}, CFG))
 
 
 class Hook(unittest.TestCase):
@@ -126,24 +98,36 @@ class Hook(unittest.TestCase):
 
     def test_inert_without_valid_config(self):
         call = {"tool_name": "Bash", "tool_input": {"command": "git status"}}
-        for cfg in (None, "{", "[]", '{"commands": 5}', '{"sql": {"tools": []}}'):
+        for cfg in (None, "{", "[]", '{"commands": 5}'):
             with self.subTest(cfg=cfg):
                 self.assertEqual(self.run_hook(call, self.project(cfg)), "")
 
+    def test_an_old_sql_key_is_ignored_not_an_error(self):
+        call = {"tool_name": "Bash", "tool_input": {"command": "git status"}}
+        for cfg in ('{"sql": {"tools": []}}', '{"sql": 5}', '{"commands": [], "sql": {"role": "x"}}'):
+            with self.subTest(cfg=cfg):
+                out = json.loads(self.run_hook(call, self.project(cfg)))
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+        sql = {"tool_name": "mcp__db__run_sql", "tool_input": {"sql": "select 1"}}
+        self.assertEqual(self.run_hook(sql, self.project(json.dumps(CFG))), "")
+
 
 class Rules(unittest.TestCase):
-    def test_claude_rules_name_only_the_role_tool(self):
-        self.assertEqual(json.loads(perm.rules("claude", CFG)), {"permissions": {"allow": ["mcp__db__run_sql_readonly"]}})
-        self.assertEqual(json.loads(perm.rules("claude", {})), {"permissions": {"allow": []}})
+    def test_rules_claude_is_gone(self):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": "/nonexistent"}), \
+                mock.patch("sys.stdin", io.StringIO("")), mock.patch("sys.stdout", out):
+            self.assertEqual(perm.main(["permissions.py", "rules", "claude"]), 0)
+        self.assertEqual(out.getvalue(), "")
 
     def test_codex_rules_skip_unparsable_commands(self):
-        out = perm.rules("codex", {"commands": ["a | b", "npm run lint"]})
+        out = perm.rules({"commands": ["a | b", "npm run lint"]})
         self.assertNotIn("null", out)
         self.assertIn('prefix_rule(pattern=["npm", "run", "lint"], decision="allow")', out)
         self.assertNotIn('"a"', out)
 
     def test_codex_rules_are_prefix_rules(self):
-        lines = perm.rules("codex", CFG).splitlines()
+        lines = perm.rules(CFG).splitlines()
         self.assertIn('prefix_rule(pattern=["git", "status"], decision="allow")', lines)
         self.assertIn('prefix_rule(pattern=["python3", "evals/run.py", "--check"], decision="allow")', lines)
         self.assertTrue(all(line.startswith("prefix_rule(") for line in lines))

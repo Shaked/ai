@@ -134,7 +134,7 @@ codex plugin add feature-flags@shaked-plugins
 
 ## Permissions
 
-[Permissions](plugins/permissions/skills/permissions/SKILL.md) lets read-only shell commands and read-only database queries run without a prompt. A `PreToolUse` hook only allows or falls through, never denies, and does nothing until `setup` writes `.claude/permissions.json` after the owner says yes. The first design for SQL is a read-only database role; the statement parser is a fallback.
+[Permissions](plugins/permissions/skills/permissions/SKILL.md) lets read-only shell commands run without a prompt. A `PreToolUse` hook only allows or falls through, never denies, and does nothing until `setup` writes `.claude/permissions.json` after the owner says yes. Database access is never allowed: the stack rule says Claude does not connect to a database; a script in CI/CD or a job does.
 
 **Claude Code**
 
@@ -165,7 +165,7 @@ codex plugin add task-janitor@shaked-plugins
 
 ## Metrics
 
-[Metrics emit](plugins/metrics/skills/metrics-emit/SKILL.md) joins a repository with a central metrics service (one line on its source list) and holds the event shape, its caps and the dry run. [Metrics read and act](plugins/metrics/skills/metrics-read-act/SKILL.md) reads the service's summary, decides what is a problem, names one cause, opens an issue from a template with the numbers and never changes a limit. The app name, repository and service addresses come from `.claude/metrics.json`, read by `scripts/metrics-config.py`; `scripts/finding-check.py` checks the issue body.
+[Metrics emit](plugins/metrics/skills/metrics-emit/SKILL.md) joins a repository with a central metrics service (one line on its source list) and holds the event shape, its caps and the dry run. [Metrics read and act](plugins/metrics/skills/metrics-read-act/SKILL.md) reads the service's summary, decides what is a problem, names one cause, opens an issue from a template with the numbers and never changes a limit. The app name, repository and service addresses come from `.claude/metrics.json` (they were the `metrics` section of `.claude/agent-kit.json` before the plugin moved into this repository; move them), read by `scripts/metrics-config.py`; `scripts/finding-check.py` checks the issue body.
 
 **Claude Code**
 

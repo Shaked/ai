@@ -40,6 +40,16 @@
       "version": "0.8.0",
       "summary": "set repo changes the repository in stack.json and in the dispatcher board config; init and set repo print one APPS line (repo, board, members, stackVersion) for the apps list.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.8.1",
+      "summary": "requires with --installed scans only that list and the .codex and .agents folders, so a Claude Code install no longer satisfies a Codex check.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.9.0",
+      "summary": "The model rule carries the no-direct-database policy; session keeps the pin on the marketplace and denies database tools and clients. The permissions member no longer asks about a query tool.",
+      "hosts": "run setup update to write the rule and the deny entries"
     }
   ]
 }

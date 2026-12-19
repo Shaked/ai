@@ -13,7 +13,7 @@ HEAD = "## Running now\n\n| Session | Work | Model | State |\n| - | - | - | - |\
 EMPTY = "| (none) | Nothing running | - | - |\n"
 ROW = "| [session_a](https://claude.ai/code/session_a) | [#5 Five](https://github.com/example/app/issues/5) (why) | Opus | working |\n"
 TAIL = "\nHealth (old)\n\n<!-- board-state {state} -->\n"
-STATE = {"running": [], "known": [3], "started_today": 0}
+STATE = {"running": [], "known": [3]}
 
 
 def add(issue, session):
@@ -42,7 +42,8 @@ class BoardEditTest(unittest.TestCase):
         self.assertNotIn("(none)", new)
         self.assertIn("[session_a](https://claude.ai/code/session_a) | [#5 Issue 5](https://github.com/example/app/issues/5)", new)
         self.assertEqual([r["issue"] for r in state["running"]], [5])
-        self.assertEqual((state["started_today"], state["known"]), (1, [3, 5]))
+        self.assertEqual(state["known"], [3, 5])
+        self.assertNotIn("started_today", state)  # started_add is ignored: there is no day count
 
     def test_add_second_row_after_the_last_row(self):
         running = [{"issue": 5, "branch": "b", "session": "session_a", "model": "opus", "started": "x"}]
@@ -146,22 +147,32 @@ class BoardEditTest(unittest.TestCase):
         _, state = self.run_edit(self.body(ROW, running), {"reviewed": {"5": "abc123"}})
         self.assertEqual(state["running"][0]["reviewed_sha"], "abc123")
 
-    def test_started_add_tracks_the_day(self):
-        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    def test_started_add_is_ignored(self):
         body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "day": "2000-01-01", "started_today": 4}))
-        _, state = self.run_edit(body, {"started_add": 1})
-        self.assertEqual((state["day"], state["started_today"]), (today, 1))
-        body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "day": today, "started_today": 4}))
-        _, state = self.run_edit(body, {"started_add": 1})
-        self.assertEqual(state["started_today"], 5)
+        new, state = self.run_edit(body, {"started_add": 1, "known_add": [5]})
+        self.assertEqual(state["known"], [3, 5])
+        self.assertNotIn("started_add", new)
+        self.assertNotIn("day", state)
 
-    def test_edit_drops_daily_cap(self):
+    def test_edit_drops_the_day_count(self):
         today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
         body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "daily_cap": 10, "day": today, "started_today": 4}))
-        new, state = self.run_edit(body, {"started_add": 1})
-        self.assertNotIn("daily_cap", state)
-        self.assertNotIn("daily_cap", new)
-        self.assertEqual(state["started_today"], 5)
+        new, state = self.run_edit(body, {"set": {"last_id": 7}})
+        for key in ("day", "started_today", "daily_cap"):
+            self.assertNotIn(key, state)
+            self.assertNotIn(f'"{key}"', new)
+        self.assertEqual(state["last_id"], 7)
+
+    def test_prints_the_running_count_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "cfg.json").write_text(json.dumps({"repo": "example/app"}))
+            (d / "spec.json").write_text(json.dumps({"add": [add(5, "session_a")]}))
+            (d / "cur.md").write_text(self.body(EMPTY, []))
+            done = subprocess.run([sys.executable, str(SCRIPT), d / "spec.json", d / "cur.md", d / "new.md"],
+                                  check=True, capture_output=True, text=True,
+                                  env={**os.environ, "DISPATCHER_CONFIG": str(d / "cfg.json")})
+        self.assertEqual(done.stdout, "1 running\n")
 
     def test_held_and_queued_add_and_remove(self):
         body = HEAD + EMPTY + TAIL.format(state=json.dumps({**STATE, "held": [{"issue": 7, "deps": [3]}],

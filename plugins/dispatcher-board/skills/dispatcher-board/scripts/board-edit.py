@@ -22,8 +22,6 @@ Spec keys, all optional:
   add         [{session, issue, title, why, model, state, branch, started, repo}]
                                      repo (optional, owner/name): the item is in another repository;
                                      its row links there as owner/name#n
-  started_add  n                     add n to started_today; sets day to today (UTC) and
-                                     resets started_today first when the day changed
   reviewed     {"<issue>": "<sha>"}  set reviewed_sha on that running entry (after a PASS)
   held_add     [{issue, not_before, deps}]   add to held (replaces an entry for the same issue);
                                      not_before YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, deps integers
@@ -241,8 +239,8 @@ def edit(body, spec, tracker):
     st = json.loads(m.group(1))
     st.setdefault("running", [])
     st.setdefault("known", [])
-    st.setdefault("started_today", 0)
-    st.pop("daily_cap", None)  # Retired: the owner asked for no day cap (#173). The next edit drops a leftover.
+    for retired in ("day", "started_today", "daily_cap"):  # no day count: every edit drops it
+        st.pop(retired, None)
     remove = set(spec.get("remove", [])) | set(spec.get("finished", []))
     states = spec.get("state", {})
 
@@ -310,11 +308,6 @@ def edit(body, spec, tracker):
         st["waits"] = [w for w in st.get("waits", []) if w["issue"] not in drop] + [
             {"issue": e["issue"], "what": text_line(e["what"]), "set": e.get("set", now_stamp()), "due": e["due"]}
             for e in spec.get("wait_add", [])]
-    if "started_add" in spec:
-        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-        if st.get("day") != today:
-            st["day"], st["started_today"] = today, 0
-        st["started_today"] += spec["started_add"]
     for issue, sha in spec.get("reviewed", {}).items():
         hit = [r for r in st["running"] if str(r["issue"]) == str(issue)]
         if not hit:
@@ -370,7 +363,7 @@ def main(argv):
     new, st, send = edit(body, spec, tracker)
     with open(argv[3], "w") as f:
         f.write(new)
-    print(len(st["running"]), "running", st["started_today"])
+    print(len(st["running"]), "running")
     if send:
         print("NEEDS:send")
 

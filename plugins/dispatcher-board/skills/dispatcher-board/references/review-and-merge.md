@@ -8,11 +8,11 @@
 
 ## Merge without asking
 
-On `GREEN ...:reviewed`, with a launch that grants merge, merge at once and ask nothing. Only SKILL.md §2 and §7 stop a merge. Fix PR-text findings yourself (PATCH the body), then merge the same head. Agent config, workflows and guides likewise.
+On `GREEN ...:reviewed`, with a launch that grants merge, merge at once and ask nothing. Only SKILL.md §2 and §7 stop a merge. Fix PR-text findings yourself (PATCH the body); merge the same head. Agent config, workflows and guides merge the same way.
 
 ## Accepted reds
 
-Name any accepted red check (poll.md) in the merge comment. Never skip, rerun-until-green or weaken a check.
+Name any accepted red check (poll.md) in the merge comment. Never skip, rerun-until-green or weaken one.
 
 ## Merge at the sha, one at a time
 
@@ -30,4 +30,4 @@ When `productionCheck` is set, run it after the deploy and main CI pass. Treat i
 
 ## Close out
 
-Post the handoff (`reply.handoffTemplate` if set, else templates/handoff-comment.md); fix what `reply.lint` reports, if set. Close the issue as completed (the PR never says "Closes"), then remove the row as actions.md says. A closed or replaced PR: archive its child; list it in the health line. Never push a tag; read it back after a version merge.
+Post the handoff (`reply.handoffTemplate`, else templates/handoff-comment.md); fix what `reply.lint` reports. Close the issue as completed (the PR never says "Closes"), then remove the row as actions.md says. A closed or replaced PR: archive its child; list it in the health line. Never push a tag; read it back after a version merge.

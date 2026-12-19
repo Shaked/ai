@@ -24,6 +24,11 @@ import test_words_budget
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins/shaked-stack"
 SCRIPT = PLUGIN / "skills/setup/scripts/stack-config.py"
+POLICY = ("Claude never connects to or queries a project database (no SQL or database connector tool, no database client, "
+          "no connection string). A database read or write is a checked-in script that runs in CI/CD or a job, and Claude reads "
+          "that run's output. Tests on an in-memory or embedded database are not database access.")
+DENY = ["mcp__Neon", "mcp__claude_ai_Neon", "Bash(psql *)", "Bash(pg_dump *)", "Bash(pg_restore *)", "Bash(pgcli *)",
+        "Bash(mysql *)", "Bash(neonctl *)", "Bash(fly postgres *)", "Bash(flyctl postgres *)"]
 
 
 def run(*args, env=None, cwd=None):
@@ -151,6 +156,13 @@ class StackConfigTest(unittest.TestCase):
         self.assertIn("A doubt goes to consult, never to the owner", out)
         self.assertIn("After the same step fails twice", out)
         self.assertIn("outside skill sets", out)
+
+    def test_rule_carries_the_database_policy_for_both_runtimes(self):
+        self.init()
+        for extra in ([], ["--runtime", "codex"]):
+            with self.subTest(extra=extra):
+                out = run("render-rule", "--path", self.path, *extra)[1]
+                self.assertIn(POLICY, out)
 
     def test_codex_runtime(self):
         self.init()
@@ -930,6 +942,30 @@ class RequiresTest(unittest.TestCase):
         self.assertEqual(self.run_requires(roots=[extra]), (0, "ok\n"))
         self.assertEqual(self.run_requires(roots=[]), (1, "ERR:requires missing mattpocock-skills:to-spec\n"))
 
+    def test_installed_names_scan_only_the_codex_and_agents_roots(self):
+        home = Path(self.dir.name) / "home"
+        claude = home / ".claude"
+        for skill in ("ketchup", "unslop"):
+            d = claude / "plugins/cache/cursor-plugins/pstack/1.0/skills" / skill
+            d.mkdir(parents=True)
+            (d / "SKILL.md").write_text("x")
+        (claude / "plugins").mkdir(exist_ok=True)
+        (claude / "plugins/installed_plugins.json").write_text(json.dumps({"plugins": {"pstack@cursor-plugins": [{}]}}))
+        d = claude / "skills/to-spec"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("x")
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_DATA_HOME": str(Path(self.dir.name) / "data")}
+
+        def requires(*extra):
+            return run("requires", "--stack", str(self.stack), *extra, env=env, cwd=self.dir.name)
+
+        self.assertEqual(requires(), (0, "ok\n"))
+        self.assertEqual(requires("--installed"), (1, "ERR:requires missing pstack, mattpocock-skills:to-spec\n"))
+        d = home / ".codex/skills/to-spec"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("x")
+        self.assertEqual(requires("--installed"), (1, "ERR:requires missing pstack\n"))
+
     def test_trailing_newline_in_a_name_is_refused(self):
         for item in ({"set": "p", "skills": ["x\n"]}, {"set": "p\n", "skills": ["x"]}, {"plugin": "p\n"}):
             with self.subTest(item=item):
@@ -1330,8 +1366,8 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.8.0")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.8.0")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.9.0")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.9.0")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]
@@ -1423,6 +1459,30 @@ class SessionTest(unittest.TestCase):
         self.assertIn("pstack@cursor-plugins", data["enabledPlugins"])
         self.assertFalse(any(key.startswith("permissions@") for key in data["enabledPlugins"]))
 
+    def test_pin_on_the_marketplace_is_kept(self):
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude/settings.json").write_text(json.dumps({"extraKnownMarketplaces": {
+            "shaked-plugins": {"source": {"source": "github", "repo": "Shaked/ai", "ref": "v1.2.3"}}}}))
+        self.session()
+        self.assertEqual(self.settings()["extraKnownMarketplaces"]["shaked-plugins"]["source"],
+                         {"source": "github", "repo": "Shaked/ai", "ref": "v1.2.3"})
+        self.assertEqual(self.session(), (0, ""))
+
+    def test_database_tools_are_denied_and_other_keys_kept(self):
+        self.session()
+        self.assertEqual(self.settings()["permissions"]["deny"], DENY)
+        self.assertNotIn("sqlite", " ".join(self.settings()["permissions"]["deny"]))
+        (self.root / ".claude/settings.json").write_text(json.dumps({
+            "permissions": {"allow": ["Bash(ls)"], "deny": ["Bash(rm *)", "Bash(psql *)"], "defaultMode": "plan"}}))
+        self.session()
+        perms = self.settings()["permissions"]
+        self.assertEqual(perms["allow"], ["Bash(ls)"])
+        self.assertEqual(perms["defaultMode"], "plan")
+        self.assertEqual(perms["deny"], ["Bash(rm *)", "Bash(psql *)", *[d for d in DENY if d != "Bash(psql *)"]])
+        before = (self.root / ".claude/settings.json").read_text()
+        self.assertEqual(self.session(), (0, ""))
+        self.assertEqual((self.root / ".claude/settings.json").read_text(), before)
+
     def test_quiet_and_unchanged_when_present(self):
         self.session()
         before = (self.root / ".claude/settings.json").read_text()
@@ -1431,7 +1491,7 @@ class SessionTest(unittest.TestCase):
 
     def test_unreadable_settings_left_alone(self):
         (self.root / ".claude").mkdir()
-        for data in (b"{bad", b"[1]", b'{"enabledPlugins": []}'):
+        for data in (b"{bad", b"[1]", b'{"enabledPlugins": []}', b'{"permissions": []}', b'{"permissions": {"deny": "x"}}'):
             with self.subTest(data=data):
                 (self.root / ".claude/settings.json").write_bytes(data)
                 code, out = self.session()
@@ -1841,9 +1901,8 @@ def timestamp(minutes=0, hours=0):
 
 
 def poll_example():
-    """The board-state line of the dispatcher's poll.md, the state the status line reads."""
-    poll_md = ROOT / "plugins/dispatcher-board/skills/dispatcher-board/references/poll.md"
-    return next(line for line in poll_md.read_text().splitlines() if line.startswith("<!-- board-state "))
+    """An example board-state line: one running row, one held, one queued."""
+    return '<!-- board-state {"last_id": 5120, "stop": false, "max": 5, "known": [7, 12, 31], "running": [{"issue": 31, "branch": "task-31", "session": "<session id>", "model": "<model>", "started": "2026-12-11T08:00:00Z", "reviewed_sha": "abc123"}], "held": [{"issue": 12, "not_before": "2027-01-15", "deps": [31]}], "queued": [{"issue": 44, "not_before": "2026-12-12T08:00:00Z"}], "fix_rounds": {"31": 1}} -->'
 
 
 def run_rendered(skill, routes):

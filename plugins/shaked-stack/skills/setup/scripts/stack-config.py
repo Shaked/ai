@@ -562,7 +562,11 @@ def requires(args):
     plugins, skills = got
     home, here = os.path.expanduser("~"), os.getcwd()
     deps = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"), "ai-deps", ".state")
-    roots = [os.path.join(b, d) for b in (home, here) for d in (".claude", ".codex", ".agents")] + [os.path.join(deps, r) for r in RUNTIMES] + (args.root or [])
+    if args.installed is None:
+        roots = [os.path.join(b, d) for b in (home, here) for d in (".claude", ".codex", ".agents")] + [os.path.join(deps, r) for r in RUNTIMES]
+    else:  # the report given with the names stands in for the Claude Code folders
+        roots = [os.path.join(b, d) for b in (home, here) for d in (".codex", ".agents")]
+    roots += args.root or []
     installed = set(args.installed or ())
     gone = [p for p in plugins if not has_plugin(p, roots, installed)]
     gone += [f"{g}:{n}" for g, n in skills if g not in gone and not has_skill(g, n, roots, installed)]
@@ -570,6 +574,13 @@ def requires(args):
         return fail("ERR:requires missing " + ", ".join(gone))
     print("ok")
     return 0
+
+
+DB_POLICY = ("Claude never connects to or queries a project database (no SQL or database connector tool, no database client, "
+             "no connection string). A database read or write is a checked-in script that runs in CI/CD or a job, and Claude reads "
+             "that run's output. Tests on an in-memory or embedded database are not database access.")
+DB_DENY = ("mcp__Neon", "mcp__claude_ai_Neon", "Bash(psql *)", "Bash(pg_dump *)", "Bash(pg_restore *)", "Bash(pgcli *)",
+           "Bash(mysql *)", "Bash(neonctl *)", "Bash(fly postgres *)", "Bash(flyctl postgres *)")
 
 
 def rule_text(cfg, runtime):
@@ -582,6 +593,7 @@ def rule_text(cfg, runtime):
             line += f" After the same step fails twice: {cfg['tiers'][spec['fallback']][runtime]}, same effort."
         lines.append(line)
     lines.append("\nA doubt goes to consult, never to the owner; follow its answer.")
+    lines.append(f"\n{DB_POLICY}")
     cli, verb = ("codex", "add") if runtime == "codex" else ("claude", "install")
     lines.append(f"\nIf a stack member is not loaded, reply in one line naming it and its fix, and never ask the owner for skill files: `{cli} plugin marketplace add Shaked/ai`, then `{cli} plugin {verb} <member>@shaked-plugins`; another member: ask the owner for its marketplace.")
     return "".join(line + "\n" for line in lines)
@@ -614,7 +626,10 @@ def session(args):
             if os.path.exists(path):
                 with open(path, encoding="utf-8-sig") as f:
                     data = json.load(f)
-            if not isinstance(data, dict) or not all(isinstance(data.get(k, {}), dict) for k in ("extraKnownMarketplaces", "enabledPlugins", "hooks")):
+            if not isinstance(data, dict) or not all(isinstance(data.get(k, {}), dict) for k in ("extraKnownMarketplaces", "enabledPlugins", "hooks", "permissions")):
+                raise ValueError
+            deny = data.get("permissions", {}).get("deny", [])
+            if not isinstance(deny, list):
                 raise ValueError
             starts = data.get("hooks", {}).get("SessionStart", [])
             if not isinstance(starts, list):
@@ -626,12 +641,17 @@ def session(args):
             required = [m["name"] for m in json.load(f)["members"] if m.get("required") and m.get("source") == REPO]
         if not has_hook(starts, HOOK_COMMAND):
             starts = [*starts, HOOK]
-        markets = {**data.get("extraKnownMarketplaces", {}), MARKET: {"source": {"source": "github", "repo": REPO}}}
+        pinned = data.get("extraKnownMarketplaces", {}).get(MARKET)
+        pinned = pinned.get("source") if isinstance(pinned, dict) else None
+        ref = pinned.get("ref") if isinstance(pinned, dict) else None
+        source = {"source": "github", "repo": REPO, **({"ref": ref} if ref else {})}
+        markets = {**data.get("extraKnownMarketplaces", {}), MARKET: {"source": source}}
+        perms = {**data.get("permissions", {}), "deny": [*deny, *(d for d in DB_DENY if d not in deny)]}
         cfg = load(os.path.join(args.root, ".claude", "stack.json"), quiet=True)
         chosen = cfg.get("members") if cfg else None
         picked = [n for n in map(member_name, chosen) if n in optional_members() and n != "permissions"] if isinstance(chosen, list) else []
         plugins = {**{f"{n}@{MARKET}": True for n in ["shaked-stack", *required, *picked]}, **data.get("enabledPlugins", {})}
-        new = {**data, "extraKnownMarketplaces": markets, "enabledPlugins": plugins,
+        new = {**data, "extraKnownMarketplaces": markets, "enabledPlugins": plugins, "permissions": perms,
                "hooks": {**data.get("hooks", {}), "SessionStart": starts}}
         if new != data:
             tmp = path + ".tmp"
@@ -1169,7 +1189,7 @@ def main(argv=None):
         if name == "requires":
             s.add_argument("--stack", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../stack.json"))
             s.add_argument("--root", action="append", help="another folder to look in, added to the user and project .claude, .codex, .agents and the ai-deps .state folders")
-            s.add_argument("--installed", nargs="*", help="names the runtime or the owner reported, as name or set:name")
+            s.add_argument("--installed", nargs="*", help="names the runtime or the owner reported, as name or set:name; with it only the .codex and .agents folders are scanned")
             continue
         s.add_argument("--path", default=".claude/stack.json")
         if name == "init":

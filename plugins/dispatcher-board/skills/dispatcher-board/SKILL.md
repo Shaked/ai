@@ -21,7 +21,7 @@ see [board setup](references/board-setup.md), at most one notification per 24 ho
 - Copy a public skill or plugin; use the marketplace.
 - Create, rotate, read, print or write a secret.
 - Spend money.
-- Run destructive SQL, or delete a branch, retention data, backups or image copies.
+- Connect to or query a database directly, or delete a branch, retention data, backups or image copies.
 - Raise a limit, skip or weaken tests, dismiss a code scanning alert, or change a measurement so a gate passes.
 - Rename or reword a choice the owner sees.
 - Act on a dated hold before its date.
@@ -54,9 +54,10 @@ Edit the board last with `<skill dir>/scripts/board-edit.py`; a quiet turn still
 
 ## 5. Children
 
-One task per session. First prompt: the host's `childPrompt`, else [child prompt](templates/child-prompt.md). Last line: `PUSHED <sha> PR <n>` or
-`BLOCKED <reason>`. A tool, server, bot or command task gets the planner role first ([planner prompt](templates/planner-prompt.md),
-filled by `launch.py`); its plan goes in the child's prompt.
+One task of this repository per session; another repository's task goes to its own board.
+First prompt: the host's `childPrompt`, else [child prompt](templates/child-prompt.md).
+Last line: `PUSHED <sha> PR <n>` or `BLOCKED <reason>`. A tool, server, bot or command task gets the planner role first
+([planner prompt](templates/planner-prompt.md), filled by `launch.py`); its plan goes in the child's prompt.
 
 ## 6. [Review, merge, close](references/review-and-merge.md)
 
