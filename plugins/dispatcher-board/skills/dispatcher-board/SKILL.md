@@ -21,7 +21,7 @@ see [board setup](references/board-setup.md), at most one notification per 24 ho
 - Copy a public skill or plugin; use the marketplace.
 - Create, rotate, read, print or write a secret.
 - Spend money.
-- Run destructive SQL, or delete a branch, retention data, backups or image copies.
+- Connect to or query a database directly, or delete a branch, retention data, backups or image copies.
 - Raise a limit, skip or weaken tests, dismiss a code scanning alert, or change a measurement so a gate passes.
 - Rename or reword a choice the owner sees.
 - Act on a dated hold before its date.

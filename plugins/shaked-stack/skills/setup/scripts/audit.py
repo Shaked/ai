@@ -602,9 +602,8 @@ def permission_module(notes):
 
 def config_of(doc):
     """The same shape check as the permissions hook's own config loader: anything else allows nothing."""
-    sql = doc.get("sql", {}) if isinstance(doc, dict) else None
-    ok = isinstance(doc, dict) and isinstance(doc.get("commands", []), list) and isinstance(sql, dict)
-    return doc if ok and isinstance(sql.get("tools", {}), dict) else None
+    ok = isinstance(doc, dict) and isinstance(doc.get("commands", []), list)
+    return doc if ok else None
 
 
 # ---- this session's transcript ----

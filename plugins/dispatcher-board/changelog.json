@@ -55,6 +55,11 @@
       "version": "0.16.0",
       "summary": "poll prints no second GREEN needs-review line for a head whose review_started is that head; the needs-review row records review_started. A quiet turn stamps health, so no false GAP. The notify row points to owner-updates for label.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.16.1",
+      "summary": "The stop list says never connect to or query a database directly.",
+      "hosts": "nothing to do"
     }
   ]
 }
