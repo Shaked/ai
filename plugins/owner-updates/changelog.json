@@ -5,6 +5,11 @@
       "version": "0.2.0",
       "summary": "Changelog starts at this version.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.2.1",
+      "summary": "A Telegram photo that times out or hits a network error is sent once more as text, the same text as the existing photo fallback. A text send that times out is still tried once.",
+      "hosts": "nothing to do"
     }
   ]
 }

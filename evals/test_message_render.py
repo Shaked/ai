@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "owner-updates"
 SKILL = PLUGIN / "skills" / "owner-updates"
@@ -270,6 +271,46 @@ class Picture(Base):
         self.assertEqual([c[0] for c in stub.calls], ["sendPhoto", "sendMessage"])
         self.assertEqual(stub.calls[1][1]["text"], DATA["deploy-health-ok"]["text"]["html"])
         self.assertEqual(stub.calls[1][2], None)
+
+    def test_a_photo_timeout_or_network_error_sends_the_text_once(self):
+        want = DATA["deploy-health-ok"]["text"]
+        for error in (TimeoutError("timed out"), urllib.error.URLError("timed out")):
+            with self.subTest(error=type(error).__name__):
+                stub = Stub(error, (200, {}))
+                self.assertEqual(telegram.send(self.render(), stub, (TOKEN, CHAT), False), 200)
+                self.assertEqual([c[0] for c in stub.calls], ["sendPhoto", "sendMessage"])
+                self.assertEqual((stub.calls[1][1]["text"], stub.calls[1][1]["parse_mode"]), (want["html"], "HTML"))
+                self.assertIsNone(stub.calls[1][2])
+
+    def test_the_timeout_fallback_sends_what_the_failed_photo_fallback_sends(self):
+        after_500, after_timeout = Stub((500, {}), (200, {})), Stub(TimeoutError("timed out"), (200, {}))
+        telegram.send(self.render(), after_500, (TOKEN, CHAT), False)
+        telegram.send(self.render(), after_timeout, (TOKEN, CHAT), False)
+        self.assertEqual(after_timeout.calls[1], after_500.calls[1])
+
+    def test_a_text_send_that_times_out_is_not_retried(self):
+        stub = Stub(TimeoutError("timed out"), (200, {}))
+        with self.assertRaises(TimeoutError):
+            telegram.send(self.render(lambda m: m.pop("picture")), stub, (TOKEN, CHAT), False)
+        self.assertEqual(len(stub.calls), 1)
+
+    def test_a_photo_and_its_text_both_timing_out_stop_after_two_sends(self):
+        stub = Stub(TimeoutError("timed out"), TimeoutError("timed out"), (200, {}))
+        with self.assertRaises(TimeoutError):
+            telegram.send(self.render(), stub, (TOKEN, CHAT), False)
+        self.assertEqual([c[0] for c in stub.calls], ["sendPhoto", "sendMessage"])
+
+    def test_a_photo_timeout_run_reports_the_text_as_sent(self):
+        argv = ["--kind", "deploy", "--item", "7", "--message", str(self.message_file("deploy-picture-caption"))]
+        stub = Stub(TimeoutError("timed out"), (200, {}))
+        self.assertEqual(self.run_notify(argv, stub, NOTIFY_DRY_RUN="0"), (0, "notify sent"))
+        self.assertEqual([c[0] for c in stub.calls], ["sendPhoto", "sendMessage"])
+
+    def test_a_photo_and_text_timeout_run_reports_the_error_class(self):
+        argv = ["--kind", "deploy", "--item", "7", "--message", str(self.message_file("deploy-picture-caption"))]
+        stub = Stub(TimeoutError("timed out"), TimeoutError("timed out"))
+        self.assertEqual(self.run_notify(argv, stub, NOTIFY_DRY_RUN="0"), (0, "notify failed: TimeoutError"))
+        self.assertEqual(len(stub.calls), 2)
 
     def test_a_bad_token_or_chat_does_not_try_again(self):
         for status in (401, 403):
