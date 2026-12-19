@@ -3,7 +3,9 @@
 text and GitHub comments meant for the owner. Any doubt or error allows the action.
 Stdlib only, no network, no secrets."""
 
+import csv
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -14,6 +16,9 @@ import sys
 HERE = Path(__file__).resolve().parent
 HANDOFF = re.compile(r"(PUSHED [0-9a-f]{7,}|BLOCKED) ")  # the last line a dispatched child sends the dispatcher
 STATUS = re.compile(r"are we done|what do you need from me", re.I)  # the owner's status questions, English only
+FORMAT_ASK = re.compile(r"\b(?:reply|respond|answer|output|return|write|give|send|format)\b[^\n]{0,60}?\b(?:in|as|into|to)\s+"
+                        r"(?:(?:valid|plain|raw|bare)\s+)?(JSON|CSV|TSV)\b|\b(JSON|CSV|TSV)\s+only\b|\bformat\s*:\s*(JSON|CSV|TSV)\b", re.I)
+NEGATION = re.compile(r"\b(?:\w+n[’']t|(?:do|does|did|is|are|was|were|ca|wo|could|would|should|must)nt|not|never|no|without)\b", re.I)
 OPENING = ("what you need to do", "nothing needed from you.")
 COMMENT = re.compile(r"/(?:issues|pulls)/(?:\d+/(?:comments|reviews)|comments/\d+)$")
 HEREDOC = re.compile(r"\$\(\s*cat\s*<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*\n?\s*\)", re.S)
@@ -92,10 +97,45 @@ def previous_reply(rows):
     return next((text for kind, text in reversed(rows[:last_owner]) if kind == "reply" and text.strip()), None)
 
 
+def owner_last(rows):
+    return next((text for kind, text in reversed(rows) if kind == "owner"), "")
+
+
 def status_question(rows):
     """True when the owner's last message asks for a status."""
-    owner = next((text for kind, text in reversed(rows) if kind == "owner"), "")
-    return STATUS.search(owner) is not None
+    return STATUS.search(owner_last(rows)) is not None
+
+
+def requested_format(rows):
+    """'JSON', 'CSV' or 'TSV' when the owner's last message asks for that exact output format, else None. A request
+    negated in its own clause ("don't reply in JSON") is not a request."""
+    text = owner_last(rows)
+    for match in FORMAT_ASK.finditer(text):
+        clause = re.split(r"[.,;:!?\n]", text[:match.start(match.lastindex)])[-1]
+        if not NEGATION.search(clause):
+            return next((word.upper() for word in match.groups() if word), None)
+    return None
+
+
+def unfence(text):
+    """The reply without one code fence wrapped around all of it."""
+    lines = text.strip().splitlines()
+    if len(lines) >= 2 and lines[0].strip().startswith("```") and lines[-1].strip() == "```":
+        return "\n".join(lines[1:-1]).strip()
+    return text.strip()
+
+
+def exact_format(text, fmt):
+    """True when the whole reply is the format the owner asked for: one JSON object or array, or CSV or TSV rows of
+    two or more fields, all the same width. Anything else is linted as usual."""
+    body = unfence(text)
+    try:
+        if fmt == "JSON":
+            return isinstance(json.loads(body), (dict, list))
+        grid = list(csv.reader(io.StringIO(body), delimiter="\t" if fmt == "TSV" else ","))
+    except (ValueError, csv.Error):
+        return False
+    return len(grid) >= 2 and len(grid[0]) >= 2 and all(len(row) == len(grid[0]) for row in grid)
 
 
 def for_owner(body, cfg):
@@ -122,11 +162,14 @@ def bash_body(command, cwd):
         return token
 
     try:
-        words = shlex.split(HEREDOC.sub(keep, command))
+        lexer = shlex.shlex(HEREDOC.sub(keep, command), posix=True, punctuation_chars=True)
+        lexer.whitespace_split, lexer.commenters = True, ""
+        words = list(lexer)  # separators are words of their own, so `true;cd sub` still shows the cd
     except ValueError:
         return None
     for i, word in enumerate(words[:-1]):
-        if word in ("cd", "pushd") or word.lstrip("(") == "cd":
+        inside_substitution = i >= 2 and words[i - 1] == "(" and words[i - 2].endswith("$")  # $(cd x && pwd) leaves the folder alone
+        if (word in ("cd", "pushd") or word.lstrip("(") == "cd") and not inside_substitution:
             return None  # the folder the post runs in is unknown
         if word != "gh" or words[i + 1] != "api":
             continue
@@ -147,7 +190,7 @@ def bash_body(command, cwd):
                     body = json.loads(read_text(cwd / args[k + 1]) or "").get("body")
                 except (ValueError, AttributeError):
                     return None
-                return body if isinstance(body, str) and not unseen(body) else None
+                return body if isinstance(body, str) else None  # the shell never expands a file's text
     return None
 
 
@@ -206,10 +249,15 @@ def run(event, env):
         lines = [x for x in text.splitlines() if x.strip()]
         if event.get("stop_hook_active") or not lines or HANDOFF.match(lines[-1].strip()):
             return None  # a handoff line ends the message at any length
+        fmt = requested_format(rows)
+        if fmt and exact_format(text, fmt):
+            return None  # the owner asked for this exact format, and the reply is only that
         problems = verdict(lint, text, "chat", root, previous=previous_reply(rows), status=status_question(rows))
         if not problems:
             return None
-        why = "Reply check failed. Rewrite your last message in the templated-responses shape, then send it:\n"
+        why = ("Reply check failed. Rewrite your last message in the templated-responses shape, then send it. "
+               "A format the owner requires (JSON, CSV or another exact format they named) wins over the shape, "
+               "so send only that format:\n")
         return {"decision": "block", "reason": why + "\n".join(f"- {p}" for p in problems)}
     if kind == "PreToolUse":
         found = tool_text(event, cfg, cwd)

@@ -24,7 +24,7 @@ Select the skill with `$code-for-capabilities` when asking Codex to review a dif
 
 ## Templated Responses
 
-[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) opens with what the owner needs to do, in numbered linked steps. Then come at most three checked lines of what happened, and details behind a link. `scripts/reply_lint.py` checks the shape. On Claude Code an end-of-turn hook runs it by default, and also on Telegram MCP text (`notify.py` keeps its own templates) and owner-bound GitHub comments posted with `gh api` or an MCP tool (`gh issue comment` and `gh pr comment` are not checked); set `reply.hook` to false in `.claude/stack.json` to turn it off. Codex has no hook, so the skill makes the lint a required step. A reply holds no question (`question-in-body`): owner questions go through the question tool, one at a time, with previews for visible or numeric choices.
+[Templated Responses](plugins/templated-responses/skills/templated-responses/SKILL.md) opens with what the owner needs to do, in numbered linked steps. Then come at most three checked lines of what happened, and details behind a link. `scripts/reply_lint.py` checks the shape. On Claude Code an end-of-turn hook runs it by default, and also on Telegram MCP text (`notify.py` keeps its own templates) and owner-bound GitHub comments posted with `gh api` or an MCP tool (`gh issue comment` and `gh pr comment` are not checked); set `reply.hook` to false in `.claude/stack.json` to turn it off. The Stop hook also fires in machine-facing child sessions, where a last line `PUSHED <sha> PR <n>` or `BLOCKED <reason>` skips the check; a reply the owner asked for as JSON, CSV or TSV passes when it is only that format. Codex has no hook, so the skill makes the lint a required step. A reply holds no question (`question-in-body`): owner questions go through the question tool, one at a time, with previews for visible or numeric choices.
 
 From this checkout, add the local marketplace and install the plugin.
 
@@ -183,7 +183,7 @@ codex plugin add metrics@shaked-plugins
 
 ## PR Workflow
 
-[PR Workflow](plugins/pr-workflow/skills/pr-workflow/SKILL.md) is the order of work for an agent that changes a GitHub repository: scope, branch, commit, pull request, then read the checks. Its helper `agent-pr.sh` (`repo`, `branch`, `push`, `pr`, `checks`) calls the GitHub REST API through `gh api`, so it works in shallow clones and where GraphQL is blocked. It never merges and never runs a workflow. The repository comes from `AGENT_PR_REPO`, else `repo` in `.claude/stack.json`, else the `origin` remote. It needs `git`, `gh` and `python3`; a project keeps its own extras in a wrapper that calls the helper.
+[PR Workflow](plugins/pr-workflow/skills/pr-workflow/SKILL.md) is the order of work for an agent that changes a GitHub repository, from scope and branch to checks; its helper `agent-pr.sh` and its settings are in that file.
 
 **Claude Code**
 

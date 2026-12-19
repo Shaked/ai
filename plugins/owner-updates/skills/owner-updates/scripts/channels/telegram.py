@@ -103,7 +103,10 @@ def send(rendered, post, secrets, silent):
         return status
 
     if rendered["method"] == "sendPhoto":
-        status = attempt("sendPhoto", rendered["html"], rendered["plain"], rendered["photo"])
+        try:
+            status = attempt("sendPhoto", rendered["html"], rendered["plain"], rendered["photo"])
+        except OSError:  # a timeout or network error (URLError, TimeoutError): the text is sent once, as below
+            status = None
         if status in (200, 401, 403):
             return status
     return attempt("sendMessage", rendered["html"], rendered["plain"])
