@@ -134,7 +134,7 @@ codex plugin add feature-flags@shaked-plugins
 
 ## Permissions
 
-[Permissions](plugins/permissions/skills/permissions/SKILL.md) lets read-only shell commands and read-only database queries run without a prompt. A `PreToolUse` hook only allows or falls through, never denies, and does nothing until `setup` writes `.claude/permissions.json` after the owner says yes. The first design for SQL is a read-only database role; the statement parser is a fallback.
+[Permissions](plugins/permissions/skills/permissions/SKILL.md) lets read-only shell commands run without a prompt. A `PreToolUse` hook only allows or falls through, never denies, and does nothing until `setup` writes `.claude/permissions.json` after the owner says yes. Database access is never allowed: the stack rule says Claude does not connect to a database; a script in CI/CD or a job does.
 
 **Claude Code**
 
