@@ -163,7 +163,7 @@ OPEN=$(jq -sc --argjson b "$BOARD" --arg hl "$HELD_LABEL" --arg tl "$TASK_LABEL"
   add // [] | {all: [.[].number],
     issues: [.[] | select(.pull_request | not) | select(.number != $b)
       | {n: .number, deps: [(.body // "") | match("(depends on|waits on)[^\n]*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber],
-         bare: ((.body // "") | split("\n") | any(test("(depends on|waits on)(?![^\n]*#[0-9])"; "i"))),
+         bare: ((.body // "") | split("\n") | any(test("^[\\s>*_-]*(depends on|waits on)\\b(?![^\n]*#[0-9])"; "i"))),
          held: any((.labels // [])[]; .name == $hl), refs: held_refs,
          task: any((.labels // [])[]; .name == $tl), parked: any((.labels // [])[]; .name == $pl),
          owner: any((.labels // [])[]; .name == $ol)}]}' <<<"$OPENRAW")

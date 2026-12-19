@@ -988,6 +988,10 @@ class NoGateLine(PollCase):
         self.open_list({"number": 40, "body": "Depends on #41.\nWaits on the owner's answer."}, {"number": 41})
         self.assertIn("NOGATE:40", self.poll())
 
+    def test_gate_words_inside_a_sentence_are_not_nogate(self):
+        self.open_list({"number": 40, "body": "The result depends on the timezone."})
+        self.assertEqual([x for x in self.poll() if x.startswith("NOGATE")], [])
+
     def test_held_label_gate_with_no_link_prints_one_nogate(self):
         self.open_list({"number": 40, "labels": [{"name": "held"}], "body": "Depends on the owner."})
         self.assertEqual([x for x in self.poll() if x.startswith("NOGATE")], ["NOGATE:40"])
