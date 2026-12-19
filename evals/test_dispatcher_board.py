@@ -557,7 +557,7 @@ class EveryListPages(unittest.TestCase):
         seen = 0
         for name in ("poll.sh", "merge-at-sha.sh"):
             for n, line in enumerate((self.SCRIPTS / name).read_text().splitlines(), 1):
-                if re.search(r'"\$R/[^"]*\?', line) and re.search(r'gh_get|gh_try|"\$GH" api', line):
+                if re.search(r'"\$[RT]/[^"]*\?', line) and re.search(r'gh_get|gh_try|"\$GH" api', line):
                     seen += 1
                     self.assertIn("--paginate", line, f"{name}:{n}")
                     self.assertIn("per_page=100", line, f"{name}:{n}")
