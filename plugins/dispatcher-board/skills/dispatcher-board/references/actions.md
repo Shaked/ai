@@ -19,12 +19,12 @@ Handle lines in order. Write every board change with `python3 -I <skill dir>/scr
 | `IDLE:<issue>:no-pr` or `:pr<n>` | No push or PR update for `stuck_minutes` (default 30). Verify any push; nudge, restart on the same branch, or ask consult to re-scope; report once. Skip while the session reports working. |
 | `UNHOLD:<issue>` | `held_remove`, drop `labels.held`, add to Priority. |
 | `UNREADABLE:<issue>:<ref>` | Say so once on the issue; append to `unreadable`. |
-| `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say so. |
+| `DUE:<issue>` | Veto window ended. Carry out the decision, `queued_remove`, say what was done. |
 | `OVERDUE:<issue>:<what>` | Top of Priority; re-run or consult; then `wait_remove`. |
-| `GAP:<min>` | No poll for `<min>` minutes. |
-| `DIGEST:<issues>` | Unreported finished items: one digest, `reported_add` them. |
+| `GAP:<min>` | Health line: no poll for `<min>` minutes. |
+| `DIGEST:<issues>` | Unreported finished items: one digest, then `reported_add` them. |
 | `DEPS:<issue>:<n,...>` | Waits on `n`: never started or picked. |
-| `NOGATE:<n>` | Held label without `Held:` link, or gate line without `#n`: consult names the blocker or unholds. |
+| `NOGATE:<n>` | No `Held:` link or gate `#n`: consult names blocker or unholds. |
 | `STACK:behind <n>` | `set` `last_stack_check` to now; file "Update the stack to `<version>`" (installed shaked-stack version) unless already open. |
 | `FILL:<n>` | Start `n` sessions this turn: `PICK` lines, then `READY` items not before `notBefore`, then Backlog. No day count, review, merge, owner answer or veto holds a start. Never two sessions on one item, branch or file set. |
 | `READY:<n>` | After `FILL`: a startable task, in order. |
