@@ -85,6 +85,11 @@
       "version": "0.18.3",
       "summary": "The session cap has one source, the board state's max (default 5, clamped 1 to 10 as poll.sh clamps it). launch.py fills the planner prompt's {max} from it and refuses ERR:board state or ERR:board max; the planner prompt prints the cap, and no dispatcher markdown names a session count outside board-setup.md.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.19.0",
+      "summary": "The validator starts only on a head whose checks are green. poll no longer prints PUSHED:<issue>:pr<n>:<sha> for a head with checks not done, so a head that goes red costs no review.",
+      "hosts": "nothing to do; a merge can come later by the time one review takes"
     }
   ]
 }

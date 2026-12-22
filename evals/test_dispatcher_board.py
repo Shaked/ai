@@ -79,7 +79,7 @@ class OutputKinds(PollCase):
         self.assertEqual(self.poll(), [
             "ID:101", "NEW:12", "BLOCKED:21", "IDLE:21:no-pr", "DONE:22:pr122", "CLOSED:23:pr123",
             "GREEN:24:pr124:sha24:reviewed", "GREEN:25:pr125:sha25:needs-review",
-            "RED:26:pr126:sha26", "PUSHED:27:pr127:sha27", "IDLE:27:pr127", "UNHOLD:31", "DUE:51",
+            "RED:26:pr126:sha26", "IDLE:27:pr127", "UNHOLD:31", "DUE:51",
         ])
 
     def test_instruction_comments_use_last_id(self):
@@ -915,33 +915,23 @@ class SharedReads(PollCase):
         self.assertEqual([x for x in out if x.startswith(("FILL", "DONE", "READY", "GREEN", "UNHOLD"))], [])
 
 
-class PushedLine(PollCase):
-    """PUSHED:<issue>:pr<n>:<sha> when checks are not done on a head whose review has not started (review_started)."""
+class ReviewWaitsForChecks(PollCase):
+    """A head with checks not done starts no review: neither PUSHED nor GREEN prints for it."""
 
-    def test_checks_running_on_a_new_head_are_pushed(self):
-        self.assertIn("PUSHED:27:pr127:sha27", self.poll())
+    def review_lines(self):
+        return [x for x in self.poll() if x.startswith(("PUSHED:", "GREEN:27:"))]
 
-    def test_a_head_whose_review_started_is_not_pushed_again(self):
-        state = self.state()
-        state["review_started"] = {"27": "sha27"}
-        self.set_state(state)
-        self.assertNotIn("PUSHED:27:pr127:sha27", self.poll())
+    def test_checks_running_on_a_new_head_start_no_review(self):
+        self.assertEqual(self.review_lines(), [])
 
-    def test_a_head_reviewed_before_is_pushed_again(self):
-        state = self.state()
-        state["review_started"] = {"27": "sha1"}
-        self.set_state(state)
-        self.assertIn("PUSHED:27:pr127:sha27", self.poll())
-
-    def test_checks_not_started_yet_count_as_not_done(self):
+    def test_checks_not_started_yet_start_no_review(self):
         self.routes[f"{R}/commits/sha27/check-runs?per_page=100"] = {"check_runs": []}
-        self.assertIn("PUSHED:27:pr127:sha27", self.poll())
+        self.assertEqual(self.review_lines(), [])
 
-    def test_green_and_red_heads_are_not_pushed(self):
-        self.assertFalse([x for x in self.poll() if x.startswith(("PUSHED:24:", "PUSHED:25:", "PUSHED:26:"))])
-
-    def test_a_branch_without_a_pr_is_not_pushed(self):
-        self.assertFalse([x for x in self.poll() if x.startswith("PUSHED:21:")])
+    def test_the_head_is_reviewed_once_its_checks_are_green(self):
+        self.routes[f"{R}/commits/sha27/check-runs?per_page=100"] = {"check_runs": [
+            {"name": "test", "app": {"slug": "github-actions"}, "status": "completed", "conclusion": "success"}]}
+        self.assertEqual(self.review_lines(), ["GREEN:27:pr127:sha27:needs-review"])
 
 
 class NoGateLine(PollCase):
@@ -1035,7 +1025,6 @@ class GreenWithStartedReview(PollCase):
         self.set_state(state)
         out = self.poll()
         self.assertNotIn("GREEN:25:pr125:sha25:needs-review", out)
-        self.assertNotIn("PUSHED:25:pr125:sha25", out)
 
     def test_started_review_of_an_older_head_still_needs_review(self):
         state = self.state()
@@ -1049,7 +1038,7 @@ class ActionRows(unittest.TestCase):
 
     def test_rows_for_the_new_lines(self):
         text = (PLUGIN / "skills/dispatcher-board/references/actions.md").read_text()
-        for phrase in ("`READY:<n>`", "`PUSHED:<issue>:pr<n>:<sha>`", "`NOGATE:<n>`",
+        for phrase in ("`READY:<n>`", "`NOGATE:<n>`",
                        "`OVERDUE:<issue>:<what>`", "`GAP:<min>`", "Running now: list_sessions",
                        "list it in Priority. FILL starts it only with `labels.task` and no `DEPS` line."):
             self.assertIn(phrase, text)

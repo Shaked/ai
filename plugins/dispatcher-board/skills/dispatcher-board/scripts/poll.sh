@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generic dispatcher-board poll. Read only: every GitHub call is a GET.
 # Needs bash, gh and jq. Output lines: ERR:no-state ERR:config <key> ERR:gh <path> ERR:moved <name|?> ERR:public-tracker <name> ID: NEW: BLOCKED:
-# DONE: CLOSED: GREEN: RED: IDLE: PUSHED:<issue>:pr<n>:<sha> UNHOLD: UNREADABLE:<issue>:<ref> DUE: OVERDUE:<issue>:<what> GAP:<min> DIGEST: DEPS: NOGATE:<n> STACK: FILL: READY:<n> (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
+# DONE: CLOSED: GREEN: RED: IDLE: UNHOLD: UNREADABLE:<issue>:<ref> DUE: OVERDUE:<issue>:<what> GAP:<min> DIGEST: DEPS: NOGATE:<n> STACK: FILL: READY:<n> (plus `PICK slot <n>: ...` / `EMPTY slot <n>: ...` from picker.command).
 # Environment: DISPATCHER_CONFIG (config path), STATE_OVERRIDE (board-state JSON), GH (gh executable), STACK_SCRIPT (stack-config.py to run, tests).
 # Config keys: ../references/config.md.
 
@@ -207,8 +207,7 @@ jq -c '.running[]?' <<<"$S" | while read -r r; do
     green) if [ "$rs" = "$sha" ]; then echo "GREEN:$i:pr$n:$sha:reviewed"
        elif [ "$rv" != "$sha" ]; then echo "GREEN:$i:pr$n:$sha:needs-review"; fi;;
     red) echo "RED:$i:pr$n:$sha";;
-    *) # Checks not done: a head the validator has not started on is a push to review now (review_started[<issue>]).
-       [ "$rv" = "$sha" ] || echo "PUSHED:$i:pr$n:$sha"
+    *) # Checks not done: no review yet; GREEN or RED follows when they finish.
        [ "$(age "$(jq -r .u <<<"$P")")" -gt "$stuck" ] && echo "IDLE:$i:pr$n";;
   esac
 done
