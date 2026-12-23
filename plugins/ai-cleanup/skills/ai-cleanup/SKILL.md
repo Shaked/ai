@@ -22,7 +22,7 @@ Files only: issues and sessions belong to `task-janitor`.
 ## 2. Find
 
 Check code in files changed since the starting point. Check all docs: they go stale when other files change.
-A tool's output is leads, not a verdict.
+Tool output is only leads.
 
 | Clutter | How to find it |
 |---|---|
