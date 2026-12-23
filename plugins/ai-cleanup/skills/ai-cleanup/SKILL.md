@@ -7,7 +7,7 @@ description: >
 
 # AI cleanup
 
-One run ends in one pull request a person can read in ten minutes, or in one line: nothing to change.
+One run ends in one small pull request, or in one line: nothing to change.
 A run never changes what the software does. The host's own rules win. Same on Claude Code and Codex.
 Files only: issues and sessions belong to `task-janitor`.
 
@@ -15,7 +15,8 @@ Files only: issues and sessions belong to `task-janitor`.
 
 1. Work from the latest commit of the default branch.
 2. If a pull request titled `chore: AI cleanup ...` is open, stop and report its link.
-3. The merge commit of the last merged one is the starting point. With none, check the whole repository.
+3. The last merged one's merge commit is the starting point. With none, check the whole repository.
+   Take its "Next run" items first, and prove each again.
 4. Whatever open issues and pull requests still need is off limits.
 
 ## 2. Find
