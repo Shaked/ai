@@ -51,9 +51,13 @@
     {
       "name": "contract-tests",
       "source": "./plugins/contract-tests"
+    },
+    {
+      "name": "ai-cleanup",
+      "source": "./plugins/ai-cleanup"
     }
   ],
   "metadata": {
-    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, owner updates, feature flags, permissions, a task janitor, metrics, a pull request workflow and contract tests."
+    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, owner updates, feature flags, permissions, a task janitor, metrics, a pull request workflow, contract tests and an AI cleanup."
   }
 }
