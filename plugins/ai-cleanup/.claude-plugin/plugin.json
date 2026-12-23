@@ -1,0 +1,8 @@
+{
+  "name": "ai-cleanup",
+  "version": "0.1.0",
+  "description": "Find and remove the clutter coding agents leave in a repository, with proof for each item, and open one small pull request. Runs by hand or on a weekly schedule.",
+  "author": {
+    "name": "Shaked"
+  }
+}

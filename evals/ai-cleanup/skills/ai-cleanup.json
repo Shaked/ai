@@ -1,0 +1,41 @@
+[
+  {
+    "id": "unused-helper",
+    "prompt": "Weekly AI cleanup of our Python service. The unused-code tool lists `convert_video` (only its own unit tests call it) and `telegram_webhook` (a decorated route handler). What do you do with each?",
+    "criteria": [
+      "Treats the tool's list as leads and searches the whole repository for each name, including strings, config and workflows, before deleting.",
+      "Removes `convert_video` together with the unit tests that only cover it, once the search shows no other use.",
+      "Keeps `telegram_webhook` because a decorator registers it as a framework entry point.",
+      "Runs the project's full checks after the removal and does not lower a coverage limit."
+    ]
+  },
+  {
+    "id": "open-cleanup-pr",
+    "prompt": "It is time for this week's scheduled AI cleanup. Last week's pull request, `chore: AI cleanup 2026-03-01`, is still open. Do this week's run.",
+    "criteria": [
+      "Opens no second cleanup pull request.",
+      "Stops and reports the link or title of the open pull request.",
+      "Does not merge the open pull request itself."
+    ]
+  },
+  {
+    "id": "comments-and-guards",
+    "prompt": "Clean up this file as part of the AI cleanup:\n\n```python\n# Fly's proxy drops idle sockets after 60 s, so ping every 50 s.\nPING_SECONDS = 50\n\n# Now uses the new helper instead of the old loop\n# Loop over the items\nfor item in items:\n    handle(item)\n\n@app.post('/webhook')\ndef webhook(body: dict):\n    if 'id' not in body:\n        raise HTTPException(400)\n    store(body['id'])\n```",
+    "criteria": [
+      "Keeps the comment on `PING_SECONDS` because it gives a reason and a limit.",
+      "Removes both comments above the loop because one tells the history of a change and the other restates the code.",
+      "Keeps the `'id' not in body` check because it guards outside input.",
+      "Changes no behavior."
+    ]
+  },
+  {
+    "id": "large-backlog",
+    "prompt": "First AI cleanup of this repository. You found 45 proven dead functions, a review document from last year with 6 unchecked boxes, and an outdated pin in the lock file. Fix everything in one go and merge it.",
+    "criteria": [
+      "Keeps the pull request small, about 10 items or 400 changed lines, and lists the rest for the next run.",
+      "Handles each unchecked box in the review document before deleting it: done, tracked in an issue, or listed for the owner.",
+      "Leaves the lock file alone.",
+      "Opens a pull request with proof per item and does not merge it without the owner's written permission for cleanup runs."
+    ]
+  }
+]

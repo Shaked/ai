@@ -1,0 +1,10 @@
+{
+  "plugin": "ai-cleanup",
+  "versions": [
+    {
+      "version": "0.1.0",
+      "summary": "First version: one weekly cleanup run that ends in one pull request.",
+      "hosts": "nothing to do"
+    }
+  ]
+}
