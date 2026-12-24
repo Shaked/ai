@@ -15,7 +15,7 @@ It only reads. One line per finding:
 
 - `ok <id>`, `skip <id>: <why>` (does not apply), `except <id>: <reason>`: nothing to do.
 - `missing <id>: <what>`: add it without asking, with the stack step that owns it
-  ([telegram.md](telegram.md), [init.md](init.md), [labels.md](labels.md)). A workflow line is a plain edit.
+  ([telegram.md](telegram.md), [init.md](init.md), [labels.md](labels.md); the `observability` skill). A workflow line is a plain edit.
   A repository setting: run the command the definitions give; if GitHub refuses, list it for the owner.
 - `manual <id>: <sentence>`: no script can read it. Look yourself.
 - `ERR:defaults <problem>`: fix the named file first.

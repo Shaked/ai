@@ -59,9 +59,13 @@
     {
       "name": "tailnet-publish",
       "source": "./plugins/tailnet-publish"
+    },
+    {
+      "name": "observability",
+      "source": "./plugins/observability"
     }
   ],
   "metadata": {
-    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, owner updates, feature flags, permissions, a task janitor, metrics, a pull request workflow, contract tests, an AI cleanup and private document publishing."
+    "description": "Shaked's plugins for code and policy review, structured responses, a dispatcher board, stack setup, owner updates, feature flags, permissions, a task janitor, metrics, a pull request workflow, contract tests, an AI cleanup, private document publishing and observability."
   }
 }
