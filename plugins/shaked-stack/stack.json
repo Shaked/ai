@@ -9,7 +9,8 @@
     {"name": "task-janitor", "required": false, "source": "Shaked/ai", "for": "clean up finished tasks"},
     {"name": "contract-tests", "required": false, "source": "Shaked/ai", "for": "end-to-end contract tests without clients or model calls"},
     {"name": "metrics", "required": false, "source": "Shaked/ai", "for": "usage numbers"},
-    {"name": "pr-workflow", "required": false, "source": "Shaked/ai", "for": "pull request flow"}
+    {"name": "pr-workflow", "required": false, "source": "Shaked/ai", "for": "pull request flow"},
+    {"name": "tailnet-publish", "required": false, "source": "Shaked/ai", "for": "documents on the private tailnet"}
   ],
   "requires": [
     {"plugin": "pstack", "source": "cursor/plugins", "install": "claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins", "for": "outside planning and review skills; install only, never copy"},
