@@ -1,0 +1,35 @@
+# Moves jobs of the private repositories to GitHub's machines while the own runners are off, and back when they return.
+# The App key is a secret of the environment runner-fallback, which only main can use.
+name: runner-fallback
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-fallback
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && vars.RUNNER_FALLBACK_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    environment: runner-fallback
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RUNNER_FALLBACK_CLIENT_ID }}
+          private-key: ${{ secrets.RUNNER_FALLBACK_KEY }}
+          owner: ${{ github.repository_owner }}
+      - run: python3 scripts/runner-fallback.py
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
