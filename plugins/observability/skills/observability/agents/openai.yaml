@@ -1,0 +1,4 @@
+interface:
+  display_name: "Observability"
+  short_description: "Read what the live app does before explaining it"
+  default_prompt: "Use $observability to read the errors, logs and usage numbers of the live app."

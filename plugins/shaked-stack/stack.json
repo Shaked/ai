@@ -2,6 +2,7 @@
   "members": [
     {"name": "dispatcher-board", "required": true, "source": "Shaked/ai", "for": "dispatcher session driven by one board issue"},
     {"name": "templated-responses", "required": true, "source": "Shaked/ai", "for": "reply templates"},
+    {"name": "observability", "required": true, "source": "Shaked/ai", "for": "read the live app's errors, logs and usage; set them up"},
     {"name": "owner-updates", "required": false, "source": "Shaked/ai", "for": "short status messages to the owner"},
     {"name": "permissions", "required": false, "source": "Shaked/ai", "for": "read-only shell commands never prompt"},
     {"name": "code-for-capabilities", "required": false, "source": "Shaked/ai", "for": "code and policy review"},
