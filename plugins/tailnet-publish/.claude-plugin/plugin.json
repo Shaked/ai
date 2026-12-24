@@ -1,0 +1,8 @@
+{
+  "name": "tailnet-publish",
+  "version": "0.1.0",
+  "description": "Publish HTML or Markdown documents to your private tailnet through Tailscale Serve, one route per document. Does not enable public hosting.",
+  "author": {
+    "name": "Shaked"
+  }
+}

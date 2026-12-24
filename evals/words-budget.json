@@ -1,1 +1,1 @@
-{"excluded": ["task-janitor", "metrics", "pr-workflow", "contract-tests", "ai-cleanup"], "max_md": 9124}
+{"excluded": ["task-janitor", "metrics", "pr-workflow", "contract-tests", "ai-cleanup", "tailnet-publish"], "max_md": 9124}

@@ -70,6 +70,11 @@
       "version": "0.10.1",
       "summary": "setup defaults judges runs-on only on a job, not on an input or a matrix key, and ignores text in a comment at the end of a line.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.10.2",
+      "summary": "tailnet-publish joins as an optional member.",
+      "hosts": "nothing to do"
     }
   ]
 }
