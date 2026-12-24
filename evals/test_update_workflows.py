@@ -96,7 +96,7 @@ class Workflows(unittest.TestCase):
 
     def test_01_triggers_and_layout(self):
         """Replaces: test_both_examples_exist. Also new: the folder layout and the trigger of every file."""
-        self.assertEqual(sorted(p.name for p in WORKFLOWS.glob("*.yml")), sorted([SEND, NEEDS, "tests.yml", "plugin-tags.yml"]))
+        self.assertEqual(sorted(p.name for p in WORKFLOWS.glob("*.yml")), sorted([SEND, NEEDS, DISPATCH, LABELS, "tests.yml", "plugin-tags.yml"]))
         self.assertEqual(set(CALLERS), {DISPATCH, LABELS})
         for name, text in ALL.items():
             with self.subTest(name=name):
