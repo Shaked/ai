@@ -17,5 +17,5 @@
     "high": {"claude": "opus", "codex": "Sol"},
     "design": {"claude": "fable", "codex": "Sol"}
   },
-  "telegram": {"enabled": true, "transport": "actions", "appName": "Shaked AI stack"}
+  "telegram": {"enabled": true, "transport": "actions", "appName": "Shaked AI stack", "kinds": {"status": true}}
 }

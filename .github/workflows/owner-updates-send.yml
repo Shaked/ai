@@ -22,6 +22,11 @@ on:
         required: false
         type: string
         default: ""
+      runs-on:
+        description: Runner labels as a JSON list. A private repository may name its own runners here; a public one keeps the default
+        required: false
+        type: string
+        default: '["ubuntu-latest"]'
     secrets:
       TELEGRAM_BOT_TOKEN:
         required: false  # missing (fork, not set): notify.py prints "no Telegram secrets"
@@ -36,7 +41,7 @@ permissions:
 
 jobs:
   notify:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 10
     concurrency:
       group: notify-dispatch-${{ inputs.kind }}-${{ inputs.item }}

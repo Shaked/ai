@@ -39,7 +39,9 @@ RUN_NAME = {
             "${{ github.event.issue.number || github.event.pull_request.number }}:${{ github.run_id }}",
 }
 EXPECTED_EVENTS = {SEND: ["workflow_call"], NEEDS: ["workflow_call"], DISPATCH: ["workflow_dispatch"], LABELS: ["issues", "pull_request"]}
-EXPECTED_INPUTS = {SEND: {"kind", "item", "ref", "owner"}, NEEDS: {"ref", "label", "owner"}}
+RUNNER = "runs-on"
+RUNNER_LINE = "runs-on: ${{ fromJSON(inputs.runs-on) }}"
+EXPECTED_INPUTS = {SEND: {"kind", "item", "ref", "owner", RUNNER}, NEEDS: {"ref", "label", "owner", RUNNER}}
 EXPECTED_WITH = {DISPATCH: {"kind", "item", "ref", "owner"}, LABELS: {"ref", "label", "owner"}}
 CALLEE_FOR = {DISPATCH: SEND, LABELS: NEEDS}
 
@@ -132,10 +134,20 @@ class Workflows(unittest.TestCase):
             with self.subTest(name=name):
                 values = with_values(text)
                 self.assertEqual({key for key, _ in values}, EXPECTED_WITH[name])
-                self.assertEqual({key for key, _ in values}, EXPECTED_INPUTS[CALLEE_FOR[name]])
+                self.assertEqual({key for key, _ in values}, EXPECTED_INPUTS[CALLEE_FOR[name]] - {RUNNER})
                 for key, value in values:
                     expressions = set(re.findall(r"\$\{\{[^}]*\}\}", value))
                     self.assertLessEqual(expressions, {"${{ inputs.kind }}", "${{ inputs.item }}"}, key)
+
+    def test_02b_runner_defaults_to_github(self):
+        for name, text in REUSABLE.items():
+            with self.subTest(name=name):
+                self.assertIn("      runs-on:\n", text)
+                self.assertIn("        default: '[\"ubuntu-latest\"]'\n", text)
+                self.assertEqual(re.findall(r"(?m)^    runs-on: .*$", text), ["    " + RUNNER_LINE])
+        for name, text in CALLERS.items():
+            with self.subTest(name=name):
+                self.assertNotIn("runs-on", code(text))
 
     def test_03_secrets_named_never_inherited(self):
         """Also new: each callee declares exactly the two optional secrets; each caller passes them by name."""
@@ -173,7 +185,7 @@ class Workflows(unittest.TestCase):
                     key = re.match(r"(?:- )?([\w-]+):", stripped).group(1)
                     allowed = (parents[-1:] == ["env"] or key in {"if", "run-name", "group"}
                                or stripped.startswith("ref: ${{ github.event.repository.default_branch }}")
-                               or stripped.startswith("ref: ${{ inputs.ref }}")
+                               or stripped.startswith("ref: ${{ inputs.ref }}") or stripped == RUNNER_LINE
                                or (name in CALLERS and parents[-1:] == ["with"]))
                     self.assertTrue(allowed)
             for raw, parents in blocks(text):
