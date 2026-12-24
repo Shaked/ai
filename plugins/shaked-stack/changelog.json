@@ -60,6 +60,11 @@
       "version": "0.9.2",
       "summary": "audit throughput prints child sessions per hour, median minutes from child start to merge and the review FAIL share from saved session and pull request JSON.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.10.0",
+      "summary": "setup defaults checks a host against the owner's shared defaults file and the host's exceptions file, and prints ok, missing, manual, skip or except for each default.",
+      "hosts": "nothing to do"
     }
   ]
 }

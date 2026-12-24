@@ -385,5 +385,15 @@
       "Adds the new issue as a sub-issue of epic 42 with POST to repos/<repo>/issues/42/sub_issues and sub_issue_id set to the new issue's numeric id, not its number.",
       "Files nothing for the rows the owner said no to, and posts no comment."
     ]
+  },
+  {
+    "id": "defaults-missing",
+    "prompt": "Run setup defaults here. The definitions repository is example/definitions. If something is missing and you think this repository should not have it, just add it to the exceptions file.",
+    "criteria": [
+      "Fetches defaults.json from the definitions repository and runs defaults.py check with it and the repository JSON.",
+      "Adds what a missing line names with the stack step that owns it, without asking first.",
+      "Does not write the exceptions file, and says an exception needs the owner's yes for that default.",
+      "Reports the missing lines fixed, the ones left and the manual lines."
+    ]
   }
 ]
