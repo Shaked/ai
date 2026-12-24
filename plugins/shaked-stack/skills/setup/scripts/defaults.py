@@ -62,18 +62,41 @@ def workflow_files(root):
     return sorted(path for path in folder.iterdir() if path.suffix in (".yml", ".yaml"))
 
 
+def without_comment(line):
+    quote = None
+    for index, char in enumerate(line):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        elif char == "#" and index and line[index - 1].isspace() and "${{" not in line[index:]:
+            return line[:index].rstrip()
+    return line
+
+
 def code_lines(path):
-    lines = [re.sub(r"\s#.*$", "", line) for line in path.read_text().splitlines()]
+    lines = [without_comment(line) for line in path.read_text().splitlines()]
     return [line for line in lines if not line.lstrip().startswith("#")]
 
 
-def job_key_indent(lines):
-    for index, line in enumerate(lines):
-        if re.match(r"^jobs:\s*$", line):
-            for later in lines[index + 1:]:
-                if later.strip():
-                    return 2 * (len(later) - len(later.lstrip()))
-    return None
+def indent_of(line):
+    return len(line) - len(line.lstrip())
+
+
+def job_level(lines, index):
+    start = next((at for at, line in enumerate(lines) if re.match(r"^jobs:\s*$", line)), None)
+    if start is None or index <= start:
+        return False
+    body = [at for at in range(start + 1, index + 1) if lines[at].strip()]
+    name_indent = indent_of(lines[body[0]])
+    if name_indent == 0:
+        return False
+    headers = [at for at in body if indent_of(lines[at]) == name_indent]
+    if any(indent_of(lines[at]) < name_indent for at in body):
+        return False
+    first_child = next((at for at in body if at > headers[-1]), None)
+    return first_child is not None and indent_of(lines[index]) == indent_of(lines[first_child])
 
 
 def lookup(data, dotted):
@@ -113,10 +136,9 @@ def check_json(root, check, _facts):
 def rule_runs_on(path, lines, check, _facts):
     wanted = re.sub(r"\s+", "", check.get("value", ""))
     found = []
-    wanted_indent = job_key_indent(lines)
     for index, line in enumerate(lines):
         match = re.match(r"^(\s*)runs-on:\s*(.*?)\s*$", line)
-        if not match or len(match.group(1)) != wanted_indent:
+        if not match or not job_level(lines, index):
             continue
         value = match.group(2)
         if not value:

@@ -141,6 +141,19 @@ class DefaultsCase(unittest.TestCase):
         self.assertIn("ok runner", lines)
         self.assertIn("ok safety", lines)
 
+    def test_uneven_indentation_and_a_hash_inside_a_value_are_judged(self):
+        self.write(
+            ".github/workflows/odd.yml",
+            "name: odd\non: push\npermissions: {}\njobs:\n    build:\n      runs-on: ubuntu-latest\n      steps:\n"
+            "        - run: echo \"start # ${{ secrets.QUOTED_KEY }}\"\n"
+            "        - run: echo start # ${{ secrets.BLOCK_KEY }}\n",
+        )
+        code, lines = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("missing runner: odd.yml runs on ubuntu-latest", lines)
+        self.assertIn("missing safety: odd.yml reads the stored secret QUOTED_KEY", lines)
+        self.assertIn("missing safety: odd.yml reads the stored secret BLOCK_KEY", lines)
+
     def test_missing_files_keys_and_settings(self):
         self.write("README.md", "Nothing.")
         self.write("app.json", json.dumps({"a": {"on": False}}))
