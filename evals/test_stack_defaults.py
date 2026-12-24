@@ -62,7 +62,19 @@ jobs:
         with:
           persist-credentials: true
       # uses: commented/out@v1
-      - run: echo ${{ secrets.OTHER_KEY }}
+      - run: echo ${{ secrets.OTHER_KEY }} ${{ secrets['BRACKET_KEY'] }}
+  block:
+    runs-on:
+      - self-hosted
+      - other
+    steps:
+      - run: true
+  block_ok:
+    runs-on:
+      - self-hosted
+      - mine
+    steps:
+      - run: true
 """
 
 
@@ -126,9 +138,12 @@ class DefaultsCase(unittest.TestCase):
             "missing safety: bad.yml starts on pull_request_target",
             "missing safety: bad.yml checks out and keeps the credentials",
             "missing safety: bad.yml reads the stored secret OTHER_KEY",
+            "missing safety: bad.yml reads the stored secret BRACKET_KEY",
+            "missing runner: bad.yml runs on [self-hosted, other]",
         ):
             self.assertIn(wanted, lines)
         self.assertEqual([line for line in lines if "commented" in line], [])
+        self.assertEqual(len([line for line in lines if line.startswith("missing runner:")]), 2)
 
     def test_when_skips_and_asks(self):
         self.settings(private=False, allow_squash_merge=False)

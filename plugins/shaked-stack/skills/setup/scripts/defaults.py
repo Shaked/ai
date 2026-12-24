@@ -7,7 +7,7 @@ import sys
 
 WORKFLOWS = ".github/workflows"
 USES = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^\s'\"#]+)")
-SECRET = re.compile(r"\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)")
+SECRET = re.compile(r"\bsecrets(?:\.|\[\s*['\"])([A-Za-z_][A-Za-z0-9_]*)")
 STEP = re.compile(r"^(\s*)-\s")
 BUILT_IN_SECRETS = {"GITHUB_TOKEN"}
 
@@ -103,10 +103,21 @@ def check_json(root, check, _facts):
 def rule_runs_on(path, lines, check, _facts):
     wanted = re.sub(r"\s+", "", check.get("value", ""))
     found = []
-    for line in lines:
-        match = re.match(r"^\s*runs-on:\s*(.+?)\s*$", line)
-        if match and "${{" not in match.group(1) and re.sub(r"\s+", "", match.group(1)) != wanted:
-            found.append(f"{path.name} runs on {match.group(1)}")
+    for index, line in enumerate(lines):
+        match = re.match(r"^(\s*)runs-on:\s*(.*?)\s*$", line)
+        if not match:
+            continue
+        value = match.group(2)
+        if not value:
+            items = []
+            for later in lines[index + 1:]:
+                item = re.match(r"^\s*-\s*(.+?)\s*$", later)
+                if not item or len(later) - len(later.lstrip()) < len(match.group(1)):
+                    break
+                items.append(item.group(1))
+            value = "[" + ", ".join(items) + "]"
+        if "${{" not in value and re.sub(r"[\s'\"]+", "", value) != wanted:
+            found.append(f"{path.name} runs on {value}")
     return found
 
 
