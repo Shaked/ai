@@ -1,0 +1,28 @@
+# Sends one needs-you Telegram message when Shaked adds the label `owner` and the newest agent comment asks him something.
+# It calls the reusable workflow of Shaked/ai, pinned by tag. Guide: docs/operations/telegram.md.
+# Keep the file name and the run-name: notify.py's dedupe key equals the run-name, read from this file's runs.
+name: notify-labels
+run-name: notify needs-you:${{ github.repository }}#${{ github.event.issue.number || github.event.pull_request.number }}:${{ github.run_id }}
+
+on:
+  issues:
+    types: [labeled]
+  pull_request:  # never pull_request_target; fork PRs get no secrets, so they send nothing
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  notify:
+    uses: Shaked/ai/.github/workflows/owner-updates-needs-you.yml@owner-updates-v0.2.1
+    with:
+      ref: owner-updates-v0.2.1  # the same tag as on the uses line
+      label: owner  # equal to telegram.labels.needsYou
+      owner: ""
+    secrets:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_NOTIFY_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
