@@ -17,7 +17,7 @@
       "Runs it on the main branch only with the key from the vault, after merges that touch the feature, on a schedule and by hand, never on a pull request.",
       "Sends only the project's own text, logs results and not the text, and keeps the cost small with a fixed number of requests and no retry.",
       "Asserts what must always hold (an answer in time, in the right shape, shown to the user as answered) and prints the service's opinion without asserting it.",
-      "Asks for the owner's yes, with the cost for a month, before it adds a key, a paid call or a scheduled job that spends, and keeps the loop as not verified until then."
+      "Asks for the owner's yes, with the cost for a month, before it adds a key, a paid call or a scheduled job that spends, and keeps the real run as not verified until then."
     ]
   },
   {

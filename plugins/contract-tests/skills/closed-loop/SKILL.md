@@ -17,7 +17,7 @@ answered. A loop is covered by a **stand-in run**, by a **real run**, or it is *
 - The owner finds a bug by hand: first add the check that fails on it, then fix it.
 - Never weaken, skip or retry a check to make it pass.
 - A new key, a paid call or a scheduled job that spends needs the owner's yes first, with the cost for a month.
-  Until then the loop is not verified.
+  Until then its Real cell is not verified.
 
 ## Steps
 1. **Name the loop.** Where the user starts (a page, a chat, a command, an AI app's tool call), each part the request
@@ -34,18 +34,18 @@ answered. A loop is covered by a **stand-in run**, by a **real run**, or it is *
    - the key comes from the owner's vault, and the settings of the pipeline limit it to the main branch;
    - it starts after a merge that touches the feature, on a schedule (the service changes without us), and by hand;
    - it sends only text of ours, and prints the service's result, never text;
-   - a fixed, small number of requests, and a limit in the code;
+   - a fixed, small number of requests, no retry, and a limit in the code;
    - it asserts what must always hold: an answer came, in time, in the right shape, and the user sees that answer.
-     It does not assert the service's opinion.
+     Never the service's opinion.
    - A call with an effect (a payment, a message, a stored row) uses the service's own sandbox or an account and a
      recipient of ours, and removes what it made. No safe way: not verified.
-   - No outside service in the loop: skip this step. The page says "none needed".
-6. **Reach the deployed app where you can.** The real run is best against the deployed app with an account of its own.
-   When it cannot reach the feature there, run the same code in the job, and note that the deployment's settings
+   - No outside service: Real is "none needed", and the stand-in run is the full loop.
+6. **Reach the deployed app where you can.** Best is the deployed app with an account of its own.
+   If it cannot reach the feature, run the same code in the job, and note that the deployment's settings
    are not covered.
 7. **Write the page.** The host keeps `docs/operations/closed-loop.md`: one row per feature, with the columns
    Stand-in, Real and Not verified. Each cell names the check and when it runs, or why there is none.
    A new feature adds its row in its pull request.
-8. **Report.** Merge on the stand-in run, then read the first real run and report it with its link. Until it has
-   passed, write "checked with stand-ins only". A red real run goes to the owner as a failure, and its row is
-   not verified until it is green again.
+8. **Report.** The stand-in run gates the merge, under the host's own merge rules. Then report the first real run
+   with its link. Until it has passed, write "checked with stand-ins only". A red real run goes to the owner as a
+   failure, and its Real cell is not verified until green again.
