@@ -8,11 +8,11 @@ description: >
 
 # Skill: Close the loop from one end to the other
 
-A feature is done when a check has gone the whole way its user goes, and what the user reads at the end agrees with what
-the system answered. Each loop is covered in one of three ways: a **stand-in run**, a **real run**, or **not verified**.
+A feature is done when a check has gone the way its user goes, and what the user reads agrees with what the system
+answered. A loop is covered by a **stand-in run**, by a **real run**, or it is **not verified**.
 
 ## Rules
-- No person in the loop. A step that needs the owner to look is a missing check: write it.
+- No person in the loop. A step that needs the owner to look is a missing check.
 - Never report "works" for a path that no check walked. Say which of the three covered it.
 - The owner finds a bug by hand: first add the check that fails on it, then fix it.
 - Never weaken, skip or retry a check to make it pass.
@@ -20,11 +20,11 @@ the system answered. Each loop is covered in one of three ways: a **stand-in run
   Until then the loop is not verified.
 
 ## Steps
-1. **Name the loop.** Where the user starts (a page, a chat, a command, a tool call of an AI app), each part the request
-   passes, and what the user reads at the end.
+1. **Name the loop.** Where the user starts (a page, a chat, a command, an AI app's tool call), each part the request
+   passes, and what the user reads.
 2. **Hold one end to the other.** The check reads the system's answer from the API or the store, works out by itself what
-   the user should see, and holds the screen or the reply to it. Never reuse the product's own function for that: a wrong
-   summary would agree with itself.
+   the user should see, and holds the screen or the reply to it. Never with the product's own function: a wrong summary
+   would agree with itself.
 3. **Cover every kind of answer.** List what each part can answer: yes, no, not sure, part of an answer, nothing, an
    error, an old answer. The stand-in can give each one, and the check asserts what the user sees for each.
 4. **Stand-in run, on every pull request.** Our own screen in a browser with a session made for the run, and the real
@@ -39,14 +39,13 @@ the system answered. Each loop is covered in one of three ways: a **stand-in run
      It does not assert the service's opinion.
    - A call with an effect (a payment, a message, a stored row) uses the service's own sandbox or an account and a
      recipient of ours, and removes what it made. No safe way: not verified.
-   - No outside service in the loop: this step does not apply. The page says "none needed", and the stand-in run is
-     the whole loop.
+   - No outside service in the loop: skip this step. The page says "none needed".
 6. **Reach the deployed app where you can.** The real run is best against the deployed app with an account of its own.
-   When that account cannot reach the feature there, run the same code in the job, and write down that the
-   deployment's own settings are not covered.
+   When it cannot reach the feature there, run the same code in the job, and note that the deployment's settings
+   are not covered.
 7. **Write the page.** The host keeps `docs/operations/closed-loop.md`: one row per feature, with the columns
-   Stand-in, Real and Not verified. Each cell names the check and when it runs, or the reason there is none.
-   A new feature adds its row in the same pull request.
+   Stand-in, Real and Not verified. Each cell names the check and when it runs, or why there is none.
+   A new feature adds its row in its pull request.
 8. **Report.** Merge on the stand-in run, then read the first real run and report it with its link. Until it has
    passed, write "checked with stand-ins only". A red real run goes to the owner as a failure, and its row is
    not verified until it is green again.
