@@ -252,6 +252,9 @@ def applies(root, item, facts):
     for pattern in when.get("exists", []):
         if not any(root.glob(pattern)):
             return False, f"no {pattern}"
+    patterns = when.get("any", [])
+    if patterns and not any(any(root.glob(pattern)) for pattern in patterns):
+        return False, "none of " + ", ".join(patterns)
     return True, ""
 
 

@@ -196,6 +196,15 @@ class DefaultsCase(unittest.TestCase):
         (self.host / ".github" / "workflows" / "ci.yml").unlink()
         self.assertIn("skip safety: no .github/workflows/*.yml", self.run_check()[1])
 
+    def test_when_any_applies_with_one_of_the_files(self):
+        app = {"id": "app", "when": {"any": ["fly.toml", "vercel.json"]}, "checks": [{"file": "docs/look.md"}]}
+        self.defaults.write_text(json.dumps({**DEFAULTS, "defaults": [app]}))
+        self.assertEqual(self.run_check(), (0, ["skip app: none of fly.toml, vercel.json"]))
+        self.write("vercel.json", "{}")
+        self.assertEqual(self.run_check(), (1, ["missing app: docs/look.md does not exist"]))
+        self.write("docs/look.md", "Look.")
+        self.assertEqual(self.run_check(), (0, ["ok app"]))
+
     def test_an_exception_needs_a_known_id_and_a_reason(self):
         self.write("README.md", "Nothing.")
         self.write(".github/shared.json", json.dumps({"except": {"docs": "No install step here, 2026-01-01."}}))
