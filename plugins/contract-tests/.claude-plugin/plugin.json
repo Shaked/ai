@@ -1,7 +1,7 @@
 {
   "name": "contract-tests",
-  "version": "0.1.0",
-  "description": "A method for end-to-end contract tests that run without a person, a client binary, a browser sign-in or a model call.",
+  "version": "0.2.0",
+  "description": "End-to-end contract tests that run without a person, a client binary, a browser sign-in or a model call, and closing the loop on a feature with one run on the real services.",
   "author": {
     "name": "Shaked"
   }
