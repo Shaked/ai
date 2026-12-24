@@ -47,8 +47,8 @@ class AgentsBudgetTest(unittest.TestCase):
                 with self.subTest(file=name):
                     self.assertLessEqual(limit, base[name], f"{name} budget grew past origin/main; the budget only shrinks")
 
-    def test_claude_md_points_at_agents_md(self):
-        self.assertEqual((ROOT / "CLAUDE.md").read_text(), "Read AGENTS.md for this repository's shared rules.\n")
+    def test_claude_md_imports_agents_md(self):
+        self.assertEqual((ROOT / "CLAUDE.md").read_text(), "@AGENTS.md\n")
 
     def test_no_origin_main_gives_no_base(self):
         with mock.patch.object(subprocess, "run", side_effect=subprocess.CalledProcessError(128, "git")):
