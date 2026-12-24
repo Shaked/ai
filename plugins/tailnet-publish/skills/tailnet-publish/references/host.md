@@ -2,7 +2,7 @@
 
 | Option | Default |
 |---|---|
-| `--state-dir` | `~/.local/share/yanki-tailnet-pages`, with a manifest and versioned snapshots per slug |
+| `--state-dir` | `~/.local/share/tailnet-pages`, with a manifest and versioned snapshots per slug |
 | `--server-port` | 8082, on loopback |
 | `--tailscale`, `--caddy`, `--curl`, `--node` | The tool found on `PATH` |
 
