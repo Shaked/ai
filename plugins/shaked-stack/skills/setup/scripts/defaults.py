@@ -63,7 +63,17 @@ def workflow_files(root):
 
 
 def code_lines(path):
-    return [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
+    lines = [re.sub(r"\s#.*$", "", line) for line in path.read_text().splitlines()]
+    return [line for line in lines if not line.lstrip().startswith("#")]
+
+
+def job_key_indent(lines):
+    for index, line in enumerate(lines):
+        if re.match(r"^jobs:\s*$", line):
+            for later in lines[index + 1:]:
+                if later.strip():
+                    return 2 * (len(later) - len(later.lstrip()))
+    return None
 
 
 def lookup(data, dotted):
@@ -103,9 +113,10 @@ def check_json(root, check, _facts):
 def rule_runs_on(path, lines, check, _facts):
     wanted = re.sub(r"\s+", "", check.get("value", ""))
     found = []
+    wanted_indent = job_key_indent(lines)
     for index, line in enumerate(lines):
         match = re.match(r"^(\s*)runs-on:\s*(.*?)\s*$", line)
-        if not match:
+        if not match or len(match.group(1)) != wanted_indent:
             continue
         value = match.group(2)
         if not value:

@@ -65,6 +65,11 @@
       "version": "0.10.0",
       "summary": "setup defaults checks a host against the owner's shared defaults file and the host's exceptions file, and prints ok, missing, manual, skip or except for each default.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.10.1",
+      "summary": "setup defaults judges runs-on only on a job, not on an input or a matrix key, and ignores text in a comment at the end of a line.",
+      "hosts": "nothing to do"
     }
   ]
 }

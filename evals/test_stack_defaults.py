@@ -46,7 +46,28 @@ jobs:
           T: ${{{{ secrets.VAULT_TOKEN }}}}
           G: ${{{{ secrets.GITHUB_TOKEN }}}}
   call:
+    strategy:
+      matrix:
+        runs-on: ['["macos-latest"]']
     uses: owner/shared/.github/workflows/x.yml@v1
+    with:
+      runs-on: ubuntu-latest
+"""
+
+CALLED_WORKFLOW = """name: called
+on:
+  pull_request:  # never pull_request_target
+  workflow_call:
+    inputs:
+      runs-on:
+        type: string
+permissions:
+  contents: read
+jobs:
+  work:
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    steps:
+      - run: true
 """
 
 BAD_WORKFLOW = """name: bad
@@ -112,6 +133,13 @@ class DefaultsCase(unittest.TestCase):
         code, lines = self.run_check()
         self.assertEqual(code, 0)
         self.assertEqual(lines, ["ok docs", "ok config", "ok runner", "ok safety", "ok merge", "manual branch: main is protected."])
+
+    def test_inputs_matrix_keys_and_comments_are_not_judged(self):
+        self.write(".github/workflows/called.yml", CALLED_WORKFLOW)
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        self.assertIn("ok runner", lines)
+        self.assertIn("ok safety", lines)
 
     def test_missing_files_keys_and_settings(self):
         self.write("README.md", "Nothing.")
