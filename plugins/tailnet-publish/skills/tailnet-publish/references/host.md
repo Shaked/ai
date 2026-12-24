@@ -9,6 +9,8 @@
 - Only the `public` folder under the state folder is served.
 - The host name comes from `tailscale status --json`. It is not stored in the skill.
 - On macOS a user launch agent keeps Caddy running after login. The script refuses a port that another service uses.
+- Tailscale treats `/docs/<slug>` and `/docs/<slug>/` as one route, so either spelling counts as a collision.
+- The first HTTPS route creates the port 443 listener, and removing the last one removes it.
 - Keep the default state folder. Pages that are already published depend on it.
 
 `assets/markdown-it.cjs` is a pinned copy of markdown-it. Its license is beside it.

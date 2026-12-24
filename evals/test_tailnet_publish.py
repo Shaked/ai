@@ -55,10 +55,20 @@ class PublishingTests(unittest.TestCase):
                 'DNSName': self.host + '.', 'TailscaleIPs': ['100.64.1.1']}}).encode()
         if argv[1:] == ['serve', 'status', '--json']:
             return json.dumps(self.config).encode()
-        handlers = self.config['Web'][self.host + ':443']['Handlers']
+        site = self.host + ':443'
         if argv[-1] == 'off':
+            handlers = self.config['Web'][site]['Handlers']
             handlers.pop(self.route, None)
+            if not handlers:
+                del self.config['Web'][site]
+                del self.config['TCP']['443']
+            for key in ('Web', 'TCP'):
+                if not self.config[key]:
+                    del self.config[key]
         else:
+            self.config.setdefault('TCP', {})['443'] = {'HTTPS': True}
+            handlers = self.config.setdefault('Web', {}).setdefault(site, {}).setdefault('Handlers', {})
+            handlers.pop(self.route + '/', None)
             handlers[self.route] = {'Proxy': argv[-1]}
         return b''
 
@@ -83,6 +93,33 @@ class PublishingTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'collision'):
             self.perform()
         self.assertEqual(before, self.config)
+
+    def test_slash_spelling_of_the_route_is_a_collision(self):
+        self.config['Web'][self.host + ':443']['Handlers'][self.route + '/'] = {'Proxy': 'http://other'}
+        before = copy.deepcopy(self.config)
+        with self.assertRaisesRegex(RuntimeError, 'collision'):
+            self.perform()
+        self.assertEqual(before, self.config)
+
+    def test_first_publish_and_last_remove_without_an_https_listener(self):
+        for start in ({}, {'TCP': {'8443': {'HTTPS': True}}, 'Web': {
+                self.host + ':8443': {'Handlers': {'/': {'Proxy': 'http://127.0.0.1:9000'}}}}}):
+            with self.subTest(start=start):
+                self.config = copy.deepcopy(start)
+                self.args.action = 'publish'
+                self.perform()
+                self.assertIn(self.route, self.config['Web'][self.host + ':443']['Handlers'])
+                self.args.action = 'remove'
+                self.perform()
+                self.assertEqual(self.config, start)
+
+    def test_unrelated_listener_changes_are_still_seen(self):
+        site = self.host + ':443'
+        base = {'TCP': {'443': {'HTTPS': True}}, 'Web': {site: {'Handlers': {self.route: {'Proxy': 'x'}}}}}
+        for other in ({'443': {'TCPForward': '127.0.0.1:22'}}, {'8443': {'HTTPS': True}}):
+            with self.subTest(other=other):
+                self.assertNotEqual(publisher.unaffected({'TCP': other}, self.host, self.route),
+                                    publisher.unaffected(base, self.host, self.route))
 
     def test_funnel_refused_without_mutation(self):
         self.config['AllowFunnel'] = {self.host + ':443': True}

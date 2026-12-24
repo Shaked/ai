@@ -64,12 +64,16 @@ def check_owner(current, manifest):
 def unaffected(config, host, route):
     result = json.loads(json.dumps(config))
     result.get('Web', {}).get(host + ':443', {}).get('Handlers', {}).pop(route, None)
-    # Adding the first HTTPS route can create these containers.
     web = result.get('Web', {})
     if host + ':443' in web and not web[host + ':443'].get('Handlers'):
         web.pop(host + ':443')
     if not web:
         result.pop('Web', None)
+    tcp = result.get('TCP', {})
+    if tcp.get('443') == {'HTTPS': True} and not any(site.endswith(':443') for site in web):
+        tcp.pop('443')
+    if not tcp:
+        result.pop('TCP', None)
     return result
 
 
@@ -185,6 +189,8 @@ def perform(args, root):
         raise RuntimeError('Publication belongs to another hostname or route.')
     current = handler(before, host, route)
     check_owner(current, manifest)
+    if handler(before, host, route + '/') is not None:
+        raise RuntimeError('Route collision: another publisher owns this route with a trailing slash.')
     if args.action == 'status':
         if not manifest or not current:
             raise RuntimeError('No active managed publication exists for this slug.')
