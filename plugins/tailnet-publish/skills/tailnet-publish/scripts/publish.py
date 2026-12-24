@@ -127,7 +127,7 @@ def ensure_server(args, root):
     config_path = root / 'server.json'
     save(config_path, config)
     if sys.platform == 'darwin':
-        label = 'local.yanki.tailnet-pages.' + marker
+        label = 'local.tailnet-pages.' + marker
         agent = Path.home() / 'Library/LaunchAgents' / (label + '.plist')
         agent.parent.mkdir(parents=True, exist_ok=True)
         job = {'Label': label, 'ProgramArguments': [args.caddy, 'run', '--config', str(config_path)],
@@ -160,7 +160,7 @@ def main():
     parser.add_argument('--slug', required=True)
     parser.add_argument('--asset', action='append', default=[])
     parser.add_argument('--markdown-source', type=Path, help='Companion .md source for HTML view/copy controls')
-    parser.add_argument('--state-dir', type=Path, default=Path.home() / '.local/share/yanki-tailnet-pages')
+    parser.add_argument('--state-dir', type=Path, default=Path.home() / '.local/share/tailnet-pages')
     parser.add_argument('--tailscale', default=shutil.which('tailscale') or '/opt/homebrew/bin/tailscale')
     parser.add_argument('--server-port', type=int, default=8082)
     parser.add_argument('--caddy', default=shutil.which('caddy') or '/opt/homebrew/bin/caddy')

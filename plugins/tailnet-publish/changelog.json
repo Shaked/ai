@@ -5,6 +5,11 @@
       "version": "0.1.0",
       "summary": "Changelog starts at this version.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.2.0",
+      "summary": "The document server and its folder have new default names.",
+      "hosts": "Copy the old state folder to ~/.local/share/tailnet-pages, unload the old launch agent, then run `publish.py status` for one slug. Or pass the old folder with --state-dir."
     }
   ]
 }
