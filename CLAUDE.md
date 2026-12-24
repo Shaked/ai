@@ -1,1 +1,1 @@
-Read AGENTS.md for this repository's shared rules.
+@AGENTS.md
