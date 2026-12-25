@@ -458,7 +458,7 @@ class SetTest(unittest.TestCase):
         self.assertTrue(Path(self.path).read_text().endswith("}\n"))
 
     def test_required_and_unknown_members_are_refused(self):
-        self.refused("members.dispatcher-board", "off", "ERR:set required member")
+        self.refused("members.observability", "off", "ERR:set required member")
         self.refused("members.templated-responses", "on", "ERR:set required member")
         self.refused("members.nope", "on", "ERR:set unknown key")
         self.refused("members.metrics", "yes", "ERR:set value")
@@ -745,12 +745,12 @@ class MembersTest(unittest.TestCase):
         (self.root / ".claude/settings.json").write_text(json.dumps({"enabledPlugins": plugins}))
 
     def required(self, value=True):
-        return {f"{n}@shaked-plugins": value for n in ("dispatcher-board", "templated-responses", "observability")}
+        return {f"{n}@shaked-plugins": value for n in ("templated-responses", "observability")}
 
     def test_members_is_a_list_of_unique_optional_members(self):
         self.put(members=["metrics"])
         self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
-        for bad in (["nope"], ["metrics", "metrics"], ["dispatcher-board"], "metrics", [1], [["metrics"]], {"metrics": True}):
+        for bad in (["nope"], ["metrics", "metrics"], ["observability"], "metrics", [1], [["metrics"]], {"metrics": True}):
             self.put(members=bad)
             self.assertEqual(run("check", "--path", self.path), (1, "ERR:config members\n"), bad)
         self.put(members=[TOKEN])
@@ -786,8 +786,20 @@ class MembersTest(unittest.TestCase):
 
     def test_required_false_is_drift(self):
         self.put(members=[])
-        self.settings(**{**self.required(), "dispatcher-board@shaked-plugins": False})
-        self.assertEqual(run("check", "--path", self.path), (1, "ERR:members dispatcher-board chosen, not enabled\n"))
+        self.settings(**{**self.required(), "observability@shaked-plugins": False})
+        self.assertEqual(run("check", "--path", self.path), (1, "ERR:members observability chosen, not enabled\n"))
+
+    def test_dispatcher_is_off_until_a_host_chooses_it(self):
+        self.put(members=[])
+        self.settings(**self.required(), **{"dispatcher-board@shaked-plugins": True})
+        self.assertEqual(run("check", "--path", self.path), (1, "ERR:members dispatcher-board enabled, not chosen\n"))
+        self.settings(**self.required())
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
+        self.put(members=["dispatcher-board"])
+        self.assertEqual(run("session", "--root", str(self.root))[0], 0)
+        plugins = json.loads((self.root / ".claude/settings.json").read_text())["enabledPlugins"]
+        self.assertIs(plugins["dispatcher-board@shaked-plugins"], True)
+        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
 
     def test_no_members_key_or_no_settings_means_no_drift(self):
         self.settings(**{"metrics@shaked-plugins": True})
@@ -1366,14 +1378,14 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.11.2")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.11.2")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.12.0")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.12.0")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]
         required = [m["name"] for m in members if m["required"]]
         self.assertEqual(self.manifest(".claude-plugin")["dependencies"], required)
-        self.assertEqual(sorted(required), ["dispatcher-board", "observability", "templated-responses"])
+        self.assertEqual(sorted(required), ["observability", "templated-responses"])
 
     def test_codex_manifest_has_no_dependency_key(self):
         self.assertNotIn("dependencies", self.manifest(".codex-plugin"))
@@ -1432,7 +1444,7 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(data["extraKnownMarketplaces"]["shaked-plugins"],
                          {"source": {"source": "github", "repo": "Shaked/ai"}})
         self.assertEqual(sorted(data["enabledPlugins"]), [
-            "dispatcher-board@shaked-plugins", "observability@shaked-plugins", "shaked-stack@shaked-plugins",
+            "observability@shaked-plugins", "shaked-stack@shaked-plugins",
             "templated-responses@shaked-plugins"])
         self.assertTrue(all(data["enabledPlugins"].values()))
 
