@@ -1,4 +1,4 @@
-"""Checks for the channel list and the Slack and WhatsApp stubs of telegram-updates. Offline; nothing is sent."""
+"""Checks for the channel list and the Slack and WhatsApp stubs of owner-updates. Offline; nothing is sent."""
 
 import json
 from pathlib import Path

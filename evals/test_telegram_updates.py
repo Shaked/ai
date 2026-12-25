@@ -1,4 +1,4 @@
-"""Offline checks for telegram-updates notify.py. No network, no real secret."""
+"""Offline checks for owner-updates notify.py. No network, no real secret."""
 
 from contextlib import redirect_stdout
 from datetime import datetime, timezone

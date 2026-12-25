@@ -463,27 +463,6 @@ class SetTest(unittest.TestCase):
         self.refused("members.nope", "on", "ERR:set unknown key")
         self.refused("members.metrics", "yes", "ERR:set value")
 
-    def test_alias_member_is_written_under_its_new_name(self):
-        self.assertEqual(self.set("members.telegram-updates", "on")[0], 0)
-        self.assertEqual(self.cfg()["members"], ["owner-updates"])
-        self.assertEqual(self.set("members.telegram-updates", "off")[0], 0)
-        self.assertEqual(self.cfg()["members"], [])
-        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
-
-    def test_stored_alias_is_normalized_before_a_set(self):
-        def stored(members):
-            cfg = self.cfg()
-            cfg["members"] = members
-            Path(self.path).write_text(json.dumps(cfg))
-
-        for key, value, want in (("telegram-updates", "on", ["owner-updates"]), ("owner-updates", "on", ["owner-updates"]),
-                                 ("telegram-updates", "off", []), ("owner-updates", "off", [])):
-            stored(["telegram-updates"])
-            self.assertEqual(self.set(f"members.{key}", value)[0], 0, (key, value))
-            self.assertEqual(self.cfg()["members"], want, (key, value))
-        stored(["telegram-updates", "owner-updates"])
-        self.assertEqual(run("check", "--path", self.path), (1, "ERR:config members\n"))
-
     def test_roles_change_and_refusals_leave_the_file_alone(self):
         for key, value in (("tier", "medium"), ("effort", "xhigh"), ("fallback", "high")):
             self.assertEqual(self.set(f"roles.poll.{key}", value)[0], 0)
@@ -756,25 +735,11 @@ class MembersTest(unittest.TestCase):
         self.put(members=[TOKEN])
         self.assertNotIn("aaaa", run("check", "--path", self.path)[1])
 
-    def test_alias_member_passes_check_and_clashes_with_its_new_name(self):
+    def test_the_old_telegram_updates_name_is_refused(self):
         self.put(members=["telegram-updates"])
-        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
-        self.put(members=["telegram-updates", "owner-updates"])
         self.assertEqual(run("check", "--path", self.path), (1, "ERR:config members\n"))
-
-    def test_alias_member_session_enables_the_new_name_only(self):
-        self.put(members=["telegram-updates"])
-        self.assertEqual(run("session", "--root", str(self.root))[0], 0)
-        plugins = json.loads((self.root / ".claude/settings.json").read_text())["enabledPlugins"]
-        self.assertTrue(plugins["owner-updates@shaked-plugins"])
-        self.assertNotIn("telegram-updates@shaked-plugins", plugins)
-
-    def test_drift_reads_an_alias_as_its_new_name(self):
-        self.put(members=["telegram-updates"])
-        self.settings(**self.required(), **{"owner-updates@shaked-plugins": True})
-        self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
-        self.settings(**self.required(), **{"telegram-updates@shaked-plugins": True})
-        self.assertEqual(run("check", "--path", self.path), (1, "ERR:members owner-updates chosen, not enabled\n"))
+        self.put(members=[])
+        self.assertEqual(run("set", "--path", self.path, "members.telegram-updates", "on")[1], "ERR:set unknown key\n")
 
     def test_drift_both_directions(self):
         self.put(members=["metrics"])
@@ -820,7 +785,7 @@ class MembersTest(unittest.TestCase):
         self.assertEqual(run("check", "--path", self.path), (0, "ok\n"))
 
     def test_session_enables_chosen_members_but_never_permissions(self):
-        self.put(members=["metrics", "permissions", "telegram-updates"])
+        self.put(members=["metrics", "permissions", "owner-updates"])
         self.assertEqual(run("session", "--root", str(self.root))[0], 0)
         plugins = json.loads((self.root / ".claude/settings.json").read_text())["enabledPlugins"]
         self.assertTrue(plugins["metrics@shaked-plugins"] and plugins["owner-updates@shaked-plugins"])
@@ -1378,8 +1343,8 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.12.1")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.12.1")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.13.0")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.13.0")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]
