@@ -225,10 +225,23 @@ class Report(unittest.TestCase):
             self.assertLessEqual(len(row[0].split()), 3 if "(" not in row[0] else 5)  # keywords only (and the fixed approvals label)
 
     def test_report_passes_reply_lint_chat_and_github(self):
-        for extra in ((), ("--public",)):
-            out = self.report(*extra)
-            self.assertEqual(LINTER.lint(out), [], extra)
-            self.assertEqual(LINTER.lint(out + FOOTER, surface="github"), [], extra)
+        out = self.report()  # the chat reply: no HTML tags, the tables under a plain label
+        self.assertEqual(LINTER.lint(out), [])
+        self.assertNotIn("<details", out)
+        public = self.report("--public")  # the GitHub comment: the tables fold
+        self.assertEqual(LINTER.lint(public + FOOTER, surface="github"), [])
+        self.assertIn("<details><summary>Audit tables</summary>", public)
+        for text in (out, public):
+            self.assertNotIn("Nothing needed from you", text)
+
+    def test_no_owner_step_leaves_the_action_section_out(self):
+        tree = Tree(self)
+        tree.owner(["Please keep this short note here.", "Please keep this short note here, again."])
+        for extra, surface, tail in (((), "chat", ""), (("--public",), "github", FOOTER)):
+            out = tree.out(*extra)
+            self.assertTrue(out.startswith("Read "), out[:60])
+            self.assertNotIn("What you need to do", out)
+            self.assertEqual(LINTER.lint(out + tail, surface=surface), [])
 
     def test_cells_with_item_numbers_pass_lint(self):
         tree = Tree(self)
@@ -560,7 +573,9 @@ class Report(unittest.TestCase):
                 out = tree.out()
                 self.assertEqual(LINTER.lint(out), [])
                 bare = re.sub(r"`[^`\n]*`", "", out)  # nothing hostile may sit outside inline code
-                self.assertEqual((bare.count("<details>"), bare.count("</details>")), (1, 1))
+                self.assertEqual((bare.count("<details>"), bare.count("</details>")), (0, 0))  # chat text has no tags
+                public = re.sub(r"`[^`\n]*`", "", tree.out("--public"))
+                self.assertEqual((public.count("<details>"), public.count("</details>")), (1, 1))
                 for name, width in (("Repeats", 5), ("Blocked children", 4), ("Started by hand", 3), ("Prompts", 4)):
                     for row in table(out, name):
                         self.assertEqual(len(row), width, row)
@@ -752,13 +767,13 @@ class Report(unittest.TestCase):
             tree.page("own", "U", [tree.say("2026-12-12T0%d:00:00Z" % i, "Please keep this short note here.", inbound_origin=name) for i, name in enumerate(names)]
                       + [{"created_at": "2026-12-12T05:00:00Z", name: {"uuid": "u%d" % i}} for i, name in enumerate(names)])
             out = tree.out(*extra)
-            lines = out[out.index("\nNot read:\n"):out.index("\n</details>")].splitlines()
+            lines = out[out.index("\nNot read:\n"):out.index("\n</details>") if extra else len(out)].splitlines()
             self.assertIn("- events of an unknown kind (octocat): 1", lines)
             self.assertIn("- messages of an unknown origin (details): 1", lines)
             for line in lines:
                 for bad in ("@", "](", "<", "?"):
                     self.assertNotIn(bad, line, line)
-            self.assertEqual(LINTER.lint(out + FOOTER, surface="github"), [])
+            self.assertEqual(LINTER.lint(out + FOOTER, surface="github") if extra else LINTER.lint(out), [])  # --public is the GitHub text
 
     def test_public_keywords_leave_out_ids_and_long_words(self):
         chat = "-" + "100" + "1234567890123"

@@ -22,6 +22,15 @@ describe('golden board', () => {
     expect(lint(text, { template: true })).toEqual([])
   })
 
+  it('a board with no owner step says nothing about the owner under TL;DR (the retired line is gone)', () => {
+    const quiet = formatBoard(buildBoard({ ...sessions, sessions: [] }, { ...snapshot, issues: [] }, { comments: {}, pulls }))
+    expect(quiet).not.toMatch(/nothing needed from you/i)
+    expect(quiet).not.toContain('You need to do')
+    expect(quiet).toContain('## What you need to do\nNothing.\n')
+    expect(lint(quiet, { template: true })).toEqual([])
+    expect(text).toContain('You need to do 4 things (below).')
+  })
+
   it('the CLI prints the same board', () => {
     const f = (n) => new URL(n, dir).pathname
     const out = spawnSync('node', [new URL('../../../plugins/task-janitor/skills/task-janitor/scripts/status-board.mjs', import.meta.url).pathname, 'board', f('sessions.json'), f('snapshot.json'), '--comments', f('comments.json'), '--pulls', f('pulls.json')], { encoding: 'utf8' })

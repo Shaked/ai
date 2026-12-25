@@ -2,7 +2,6 @@ HANDOFF #486 (reply template checks) - done
 
 ## TL;DR
 Reply checks are [merged](https://github.com/example/repo/pull/500) as `abc1234`. Production unaffected.
-Nothing needed from you.
 
 ## What you need to do
 Nothing.

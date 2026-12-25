@@ -25,11 +25,11 @@ permissions:
 
 jobs:
   notify:
-    uses: Shaked/ai/.github/workflows/owner-updates-send.yml@owner-updates-v0.3.1
+    uses: Shaked/ai/.github/workflows/owner-updates-send.yml@owner-updates-v0.3.2
     with:
       kind: ${{ inputs.kind }}
       item: ${{ inputs.item }}
-      ref: owner-updates-v0.3.1  # the same tag as on the uses line
+      ref: owner-updates-v0.3.2  # the same tag as on the uses line
       owner: ""
       vault: "Agent Runtime Secrets & Github Actions"
       environment: vault

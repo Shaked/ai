@@ -1,6 +1,5 @@
 ## TL;DR
 Delivery is slower than its limit: 1 in 10 merges took 3 min 38 s or more. Details below.
-Nothing needed from you.
 
 ## What you need to do
 Nothing.

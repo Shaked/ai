@@ -85,6 +85,11 @@
       "version": "0.18.3",
       "summary": "The session cap has one source, the board state's max (default 5, clamped 1 to 10 as poll.sh clamps it). launch.py fills the planner prompt's {max} from it and refuses ERR:board state or ERR:board max; the planner prompt prints the cap, and no dispatcher markdown names a session count outside board-setup.md.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.18.4",
+      "summary": "The handoff and decision comment templates no longer open with 'Nothing needed from you.': templated-responses 0.2.0 rejects that line, and a comment with no owner step starts with what happened.",
+      "hosts": "nothing to do; a host with its own reply.handoffTemplate deletes that first line from it"
     }
   ]
 }

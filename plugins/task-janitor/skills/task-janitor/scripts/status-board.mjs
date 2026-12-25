@@ -427,7 +427,7 @@ function head(board) {
   return [
     '## TL;DR',
     `Board of ${time(board.now)} UTC: ${counts}, ${by('stuck').length} stuck, ${by('done').length} done since the last board (checked).`,
-    steps.length ? `You need to do ${plural(steps.length, 'thing', 'things')} (below).` : 'Nothing needed from you.',
+    ...(steps.length ? [`You need to do ${plural(steps.length, 'thing', 'things')} (below).`] : []), // no step: no line about it
     '', '## What you need to do', ...or(steps, steps, 'Nothing.'),
     '', '## Waiting for', ...or(waiting, waiting, 'Nothing.'),
     '', '## Blocked on you', ...or(asks, asks, 'Nothing.'),

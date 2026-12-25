@@ -35,6 +35,11 @@
       "version": "0.1.6",
       "summary": "Stop hook: a reply the owner asked for as JSON, CSV or TSV passes when it is only that format; a request the owner negates ('don't reply in JSON') does not count, and the rewrite line says a required format wins over the shape. A gh api --input body file is linted as written, so its $ and backticks are no longer skipped. Command parsing: a cd glued to a separator (true;cd sub) counts as a cd, a cd inside $( ) does not hide the post, and an endpoint glued to ';' is matched.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.2.0",
+      "summary": "Chat replies are plain prose with the answer first. In chat the opener, the checked labels, the line and word limits, step links, plain-name, question-in-body, no-news and quote-link no longer block, and the Stop hook no longer compares with the previous reply (--previous still does). 'Nothing needed from you.' is retired: the line fails on every surface unless quoted or in code (nothing-needed), and a reply with no owner step leaves the action section out. <details> and <summary> fail in chat and Telegram, where they show as text (html-tag); GitHub keeps them, and Telegram's <blockquote expandable> counts as its Details. 'What you need to do' needs numbered steps under it (action-steps), except 'Nothing.' in a board with the five fixed headings; --needs-you fails a reply without that section. Posts keep the length, three-line, step-link, plain-name, question and no-news rules; the heading opens a post (action-first) and an owner step outside it fails (owner-step). 'merge once checks pass' is not a checks claim; an id in a fenced log passes. The hook takes a GitHub comment as the owner's by the heading, a mention, or the retired line.",
+      "hosts": "nothing to do"
     }
   ]
 }
