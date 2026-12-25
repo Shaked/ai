@@ -155,7 +155,7 @@ def rule_runs_on(path, lines, check, _facts):
 
 
 def passed_secrets(lines):
-    names, call, block, child = set(), None, None, None
+    names, call, block, child, in_on = set(), None, None, None, False
     for line in lines:
         if not line.strip() or line.lstrip().startswith("#"):
             continue
@@ -167,11 +167,14 @@ def passed_secrets(lines):
                 names.add(key.group(1))
             continue
         block = None
+        if indent == 0:
+            in_on, call = bool(re.match(r"^[\"']?on[\"']?:\s*(#.*)?$", line)), None
+            continue
         if call is not None and indent <= call:
             call = None
-        if re.match(r"^\s*workflow_call:\s*$", line):
+        if in_on and re.match(r"^\s*workflow_call:\s*(#.*)?$", line):
             call = indent
-        elif call is not None and re.match(r"^\s*secrets:\s*$", line):
+        elif call is not None and re.match(r"^\s*secrets:\s*(#.*)?$", line):
             block, child = indent, None
     return names
 

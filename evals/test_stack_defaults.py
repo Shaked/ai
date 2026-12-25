@@ -169,6 +169,22 @@ jobs:
         self.assertIn("missing safety: reusable.yml reads the stored secret STORED_KEY", lines)
         self.assertNotIn("missing safety: reusable.yml reads the stored secret PASSED_KEY", lines)
 
+    def test_a_job_named_workflow_call_does_not_hide_a_stored_secret(self):
+        self.write(".github/workflows/caller.yml", """name: caller
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  workflow_call:
+    uses: ./.github/workflows/reusable.yml
+    secrets:
+      DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+""")
+        code, lines = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("missing safety: caller.yml reads the stored secret DEPLOY_KEY", lines)
+
     def test_uneven_indentation_and_a_hash_inside_a_value_are_judged(self):
         self.write(
             ".github/workflows/odd.yml",
