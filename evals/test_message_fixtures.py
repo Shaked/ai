@@ -1,4 +1,4 @@
-"""Check each message fixture of telegram-updates against its template. Offline; no sending code is used."""
+"""Check each message fixture of owner-updates against its template. Offline; no sending code is used."""
 
 import html
 import json

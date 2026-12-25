@@ -100,6 +100,11 @@
       "version": "0.12.1",
       "summary": "Audit report: with no session waiting on the owner the reply starts with what was read, without 'Nothing needed from you.'. The chat reply puts the tables under a plain 'Audit tables' label, since chat shows <details> as text; --public (GitHub) still folds them in <details>.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.13.0",
+      "summary": "The telegram-updates plugin and its alias are removed: stack.json with that name in members fails the check with ERR:config members.",
+      "hosts": "a host that still names telegram-updates in .claude/stack.json or .claude/settings.json renames it to owner-updates; any other host has nothing to do"
     }
   ]
 }

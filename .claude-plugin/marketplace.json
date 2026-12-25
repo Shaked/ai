@@ -25,10 +25,6 @@
       "source": "./plugins/owner-updates"
     },
     {
-      "name": "telegram-updates",
-      "source": "./plugins/telegram-updates"
-    },
-    {
       "name": "feature-flags",
       "source": "./plugins/feature-flags"
     },
