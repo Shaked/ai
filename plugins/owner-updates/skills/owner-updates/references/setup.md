@@ -4,22 +4,22 @@ Only the owner does these steps; see Never in [SKILL.md](../SKILL.md).
 
 ## 1. Create the bot and find the chat
 
-In Telegram, talk to `@BotFather`, send `/newbot` and follow the prompts. Then send any message to the new bot (or add it to a private group) and find the chat id with a Telegram id bot or the Bot API `getUpdates` call in your own browser. Keep the token and the chat id private, never in a chat with an agent.
+In Telegram, send `/newbot` to `@BotFather`. Then message the new bot and find the chat id with the Bot API `getUpdates` call in your browser. Keep the token and the chat id private, never in a chat with an agent.
 
 ## 2. Store the two secrets
 
-In the repository: Settings, Secrets and variables, Actions, New repository secret. Add:
+Add as repository secrets:
 
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
 
-With a 1Password vault, store neither: keep the items `TELEGRAM_NOTIFY_BOT_TOKEN` and `TELEGRAM_NOTIFY_CHAT_ID` there, store only `OP_SERVICE_ACCOUNT_TOKEN` (public repository: in an environment that only the default branch may use), and name `vault` and `environment` in `notify-dispatch.yml`. The vault is read on the default branch only, on `push`, `schedule` and `workflow_dispatch`.
+With 1Password, store neither: only `OP_SERVICE_ACCOUNT_TOKEN`; see the comments in `notify-dispatch.yml`.
 
 For `direct` on your own machine, export the same two names in your shell profile or a secrets manager instead. Other names: set `tokenEnv` and `chatEnv` (`direct`), or map them in the caller's `secrets:` (`actions`).
 
 ## 3. Add the workflows
 
-Copy `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`, and nothing else. Each only calls a reusable workflow of Shaked/ai pinned by the tag on its `uses:` line; `ref:` names the same tag. Keep the file names and keep the label in `notify-labels.yml` equal to `telegram.labels.needsYou`. For an organization repository, put your login in `owner:`. Both check out your default branch and the tagged scripts, never PR code. `notify-labels.yml` holds no secret and sends nothing: with `actions: write` it starts `notify-dispatch.yml` on the default branch with the kind `needs-you`, and that run sends.
+Copy `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`, and nothing else. Each calls a workflow of Shaked/ai pinned by tag; `ref:` names the same tag. Keep the file names and keep the label in `notify-labels.yml` equal to `telegram.labels.needsYou`. For an organization repository, put your login in `owner:`. Neither runs PR code. `notify-labels.yml` holds no secret: it starts `notify-dispatch.yml` on the default branch, which sends.
 
 ## 4. Turn it on
 
