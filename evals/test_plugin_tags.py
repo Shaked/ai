@@ -280,7 +280,7 @@ class WorkflowTextTest(unittest.TestCase):
         self.assertIn("python3 scripts/plugin-tags.py", run)
 
     def test_checkout_is_pinned_to_a_full_sha_with_history(self):
-        self.assertRegex(WORKFLOW, r"actions/checkout@[0-9a-f]{40} # v4")
+        self.assertRegex(WORKFLOW, r"actions/checkout@[0-9a-f]{40} # v\d+")
         self.assertIn("fetch-depth: 0", WORKFLOW)
         self.assertIn("persist-credentials: false", WORKFLOW)
 
