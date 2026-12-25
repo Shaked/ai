@@ -1,7 +1,7 @@
 # Telegram notices
 
 Shaked gets short Telegram messages about this repository from the owner-updates plugin of the shared stack
-(`Shaked/ai`, tag `owner-updates-v0.2.1`). Its `notify.py` builds and sends each message. This repository has no sender and no
+(`Shaked/ai`, tag `owner-updates-v0.2.2`). Its `notify.py` builds and sends each message. This repository has no sender and no
 template of its own. Every message starts with `Shaked AI stack`, because the chat is shared by all projects.
 
 | Workflow | Kinds sent |
@@ -12,8 +12,8 @@ template of its own. Every message starts with `Shaked AI stack`, because the ch
 This repository deploys nothing, so it sends no `deploy` notice.
 
 Settings: the `telegram` section of [`.claude/stack.json`](../../.claude/stack.json). Plugin docs at the tag:
-[SKILL.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.1/plugins/owner-updates/skills/owner-updates/SKILL.md) and
-[rules.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.1/plugins/owner-updates/skills/owner-updates/references/rules.md).
+[SKILL.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.2/plugins/owner-updates/skills/owner-updates/SKILL.md) and
+[rules.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.2/plugins/owner-updates/skills/owner-updates/references/rules.md).
 
 ## Secrets
 
