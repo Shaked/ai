@@ -31,7 +31,7 @@ jobs:
       item: ${{ inputs.item }}
       ref: owner-updates-v0.3.2  # the same tag as on the uses line
       owner: ""
-      vault: "Agent Runtime Secrets & Github Actions"
-      environment: vault
+      vault: public-repos
+      environment: vault-public
     secrets:
       OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
