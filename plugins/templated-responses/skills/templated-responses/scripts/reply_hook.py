@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Reply check, run as `python3 -I reply_hook.py`. Stop: lint the last message once. PreToolUse: lint Telegram
-text and GitHub comments meant for the owner. Any doubt or error allows the action.
+"""Reply check, run as `python3 -I reply_hook.py`. Stop: lint the last message once, with the few chat rules that
+are near certain (a blocked reply is shown to the owner twice). PreToolUse: lint Telegram text and GitHub comments
+meant for the owner with the full post shape. Any doubt or error allows the action.
 Stdlib only, no network, no secrets."""
 
 import csv
@@ -19,7 +20,6 @@ STATUS = re.compile(r"are we done|what do you need from me", re.I)  # the owner'
 FORMAT_ASK = re.compile(r"\b(?:reply|respond|answer|output|return|write|give|send|format)\b[^\n]{0,60}?\b(?:in|as|into|to)\s+"
                         r"(?:(?:valid|plain|raw|bare)\s+)?(JSON|CSV|TSV)\b|\b(JSON|CSV|TSV)\s+only\b|\bformat\s*:\s*(JSON|CSV|TSV)\b", re.I)
 NEGATION = re.compile(r"\b(?:\w+n[’']t|(?:do|does|did|is|are|was|were|ca|wo|could|would|should|must)nt|not|never|no|without)\b", re.I)
-OPENING = ("what you need to do", "nothing needed from you.")
 COMMENT = re.compile(r"/(?:issues|pulls)/(?:\d+/(?:comments|reviews)|comments/\d+)$")
 HEREDOC = re.compile(r"\$\(\s*cat\s*<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*\n?\s*\)", re.S)
 BODY_FLAGS = ("-f", "-F", "--field", "--raw-field")
@@ -89,14 +89,6 @@ def last_message(event, rows):
     return replies[-1] if replies else ""
 
 
-def previous_reply(rows):
-    """The assistant text of the turn before the owner's last message, or None."""
-    last_owner = max((i for i, (kind, _) in enumerate(rows) if kind == "owner"), default=-1)
-    if last_owner < 0:
-        return None
-    return next((text for kind, text in reversed(rows[:last_owner]) if kind == "reply" and text.strip()), None)
-
-
 def owner_last(rows):
     return next((text for kind, text in reversed(rows) if kind == "owner"), "")
 
@@ -138,10 +130,11 @@ def exact_format(text, fmt):
     return len(grid) >= 2 and len(grid[0]) >= 2 and all(len(row) == len(grid[0]) for row in grid)
 
 
-def for_owner(body, cfg):
-    """A comment is for the owner when it opens with the shape or mentions them."""
-    first = next((x for x in body.splitlines() if x.strip()), "")
-    if re.sub(r"[#*_:]", "", first).strip().lower() in OPENING:
+def for_owner(body, cfg, lint):
+    """A comment is for the owner when it opens with 'What you need to do', mentions them, or still carries the
+    retired line 'Nothing needed from you.' in its own voice (old-shape text, which the lint then rejects)."""
+    rows = body.splitlines()
+    if lint.header(next((x for x in rows if x.strip()), "")) or any(lint.RETIRED.search(x) for x in lint.prose(rows)):
         return True
     login = cfg.get("ownerLogin")
     return isinstance(login, str) and bool(login) and re.search(rf"@{re.escape(login)}(?![\w-])", body, re.I) is not None
@@ -211,14 +204,14 @@ def read_text(path):
         return None
 
 
-def tool_text(event, cfg, cwd):
+def tool_text(event, cfg, cwd, lint):
     """(text, surface) of a post meant for the owner, or None."""
     name, args = str(event.get("tool_name", "")), event.get("tool_input")
     if not isinstance(args, dict):
         return None
     if name == "Bash" and isinstance(args.get("command"), str):
         body = bash_body(args["command"], cwd)
-        return (body, "github") if body and for_owner(body, cfg) else None
+        return (body, "github") if body and for_owner(body, cfg, lint) else None
     low = name.lower()
     sends = re.search(r"send|reply|edit|post", low.rsplit("__", 1)[-1])
     if name.startswith("mcp__") and (("telegram" in low and sends) or ("github" in low and ("comment" in low or "review" in low))):
@@ -227,13 +220,13 @@ def tool_text(event, cfg, cwd):
             return None
         if "telegram" in low:
             return body, "telegram"
-        return (body, "github") if for_owner(body, cfg) else None
+        return (body, "github") if for_owner(body, cfg, lint) else None
     return None
 
 
-def verdict(lint, text, surface, root, previous=None, status=False):
+def verdict(lint, text, surface, root, status=False):
     return lint.lint(text, lint.setting("max_words", 120, 20, 400, root), lint.setting("max_lines", 3, 1, 400, root),
-                     surface, previous=previous, status=status)
+                     surface, status=status)
 
 
 def run(event, env):
@@ -252,18 +245,18 @@ def run(event, env):
         fmt = requested_format(rows)
         if fmt and exact_format(text, fmt):
             return None  # the owner asked for this exact format, and the reply is only that
-        problems = verdict(lint, text, "chat", root, previous=previous_reply(rows), status=status_question(rows))
+        problems = verdict(lint, text, "chat", root, status=status_question(rows))
         if not problems:
             return None
-        why = ("Reply check failed. Rewrite your last message in the templated-responses shape, then send it. "
-               "A format the owner requires (JSON, CSV or another exact format they named) wins over the shape, "
+        why = ("Reply check failed. Send the message again with only the lines below fixed; keep the answer itself. "
+               "A format the owner requires (JSON, CSV or another exact format they named) wins, "
                "so send only that format:\n")
         return {"decision": "block", "reason": why + "\n".join(f"- {p}" for p in problems)}
     if kind == "PreToolUse":
-        found = tool_text(event, cfg, cwd)
+        found = tool_text(event, cfg, cwd, lint)
         problems = verdict(lint, *found, root) if found else []
         if problems:
-            why = f"Not posted: the {found[1]} text fails the templated-responses shape. Fix, then post again:\n"
+            why = f"Not posted: the {found[1]} text fails the templated-responses check. Fix, then post again:\n"
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                            "permissionDecisionReason": why + "\n".join(f"- {p}" for p in problems)}}
     return None

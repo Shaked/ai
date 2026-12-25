@@ -245,6 +245,11 @@ describe('the templated summary', () => {
     const withOwner = formatSummary(owner, options)
     expect(lint(withOwner, { template: true })).toEqual([])
     expect(withOwner).toContain('You need to do 1 thing (below).')
+    // With no owner finding the summary says nothing about the owner above the fixed headings (the retired line is gone).
+    const none = formatSummary([], { ...options, applied: [] })
+    expect(none).not.toMatch(/nothing needed from you/i)
+    expect(none).not.toContain('You need to do')
+    expect(none).toContain('## What you need to do\nNothing.\n')
   })
 
   it('passes the lint for a title naming an unknown number and for titles with a pipe', () => {

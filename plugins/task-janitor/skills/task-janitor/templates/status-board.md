@@ -1,6 +1,6 @@
 ## TL;DR
 Board of <YYYY-MM-DD HH:MM> UTC: <n> open tickets, <n> in progress, <n> need you, <n> stuck, <n> done since the last board (checked).
-<"Nothing needed from you." or "You need to do N things (below).">
+<"You need to do N things (below)." Only with a "Needs you" row; else no line.>
 ## What you need to do
 Nothing. <Or one numbered step per "Needs you" row:>
 1. [<#n, 3 to 6 words>](<link>): `<what is asked>`. Reply `<exact words>` [there](<comment link>).

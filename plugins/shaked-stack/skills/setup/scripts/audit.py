@@ -1401,12 +1401,13 @@ def report(args):
     waiting = sum(1 for _, c in blocked if c[0] in ("permission prompt", "owner question", "login or secret", "network"))
     reads = sum(1 for r in inside if any(k != "G" for k in pages.get(r["id"], {}))) + own_read
     step = "1. Answer the %d session%s waiting on you in the [session list](https://claude.ai/code)." % (waiting, "" if waiting == 1 else "s")
-    lines = ["What you need to do", step] if waiting else ["Nothing needed from you."]
-    lines += ["", "Read %d sessions, %d pages, %s: checked" % (reads, files, back),
+    lines = ["What you need to do", step, ""] if waiting else []  # no step: the reply says nothing about it
+    lines += ["Read %d sessions, %d pages, %s: checked" % (reads, files, back),
               "%d repeats, %d blocked children, %d prompts: checked" % (len(repeats), len(blocked), sum(p[1] for p in prompts)),
               "Not read: %d items, listed under Audit tables: not checked" % len(unread) if unread else "Everything in the window was read: checked"]
     name = lambda kind, i, r: code("%s %d" % (kind, i + 1) if public else r["title"])
-    lines += ["", "<details><summary>Audit tables</summary>", ""]
+    # GitHub folds the tables; chat shows HTML tags as text, so the reply there gets a plain label
+    lines += ["", "<details><summary>Audit tables</summary>" if public else "**Audit tables**", ""]
     lines += table("Repeats", ["Repeat", "Times", "Sessions", "Last", "Fix class"],
                    [[code(t), str(n), str(s), day(w), c] for n, w, t, s, c in repeats], limit)
     lines += table("Blocked children", ["Blocked child", "Class", "Detail", "Since"],
@@ -1420,7 +1421,7 @@ def report(args):
     lines += table("Prompts", ["Prompt", "Times", "Hook allows", "Fix class"], [[code(p[0]), str(p[1]), p[2], p[3]] for p in prompts], limit)
     if baseline is not None:  # every entry (at most 30) is shown; an entry past the cap is counted under Not read
         lines += table("Baseline", ["Name", "Task", "Times", "Last"], baseline, BASELINE_MAX)
-    lines += [counts_of(root), "", "Not read:"] + ["- " + k for k in unread + [CONSTANT[1:]]] + ["", "</details>"]
+    lines += [counts_of(root), "", "Not read:"] + ["- " + k for k in unread + [CONSTANT[1:]]] + (["", "</details>"] if public else [])
     emit([safe_line(x) for x in lines])
     return 0
 

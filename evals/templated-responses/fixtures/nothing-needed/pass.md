@@ -1,3 +1,2 @@
-Nothing needed from you.
-
-- The patch is merged and released: checked
+- Removed two obsolete redirects: checked
+- The skill no longer writes `Nothing needed from you.`: checked

@@ -25,6 +25,11 @@
       "version": "0.3.1",
       "summary": "A caller may pin the two reusable workflows by full commit instead of by tag: ref takes either. A tag can be moved, a commit cannot.",
       "hosts": "actions transport: optional. To pin by commit, put the commit of the tag owner-updates-v0.3.1 after the @ on the uses: line and in ref:, with the tag in a comment. direct transport: nothing to do"
+    },
+    {
+      "version": "0.3.2",
+      "summary": "needs_you.py --handoff: the Telegram line of a handoff comment without an opener is its first line after the dispatcher prefix and after 'What you need to do' with its numbered steps, no longer the prefix itself. Older comments that open with 'Nothing needed from you.' are read as before.",
+      "hosts": "nothing to do"
     }
   ]
 }

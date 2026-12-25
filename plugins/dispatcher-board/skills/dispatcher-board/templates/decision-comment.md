@@ -1,4 +1,3 @@
-Nothing needed from you.
 DECISION: [{decision}]({issue_url}), starting {when}, because {why}.
 To stop it, comment `VETO` and the issue number in [this thread]({thread_url}) before {veto_window_end}.
 <details>

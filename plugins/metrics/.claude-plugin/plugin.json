@@ -1,6 +1,6 @@
 {
   "name": "metrics",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Two skills for a central metrics service: join it with a repository, and read its summary and act on it. Values come from .claude/metrics.json.",
   "author": {
     "name": "Shaked"

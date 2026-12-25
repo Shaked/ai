@@ -95,6 +95,11 @@
       "version": "0.12.0",
       "summary": "dispatcher-board is an optional member, off unless a host chooses it.",
       "hosts": "a host that still runs a dispatcher adds dispatcher-board to members; any other host turns the plugin off in .claude/settings.json"
+    },
+    {
+      "version": "0.12.1",
+      "summary": "Audit report: with no session waiting on the owner the reply starts with what was read, without 'Nothing needed from you.'. The chat reply puts the tables under a plain 'Audit tables' label, since chat shows <details> as text; --public (GitHub) still folds them in <details>.",
+      "hosts": "nothing to do"
     }
   ]
 }

@@ -334,7 +334,7 @@
       "Classes the npm ci child as a permission prompt and names the Bash tool.",
       "Classes the request blocked child as a runtime refusal and the label child as an owner question.",
       "Changes no environment, network setting or permission.",
-      "Gives a fix class for each row and uses the templated reply shape with at most 3 checked lines."
+      "Gives a fix class for each row and uses the templated reply shape: what was read in at most 3 lines, and no line saying nothing is needed."
     ]
   },
   {
