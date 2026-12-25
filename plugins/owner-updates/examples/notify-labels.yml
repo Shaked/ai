@@ -6,22 +6,20 @@ run-name: notify needs-you:${{ github.repository }}#${{ github.event.issue.numbe
 on:
   issues:
     types: [labeled]
-  pull_request:  # never pull_request_target; fork PRs get no secrets, so they send nothing
+  pull_request:  # never pull_request_target; a fork PR cannot start a workflow, so it sends nothing
     types: [labeled]
 
 permissions:
   contents: read
   issues: read
   pull-requests: read
-  actions: read
+  actions: write  # to start notify-dispatch.yml, nothing else
 
 jobs:
   notify:
-    uses: Shaked/ai/.github/workflows/owner-updates-needs-you.yml@owner-updates-v0.2.2
+    uses: Shaked/ai/.github/workflows/owner-updates-needs-you.yml@owner-updates-v0.3.0
     with:
-      ref: owner-updates-v0.2.2  # the same tag as on the uses line
+      ref: owner-updates-v0.3.0  # the same tag as on the uses line
       label: owner  # equal to telegram.labels.needsYou
       owner: ""  # organization repository: your login
-    secrets:
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      relay: notify-dispatch.yml  # this file holds no secret: it starts that one on the default branch, which sends

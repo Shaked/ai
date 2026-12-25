@@ -28,7 +28,8 @@ MANIFESTS = [ROOT / "plugins" / "owner-updates" / ".claude-plugin" / "plugin.jso
 VERSIONS = {path.parent.name: json.loads(path.read_text())["version"] for path in MANIFESTS}
 TAG = "owner-updates-v" + VERSIONS[".claude-plugin"]
 READ_SCOPES = {"contents": "read", "issues": "read", "pull-requests": "read", "actions": "read"}
-SECRETS = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]
+RELAY_SCOPES = {**READ_SCOPES, "actions": "write"}
+SECRETS = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "OP_SERVICE_ACCOUNT_TOKEN"]
 HOSTILE = ["handoff;id", "1;touch x", "1\n2", "main", "$(touch y)", "`touch z`"]
 HOSTILE += ["handoff'\"", "${{ secrets.X }}", "١", "x" * 40, TAG + "\nmain", TAG + ";id", "-x", "--help"]
 TEXT_WORD = re.compile(r"\b(title|text|body|line|message|token|chat|log|url|comment)s?\b", re.I)
@@ -41,8 +42,11 @@ RUN_NAME = {
 EXPECTED_EVENTS = {SEND: ["workflow_call"], NEEDS: ["workflow_call"], DISPATCH: ["workflow_dispatch"], LABELS: ["issues", "pull_request"]}
 RUNNER = "runs-on"
 RUNNER_LINE = "runs-on: ${{ fromJSON(inputs.runs-on) }}"
-EXPECTED_INPUTS = {SEND: {"kind", "item", "ref", "owner", RUNNER}, NEEDS: {"ref", "label", "owner", RUNNER}}
-EXPECTED_WITH = {DISPATCH: {"kind", "item", "ref", "owner"}, LABELS: {"ref", "label", "owner"}}
+EXPECTED_INPUTS = {SEND: {"kind", "item", "ref", "owner", RUNNER, "vault", "environment"}, NEEDS: {"ref", "label", "owner", RUNNER, "relay"}}
+EXPECTED_WITH = {DISPATCH: {"kind", "item", "ref", "owner", "vault", "environment"}, LABELS: {"ref", "label", "owner", "relay"}}
+ENVIRONMENT_LINE = "environment: ${{ inputs.environment }}"
+RELAY_CALL = ('gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/$RELAY/dispatches" '
+              '-f "ref=$MAIN" -f "inputs[kind]=needs-you" -f "inputs[item]=$ITEM"')
 CALLEE_FOR = {DISPATCH: SEND, LABELS: NEEDS}
 
 
@@ -89,7 +93,7 @@ def inputs_of(text):
 
 def with_values(text):
     """(key, value) of each `with:` line, comments removed."""
-    section = re.search(r"(?ms)^    with:\n(.*?)^    secrets:", text).group(1)
+    section = re.search(r"(?ms)^    with:\n(.*?)(?:^    secrets:|\Z)", text).group(1)
     return [(key, re.sub(r"\s+#.*$", "", value).strip()) for key, value in re.findall(r"(?m)^      ([\w-]+): (.*)$", section)]
 
 
@@ -103,7 +107,7 @@ class Workflows(unittest.TestCase):
         for name, text in ALL.items():
             with self.subTest(name=name):
                 self.assertEqual(on_events(text), EXPECTED_EVENTS[name])
-                self.assertNotRegex(code(text), r"schedule|pull_request_target")
+                self.assertNotRegex(code(text), r"(?m)^\s*schedule:|pull_request_target")
         self.assertEqual(CALLERS[LABELS].count("types: [labeled]"), 2)
         for name, text in CALLERS.items():
             with self.subTest(name=name):
@@ -153,14 +157,17 @@ class Workflows(unittest.TestCase):
         """Also new: each callee declares exactly the two optional secrets; each caller passes them by name."""
         for name, text in REUSABLE.items():
             with self.subTest(name=name):
+                if name == NEEDS:
+                    self.assertNotRegex(code(text), r"(?m)^    secrets:|TELEGRAM|OP_SERVICE_ACCOUNT_TOKEN")
+                    self.assertEqual(set(re.findall(r"secrets\.(\w+)", code(text))), {"GITHUB_TOKEN"})
+                    continue
                 section = re.search(r"(?ms)^    secrets:\n(.*?)^permissions:", text).group(1)
                 self.assertEqual(re.findall(r"(?m)^      (\w+):\n        required: (\w+)", section),
                                  [(secret, "false") for secret in SECRETS])
-        for name, text in CALLERS.items():
-            with self.subTest(name=name):
-                section = re.search(r"(?ms)^    secrets:\n(.*)", text).group(1)
-                self.assertEqual(re.findall(r"(?m)^      (\w+): \$\{\{ secrets\.(\w+) \}\}$", section),
-                                 [(secret, secret) for secret in SECRETS])
+        self.assertNotRegex(code(CALLERS[LABELS]), r"secrets")
+        section = re.search(r"(?ms)^    secrets:\n(.*)", CALLERS[DISPATCH]).group(1)
+        self.assertEqual(re.findall(r"(?m)^      (\w+): \$\{\{ secrets\.(\w+) \}\}$", section),
+                         [(secret, secret) for secret in SECRETS])
         for name, text in ALL.items():
             with self.subTest(name=name):
                 self.assertNotRegex(code(text), r"secrets\s*:\s*inherit")
@@ -170,9 +177,11 @@ class Workflows(unittest.TestCase):
         for name, text in ALL.items():
             with self.subTest(name=name):
                 scopes = re.search(r"^permissions:\n((?:  .*\n)+)", text, re.M).group(1)
-                self.assertEqual(dict(re.findall(r"^  ([\w-]+): (\w+)", scopes, re.M)), READ_SCOPES)
+                relay = name in (NEEDS, LABELS)
+                self.assertEqual(dict(re.findall(r"^  ([\w-]+): (\w+)", scopes, re.M)), RELAY_SCOPES if relay else READ_SCOPES)
                 self.assertEqual(text.count("permissions:"), 1)
-                self.assertNotRegex(code(text), r"\bwrite\b|id-token")
+                self.assertNotIn("id-token", code(text))
+                self.assertEqual(len(re.findall(r"\bwrite\b", code(text))), 1 if relay else 0)
 
     def test_05_no_event_or_input_in_run(self):
         """Replaces: test_event_values_only_in_env and test_shell_values_are_quoted (extended to REF, OWNER_IN, wf)."""
@@ -185,7 +194,7 @@ class Workflows(unittest.TestCase):
                     key = re.match(r"(?:- )?([\w-]+):", stripped).group(1)
                     allowed = (parents[-1:] == ["env"] or key in {"if", "run-name", "group"}
                                or stripped.startswith("ref: ${{ github.event.repository.default_branch }}")
-                               or stripped.startswith("ref: ${{ inputs.ref }}") or stripped == RUNNER_LINE
+                               or stripped.startswith("ref: ${{ inputs.ref }}") or stripped in (RUNNER_LINE, ENVIRONMENT_LINE)
                                or (name in CALLERS and parents[-1:] == ["with"]))
                     self.assertTrue(allowed)
             for raw, parents in blocks(text):
@@ -196,7 +205,9 @@ class Workflows(unittest.TestCase):
                     bare = re.sub(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'", "", raw)
                     self.assertNotRegex(bare, r"\$\{?(?:TITLE|URL|ITEM|KIND|OWNER|OWNER_IN|REF|title|url|line|decision|found|wf|headline)\b")
                     self.assertNotRegex(raw, r"\beval\b|\bsource\b|GITHUB_OUTPUT|GITHUB_ENV|bash -c|set -x|NOTIFY_DRY_RUN")
-                    if "gh api" in raw:
+                    if raw.strip() == RELAY_CALL:
+                        self.assertEqual(name, NEEDS)
+                    elif "gh api" in raw:
                         self.assertIn("--method GET", raw)
                         self.assertNotRegex(raw, r"\s-[fFX]\s|--input|--field|--raw-field")
 
@@ -244,7 +255,7 @@ class Workflows(unittest.TestCase):
         def run(script, overrides):
             env = {"PATH": os.environ.get("PATH", ""), "GITHUB_REPOSITORY": "example/shop",
                    "GITHUB_WORKFLOW_REF": "example/shop/.github/workflows/notify-dispatch.yml@refs/heads/main",
-                   "KIND": "handoff", "ITEM": "1", "REF": TAG, "OWNER_IN": ""}
+                   "KIND": "handoff", "ITEM": "1", "REF": TAG, "OWNER_IN": "", "RELAY": "notify-dispatch.yml"}
             env.update(overrides)
             with tempfile.TemporaryDirectory() as scripts, tempfile.TemporaryDirectory() as work:
                 path = Path(scripts) / "check.sh"
@@ -256,7 +267,7 @@ class Workflows(unittest.TestCase):
             script = run_body(text, "Check inputs")
             with self.subTest(name=name, case="valid"):
                 self.assertEqual(run(script, {}), (0, "", []))
-            fields = ["KIND", "ITEM", "REF", "OWNER_IN"] if name == SEND else ["REF", "OWNER_IN"]
+            fields = ["KIND", "ITEM", "REF", "OWNER_IN"] if name == SEND else ["REF", "OWNER_IN", "RELAY"]
             for field in fields:
                 for value in HOSTILE:
                     if field == "OWNER_IN" and value == "main":
@@ -273,6 +284,32 @@ class Workflows(unittest.TestCase):
                     self.assertEqual((code_, files), (1, []))
                     self.assertNotIn("touch", output)
 
+    def test_08b_vault_is_read_on_the_default_branch_only(self):
+        send = REUSABLE[SEND]
+        body = run_body(send, "Read the item and send")
+        self.assertIn('"push@$MAIN_REF"|"schedule@$MAIN_REF"|"workflow_dispatch@$MAIN_REF")', body)
+        self.assertIn("MAIN_REF: refs/heads/${{ github.event.repository.default_branch }}", send)
+        self.assertIn("READS_VAULT: ${{ inputs.vault != '' && secrets.OP_SERVICE_ACCOUNT_TOKEN != '' }}", send)
+        self.assertLess(body.index("unset OP_SERVICE_ACCOUNT_TOKEN"), body.index("gh api"))
+        self.assertLess(body.index("unset OP_SERVICE_ACCOUNT_TOKEN"), body.index("python3"))
+        self.assertEqual(body.count("::add-mask::"), 2)
+        self.assertNotIn("OP_SERVICE_ACCOUNT_TOKEN", REUSABLE[NEEDS])
+        script = ROOT / "plugins" / "owner-updates" / "skills" / "owner-updates" / "scripts" / "vault.sh"
+        for fields, expected in (('[{"type":"CONCEALED","value":"abc123"}]', (0, "abc123\n")),
+                                 ('[{"type":"CONCEALED","value":"abc123"},{"type":"CONCEALED","value":"zzz999"}]', (1, "")),
+                                 ('[{"type":"CONCEALED","value":"abc 123"}]', (1, "")), ('[]', (1, ""))):
+            with self.subTest(fields=fields), tempfile.TemporaryDirectory() as bin_dir:
+                op = Path(bin_dir) / "op"
+                op.write_text("#!/bin/sh\nprintf '%s' '{\"fields\":" + fields + "}'\n")
+                op.chmod(0o755)
+                env = {"PATH": bin_dir + os.pathsep + os.environ.get("PATH", ""), "OP_SERVICE_ACCOUNT_TOKEN": "stand-in"}
+                proc = subprocess.run(["bash", str(script), "A vault", "ITEM"], env=env, capture_output=True, text=True, timeout=30)
+                self.assertEqual((proc.returncode, proc.stdout), expected)
+                self.assertNotRegex(proc.stderr, "abc|zzz")
+        proc = subprocess.run(["bash", str(script), "A vault", "ITEM"], env={"PATH": os.environ.get("PATH", "")},
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual((proc.returncode, proc.stdout), (1, ""))
+
     def test_09_kept_rules(self):
         """Replaces: test_labels_rules, test_dispatch_rules and test_run_name_matches_notify_key."""
         for name, text in CALLERS.items():
@@ -282,15 +319,18 @@ class Workflows(unittest.TestCase):
                 self.assertTrue(run_name.endswith(":${{ github.run_id }}"))
         for name, text in REUSABLE.items():
             with self.subTest(name=name):
+                self.assertIn("dir=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts", text)
+                self.assertNotIn("NOTIFY_WORKFLOW_FILE: notify", text)
+                if name == NEEDS:
+                    self.assertNotIn("notify.py", text)
+                    continue
                 self.assertIn("KEY_ID: ${{ github.run_id }}", text)
                 self.assertIn('--comment-id="$KEY_ID"', text)
                 self.assertIn('NOTIFY_FAIL_ON_ERROR: "1"', text)
-                self.assertIn("dir=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts", text)
                 self.assertIn('export NOTIFY_WORKFLOW_FILE="${wf##*/}"', text)
-                self.assertNotIn("NOTIFY_WORKFLOW_FILE: notify", text)
         send, needs = REUSABLE[SEND], REUSABLE[NEEDS]
         self.assertIn('[[ "$ITEM" =~ ^[0-9]{1,9}$ ]]', send)
-        self.assertIn('case "$KIND" in handoff|incident|status)', send)
+        self.assertIn('case "$KIND" in handoff|incident|status|needs-you)', send)
         self.assertIn("Comment text is data", send)
         self.assertIn('elif .pull_request and .state == "closed" then "closed-pr"', send)
         self.assertRegex(send, r'closed-pr\) echo "skip [^"]*"; exit 0 ;;')
@@ -304,8 +344,10 @@ class Workflows(unittest.TestCase):
         self.assertRegex(needs, r"group: notify-labels-\$\{\{ github\.event\.issue\.number \|\| "
                                 r"github\.event\.pull_request\.number \}\}-owner\n\s+cancel-in-progress: true")
         self.assertIn('needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --wait', needs)
-        self.assertIn('--line="${decision#send }" --comment-id="$KEY_ID"', needs)
-        self.assertIn("options: [handoff, incident, status]", CALLERS[DISPATCH])
+        self.assertIn(RELAY_CALL, needs)
+        self.assertEqual(needs.count("gh api"), 1)
+        self.assertIn('needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER")', send)
+        self.assertIn("options: [handoff, incident, status, needs-you]", CALLERS[DISPATCH])
         self.assertRegex(CALLERS[DISPATCH], r"(?m)^  workflow_dispatch:")
         self.assertIn("label: owner  # equal to telegram.labels.needsYou", CALLERS[LABELS])
         self.assertRegex(needs, r"label:\n        description: Equal to telegram.labels.needsYou\n"
