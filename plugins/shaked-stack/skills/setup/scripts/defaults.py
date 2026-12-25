@@ -185,15 +185,17 @@ def rule_secrets(path, lines, check, _facts):
     return [f"{path.name} reads the stored secret {name}" for name in names]
 
 
-def rule_pinned(path, lines, _check, facts):
+def rule_pinned(path, lines, check, facts):
     owner = (facts.get("owner") or "").lower()
+    strict = tuple(name.lower() + "/" for name in check.get("value", []))
     found = []
     for line in lines:
         match = USES.match(line)
         if not match:
             continue
         target = match.group(1)
-        if target.startswith(("./", "docker://")) or (owner and target.lower().startswith(owner + "/")):
+        own = owner and target.lower().startswith(owner + "/") and not target.lower().startswith(strict or ("\0",))
+        if target.startswith(("./", "docker://")) or own:
             continue
         if not re.search(r"@[0-9a-f]{40}$", target):
             found.append(f"{path.name} uses {target} without a full commit id")

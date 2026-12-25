@@ -267,6 +267,11 @@ class Workflows(unittest.TestCase):
             script = run_body(text, "Check inputs")
             with self.subTest(name=name, case="valid"):
                 self.assertEqual(run(script, {}), (0, "", []))
+            with self.subTest(name=name, case="full commit"):
+                self.assertEqual(run(script, {"REF": "0123456789abcdef0123456789abcdef01234567"}), (0, "", []))
+            for short in ("0123456789abcdef", "0123456789ABCDEF0123456789abcdef01234567", "g" * 40):
+                with self.subTest(name=name, ref=short):
+                    self.assertEqual(run(script, {"REF": short})[0], 1)
             fields = ["KIND", "ITEM", "REF", "OWNER_IN"] if name == SEND else ["REF", "OWNER_IN", "RELAY"]
             for field in fields:
                 for value in HOSTILE:

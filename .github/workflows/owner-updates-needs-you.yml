@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       ref:
-        description: The tag named in the caller's uses
+        description: The tag or the full commit named in the caller's uses
         required: true
         type: string
       label:
@@ -53,7 +53,7 @@ jobs:
           RELAY: ${{ inputs.relay }}
         run: |
           [[ "$RELAY" =~ ^[A-Za-z0-9._-]{1,80}\.ya?ml$ ]] || { echo "bad relay"; exit 1; }
-          [[ "$REF" =~ ^owner-updates-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "bad ref"; exit 1; }
+          [[ "$REF" =~ ^owner-updates-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ || "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "bad ref"; exit 1; }
           [[ -z "$OWNER_IN" || "$OWNER_IN" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "bad owner"; exit 1; }
           wf="${GITHUB_WORKFLOW_REF%%@*}"
           [[ "$wf" == "$GITHUB_REPOSITORY/.github/workflows/"* && "${wf##*/}" =~ ^[A-Za-z0-9._-]{1,80}\.ya?ml$ ]] || { echo "bad caller"; exit 1; }
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: Shaked/ai
-          ref: ${{ inputs.ref }}  # checked above: a tag name only
+          ref: ${{ inputs.ref }}  # checked above: a tag name or a full commit
           path: .owner-updates
           sparse-checkout: plugins/owner-updates/skills/owner-updates
           persist-credentials: false

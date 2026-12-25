@@ -230,6 +230,28 @@ jobs:
         self.assertEqual([line for line in lines if "commented" in line], [])
         self.assertEqual(len([line for line in lines if line.startswith("missing runner:")]), 2)
 
+    def test_a_named_repository_of_the_owner_is_pinned_by_commit_too(self):
+        data = json.loads(json.dumps(DEFAULTS))
+        data["defaults"][3]["checks"][0] = {"workflows": "pinned-actions", "value": ["Owner/shared"]}
+        self.defaults.write_text(json.dumps(data))
+        self.write(".github/workflows/call.yml", f"""name: call
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  by-tag:
+    uses: owner/shared/.github/workflows/send.yml@v1.2.3
+  by-commit:
+    uses: Owner/shared/.github/workflows/send.yml@{"a" * 40} # v1.2.3
+  other:
+    uses: owner/other/.github/workflows/send.yml@main
+""")
+        code, lines = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertEqual([line for line in lines if "call.yml" in line],
+                         ["missing safety: call.yml uses owner/shared/.github/workflows/send.yml@v1.2.3 without a full commit id"])
+
     def test_when_skips_and_asks(self):
         self.settings(private=False, allow_squash_merge=False)
         self.assertIn("skip runner: the repository is public", self.run_check()[1])
