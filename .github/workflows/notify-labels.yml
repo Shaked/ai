@@ -18,9 +18,9 @@ permissions:
 
 jobs:
   notify:
-    uses: Shaked/ai/.github/workflows/owner-updates-needs-you.yml@owner-updates-v0.3.0
+    uses: Shaked/ai/.github/workflows/owner-updates-needs-you.yml@owner-updates-v0.3.1
     with:
-      ref: owner-updates-v0.3.0  # the same tag as on the uses line
+      ref: owner-updates-v0.3.1  # the same tag as on the uses line
       label: owner  # equal to telegram.labels.needsYou
       owner: ""
       relay: notify-dispatch.yml  # this file holds no secret: it starts that one on the default branch, which sends
