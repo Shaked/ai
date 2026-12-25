@@ -32,6 +32,6 @@ jobs:
       ref: owner-updates-v0.3.1  # the same tag as on the uses line
       owner: ""
       vault: "Public facing Github Shaked Projects"
-      environment: vault
+      environment: vault-public
     secrets:
       OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}

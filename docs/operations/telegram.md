@@ -18,8 +18,8 @@ Settings: the `telegram` section of [`.claude/stack.json`](../../.claude/stack.j
 ## Secrets
 
 No Telegram value is stored here. `notify-dispatch.yml` reads the items `TELEGRAM_NOTIFY_BOT_TOKEN` and
-`TELEGRAM_NOTIFY_CHAT_ID` from the 1Password vault when it runs, with the secret `OP_SERVICE_ACCOUNT_TOKEN` of the
-environment `vault`, which only `main` may use. `notify-labels.yml` holds no secret: it starts `notify-dispatch.yml` on
+`TELEGRAM_NOTIFY_CHAT_ID` from the 1Password vault `Public facing Github Shaked Projects` when it runs, with the secret `OP_SERVICE_ACCOUNT_TOKEN` of the
+environment `vault-public`, which only `main` may use. `notify-labels.yml` holds no secret: it starts `notify-dispatch.yml` on
 `main` with the kind `needs-you` and the number of the item, and that run sends.
 
 ## Test without sending
