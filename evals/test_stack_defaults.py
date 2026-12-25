@@ -141,6 +141,34 @@ class DefaultsCase(unittest.TestCase):
         self.assertIn("ok runner", lines)
         self.assertIn("ok safety", lines)
 
+    def test_a_secret_passed_by_the_caller_is_not_a_stored_one(self):
+        self.write(".github/workflows/reusable.yml", """name: reusable
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+    secrets:
+      PASSED_KEY:
+        required: false
+permissions:
+  contents: read
+jobs:
+  work:
+    runs-on: [self-hosted, mine]
+    steps:
+      - run: true
+        env:
+          A: ${{ secrets.PASSED_KEY }}
+          B: ${{ secrets.STORED_KEY }}
+    secrets:
+      NOT_DECLARED: x
+""")
+        code, lines = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("missing safety: reusable.yml reads the stored secret STORED_KEY", lines)
+        self.assertNotIn("missing safety: reusable.yml reads the stored secret PASSED_KEY", lines)
+
     def test_uneven_indentation_and_a_hash_inside_a_value_are_judged(self):
         self.write(
             ".github/workflows/odd.yml",

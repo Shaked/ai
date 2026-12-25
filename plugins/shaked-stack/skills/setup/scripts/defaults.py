@@ -154,8 +154,30 @@ def rule_runs_on(path, lines, check, _facts):
     return found
 
 
+def passed_secrets(lines):
+    names, call, block, child = set(), None, None, None
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if block is not None and indent > block:
+            child = indent if child is None else child
+            key = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*):", line)
+            if key and indent == child:
+                names.add(key.group(1))
+            continue
+        block = None
+        if call is not None and indent <= call:
+            call = None
+        if re.match(r"^\s*workflow_call:\s*$", line):
+            call = indent
+        elif call is not None and re.match(r"^\s*secrets:\s*$", line):
+            block, child = indent, None
+    return names
+
+
 def rule_secrets(path, lines, check, _facts):
-    allowed = set(check.get("value", [])) | BUILT_IN_SECRETS
+    allowed = set(check.get("value", [])) | BUILT_IN_SECRETS | passed_secrets(lines)
     names = sorted({name for line in lines for name in SECRET.findall(line)} - allowed)
     return [f"{path.name} reads the stored secret {name}" for name in names]
 

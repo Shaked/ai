@@ -80,6 +80,11 @@
       "version": "0.11.0",
       "summary": "observability joins as a required member; setup and check run it for every host that deploys an app. setup defaults takes when.any: a default applies when one of several files exists.",
       "hosts": "run setup update to install observability; a host that deploys an app then follows its Set up"
+    },
+    {
+      "version": "0.11.1",
+      "summary": "setup defaults no longer reports a secret that a reusable workflow declares under workflow_call as a stored secret.",
+      "hosts": "nothing to do"
     }
   ]
 }
