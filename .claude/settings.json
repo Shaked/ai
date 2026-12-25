@@ -9,7 +9,7 @@
   },
   "enabledPlugins": {
     "shaked-stack@shaked-plugins": true,
-    "dispatcher-board@shaked-plugins": true,
+    "dispatcher-board@shaked-plugins": false,
     "templated-responses@shaked-plugins": true,
     "observability@shaked-plugins": true
   },
