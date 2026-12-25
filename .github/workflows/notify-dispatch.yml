@@ -1,4 +1,4 @@
-# Sends one handoff, incident or status Telegram message for an issue or a pull request, started by hand.
+# Sends one handoff, incident, status or needs-you Telegram message for an issue or a pull request, started by hand.
 # It calls the reusable workflow of Shaked/ai, pinned by tag. Guide: docs/operations/telegram.md.
 # Keep the file name and the run-name: notify.py's dedupe key equals the run-name, read from this file's runs.
 name: notify-dispatch
@@ -11,7 +11,7 @@ on:
         description: Message kind
         required: true
         type: choice
-        options: [handoff, incident, status]
+        options: [handoff, incident, status, needs-you]
       item:
         description: Issue or PR number
         required: true
@@ -25,12 +25,13 @@ permissions:
 
 jobs:
   notify:
-    uses: Shaked/ai/.github/workflows/owner-updates-send.yml@owner-updates-v0.2.2
+    uses: Shaked/ai/.github/workflows/owner-updates-send.yml@owner-updates-v0.3.0
     with:
       kind: ${{ inputs.kind }}
       item: ${{ inputs.item }}
-      ref: owner-updates-v0.2.2  # the same tag as on the uses line
+      ref: owner-updates-v0.3.0  # the same tag as on the uses line
       owner: ""
+      vault: "Agent Runtime Secrets & Github Actions"
+      environment: vault
     secrets:
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_NOTIFY_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}

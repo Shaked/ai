@@ -1,7 +1,7 @@
 # Telegram notices
 
 Shaked gets short Telegram messages about this repository from the owner-updates plugin of the shared stack
-(`Shaked/ai`, tag `owner-updates-v0.2.2`). Its `notify.py` builds and sends each message. This repository has no sender and no
+(`Shaked/ai`, tag `owner-updates-v0.3.0`). Its `notify.py` builds and sends each message. This repository has no sender and no
 template of its own. Every message starts with `Shaked AI stack`, because the chat is shared by all projects.
 
 | Workflow | Kinds sent |
@@ -12,15 +12,15 @@ template of its own. Every message starts with `Shaked AI stack`, because the ch
 This repository deploys nothing, so it sends no `deploy` notice.
 
 Settings: the `telegram` section of [`.claude/stack.json`](../../.claude/stack.json). Plugin docs at the tag:
-[SKILL.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.2/plugins/owner-updates/skills/owner-updates/SKILL.md) and
-[rules.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.2/plugins/owner-updates/skills/owner-updates/references/rules.md).
+[SKILL.md](https://github.com/Shaked/ai/blob/owner-updates-v0.3.0/plugins/owner-updates/skills/owner-updates/SKILL.md) and
+[rules.md](https://github.com/Shaked/ai/blob/owner-updates-v0.3.0/plugins/owner-updates/skills/owner-updates/references/rules.md).
 
 ## Secrets
 
-Two repository secrets, the same bot and chat as every other project: `TELEGRAM_NOTIFY_BOT_TOKEN` and
-`TELEGRAM_NOTIFY_CHAT_ID`. The 1Password vault holds the originals under the same names. Both workflows start on label
-events or call the stack's workflow, where the vault is not read, so the repository stores a copy. Without the two
-secrets a run prints `notify skipped: no Telegram secrets` and stays green.
+No Telegram value is stored here. `notify-dispatch.yml` reads the items `TELEGRAM_NOTIFY_BOT_TOKEN` and
+`TELEGRAM_NOTIFY_CHAT_ID` from the 1Password vault when it runs, with the secret `OP_SERVICE_ACCOUNT_TOKEN` of the
+environment `vault`, which only `main` may use. `notify-labels.yml` holds no secret: it starts `notify-dispatch.yml` on
+`main` with the kind `needs-you` and the number of the item, and that run sends.
 
 ## Test without sending
 

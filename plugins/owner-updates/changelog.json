@@ -15,6 +15,11 @@
       "version": "0.2.2",
       "summary": "The two reusable workflows take the runner as an input, runs-on, a JSON list of labels. The default is GitHub's Ubuntu runner, as before.",
       "hosts": "actions transport: once the tag owner-updates-v0.2.2 exists, change the uses: and ref: tag in .github/workflows/notify-labels.yml and notify-dispatch.yml to owner-updates-v0.2.2. A private repository with its own runners may add runs-on under with:, as a JSON list of its runner labels. A public repository must not. direct transport: nothing to do"
+    },
+    {
+      "version": "0.3.0",
+      "summary": "The sending workflow can read the two Telegram values from a 1Password vault when it runs, on the default branch only, so no repository stores a copy. The label workflow holds no secret and sends nothing: it starts the by-hand workflow on the default branch with the kind needs-you.",
+      "hosts": "actions transport: once the tag owner-updates-v0.3.0 exists, copy both example workflows again. notify-dispatch.yml gains the kind needs-you, and may name vault, environment and the secret OP_SERVICE_ACCOUNT_TOKEN. notify-labels.yml needs actions: write, passes relay and no secret. direct transport: nothing to do"
     }
   ]
 }

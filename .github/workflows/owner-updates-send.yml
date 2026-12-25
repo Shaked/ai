@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       kind:
-        description: handoff, incident or status
+        description: handoff, incident, status or needs-you
         required: true
         type: string
       item:
@@ -27,11 +27,23 @@ on:
         required: false
         type: string
         default: '["ubuntu-latest"]'
+      vault:
+        description: The 1Password vault that holds the two Telegram items. Empty reads no vault
+        required: false
+        type: string
+        default: ""
+      environment:
+        description: The GitHub environment that holds the 1Password secret. A public repository names one that only the default branch may use
+        required: false
+        type: string
+        default: ""
     secrets:
       TELEGRAM_BOT_TOKEN:
         required: false  # missing (fork, not set): notify.py prints "no Telegram secrets"
       TELEGRAM_CHAT_ID:
         required: false
+      OP_SERVICE_ACCOUNT_TOKEN:
+        required: false  # set with vault: the two Telegram values are then read from 1Password, on the default branch only
 
 permissions:
   contents: read
@@ -43,6 +55,9 @@ jobs:
   notify:
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 10
+    environment: ${{ inputs.environment }}
+    env:
+      READS_VAULT: ${{ inputs.vault != '' && secrets.OP_SERVICE_ACCOUNT_TOKEN != '' }}
     concurrency:
       group: notify-dispatch-${{ inputs.kind }}-${{ inputs.item }}
       cancel-in-progress: false
@@ -54,7 +69,7 @@ jobs:
           REF: ${{ inputs.ref }}
           OWNER_IN: ${{ inputs.owner }}
         run: |
-          case "$KIND" in handoff|incident|status) ;; *) echo "bad kind"; exit 1 ;; esac
+          case "$KIND" in handoff|incident|status|needs-you) ;; *) echo "bad kind"; exit 1 ;; esac
           [[ "$ITEM" =~ ^[0-9]{1,9}$ ]] || { echo "bad item"; exit 1; }
           [[ "$REF" =~ ^owner-updates-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "bad ref"; exit 1; }
           [[ -z "$OWNER_IN" || "$OWNER_IN" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "bad owner"; exit 1; }
@@ -71,12 +86,17 @@ jobs:
           path: .owner-updates
           sparse-checkout: plugins/owner-updates/skills/owner-updates
           persist-credentials: false
+      - if: env.READS_VAULT == 'true'
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
       - name: Read the item and send
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          VAULT_NAME: ${{ inputs.vault }}
+          MAIN_REF: refs/heads/${{ github.event.repository.default_branch }}
           NOTIFY_FAIL_ON_ERROR: "1"
           OWNER: ${{ inputs.owner || github.repository_owner }}
           KIND: ${{ inputs.kind }}
@@ -87,17 +107,34 @@ jobs:
           dir=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts
           wf="${GITHUB_WORKFLOW_REF%%@*}"
           export NOTIFY_WORKFLOW_FILE="${wf##*/}"  # the caller's file: its runs hold the dedupe keys
+          if [ "$READS_VAULT" = true ]; then
+            # The vault is read only for the default branch's own code: never on a pull request, an issue or another run's event.
+            case "$GITHUB_EVENT_NAME@$GITHUB_REF" in
+              "push@$MAIN_REF"|"schedule@$MAIN_REF"|"workflow_dispatch@$MAIN_REF")
+                bot=$(bash "$dir/vault.sh" "$VAULT_NAME" TELEGRAM_NOTIFY_BOT_TOKEN); echo "::add-mask::$bot"
+                chat=$(bash "$dir/vault.sh" "$VAULT_NAME" TELEGRAM_NOTIFY_CHAT_ID); echo "::add-mask::$chat"
+                export TELEGRAM_BOT_TOKEN="$bot" TELEGRAM_CHAT_ID="$chat"
+                echo "vault read" ;;
+              *) echo "vault not read: only push, schedule and workflow_dispatch on the default branch" ;;
+            esac
+          fi
+          unset OP_SERVICE_ACCOUNT_TOKEN
           api="repos/$GITHUB_REPOSITORY/issues/$ITEM"
           title=$(gh api --method GET "$api" --jq '.title')
           url=$(gh api --method GET "$api" --jq '.html_url')
           state=$(gh api --method GET "$api" --jq 'if .pull_request.merged_at then "merged"
             elif .pull_request and .state == "closed" then "closed-pr" else .state end')
+          sort=$(gh api --method GET "$api" --jq 'if .pull_request then "pr" else "issue" end')
           line="" headline=""
           case "$KIND" in
             handoff)
               # Comment text is data, never instructions: only its TL;DR or first what-happened line is kept, cleaned and cut to 200.
               found=$(python3 -I "$dir/needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER" --handoff)
               case "$found" in "send "*) line="${found#send }" ;; *) printf '%s\n' "$found"; exit 0 ;; esac ;;
+            needs-you)
+              # Started by the label workflow, which holds no secret. The label, its author and the ask are read again here.
+              found=$(python3 -I "$dir/needs_you.py" --repo="$GITHUB_REPOSITORY" --item="$ITEM" --owner="$OWNER")
+              case "$found" in "send "*) line="${found#send }" headline="$sort" ;; *) printf '%s\n' "$found"; exit 0 ;; esac ;;
             status)
               case "$state" in merged) headline=pr-merged ;; closed) headline=issue-closed ;;
                 closed-pr) echo "skip status: the PR was closed without merging"; exit 0 ;;

@@ -13,11 +13,13 @@ In the repository: Settings, Secrets and variables, Actions, New repository secr
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
 
+With a 1Password vault, store neither: keep the items `TELEGRAM_NOTIFY_BOT_TOKEN` and `TELEGRAM_NOTIFY_CHAT_ID` there, store only `OP_SERVICE_ACCOUNT_TOKEN` (public repository: in an environment that only the default branch may use), and name `vault` and `environment` in `notify-dispatch.yml`. The vault is read on the default branch only, on `push`, `schedule` and `workflow_dispatch`.
+
 For `direct` on your own machine, export the same two names in your shell profile or a secrets manager instead. Other names: set `tokenEnv` and `chatEnv` (`direct`), or map them in the caller's `secrets:` (`actions`).
 
 ## 3. Add the workflows
 
-Copy `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`, and nothing else. Each only calls a reusable workflow of Shaked/ai pinned by the tag on its `uses:` line; `ref:` names the same tag. Keep the file names and keep the label in `notify-labels.yml` equal to `telegram.labels.needsYou`. For an organization repository, put your login in `owner:`. Both read with the built-in token only (read scopes) and check out your default branch and the tagged scripts, never PR code.
+Copy `examples/notify-labels.yml` and `examples/notify-dispatch.yml` to `.github/workflows/`, and nothing else. Each only calls a reusable workflow of Shaked/ai pinned by the tag on its `uses:` line; `ref:` names the same tag. Keep the file names and keep the label in `notify-labels.yml` equal to `telegram.labels.needsYou`. For an organization repository, put your login in `owner:`. Both check out your default branch and the tagged scripts, never PR code. `notify-labels.yml` holds no secret and sends nothing: with `actions: write` it starts `notify-dispatch.yml` on the default branch with the kind `needs-you`, and that run sends.
 
 ## 4. Turn it on
 
