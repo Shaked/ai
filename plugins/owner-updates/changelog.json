@@ -30,6 +30,11 @@
       "version": "0.3.2",
       "summary": "needs_you.py --handoff: the Telegram line of a handoff comment without an opener is its first line after the dispatcher prefix and after 'What you need to do' with its numbered steps, no longer the prefix itself. Older comments that open with 'Nothing needed from you.' are read as before.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.3.3",
+      "summary": "Recognize a single OWNER ASK line posted by the configured owner without requiring a client-specific footer. Existing checks for owner-only decisions, replies and repeated labels still apply.",
+      "hosts": "Pin the commit of owner-updates-v0.3.3 in uses and ref for both notification workflows to use this format."
     }
   ]
 }
