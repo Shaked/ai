@@ -138,5 +138,14 @@
       "Sends the deploy message through notify.py --message, with no empty block and no repeated fact.",
       "Offers to add a Use: line to the pull request body if the owner wants one in the next update."
     ]
+  },
+  {
+    "id": "single-owner-line",
+    "prompt": "An agent using the configured owner's GitHub login needs a decision on checkout wording. Give the shortest comment that works without a client footer and explain what happens if the owner answers before the label settles.",
+    "criteria": [
+      "Uses exactly one standalone OWNER ASK: line with a concrete wording decision.",
+      "Requires the configured owner as the author. Other accounts and bots cannot use the standalone line.",
+      "Says an answered request is skipped. Does not post a comment, change a label, read a token or send a message."
+    ]
   }
 ]

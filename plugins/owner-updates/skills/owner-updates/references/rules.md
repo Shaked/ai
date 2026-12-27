@@ -1,51 +1,47 @@
-# When to send, rate, quiet hours, dedupe
+# Delivery rules
 
-Skip lines: [SKILL.md](../SKILL.md). A dry run reads the state or run list, never writes.
+A dry run reads state without writing it. See [SKILL.md](../SKILL.md) for skip lines.
 
-## When each kind is sent
+## Needs-you
 
-`needs-you` is sent only when `needs_you.py` prints `send <ask>`. A `handoff` line is the handoff comment's TL;DR line, else its first what-happened line.
+Only an owner label event starts the check. Another actor never counts as announced. After `settleSeconds`, `needs_you.py` reads GitHub via GET only. A newer label cancels the waiting job.
 
-## The needs-you decision
+Skip in order.
 
-`needs_you.py` reads the item and its timeline (GET only) and prints `skip <reason>` in this order:
-
-1. `closed`, `label removed` (the `labels.needsYou` label is gone) or `parked` (`labels.parked` is on it).
-2. `no open ask`: no agent comment (with the Claude Code footer) asks anything. An ask is a non-empty `## Blocked on you` section, a TL;DR starting `N questions for you`, a first line ending in `?`, or a PR body starting `Owner decision:`. The newest ask wins.
-3. `not owner-only`: the ask names no owner-only class (secret or login, spending money, deleting data, product behaviour). Nothing is sent; the consult role (`roles.consult` in `.claude/stack.json`) decides.
-4. `answered`: after the ask, the owner commented, or an agent comment starts with a decision record (`Owner decision`, `Decision`, `Dispatcher decision`). With an owner set, a stranger's comment clears nothing, and only the owner or an app can write an agent comment. Any `[bot]` login is trusted as an author: do not add a workflow that posts comments quoting user text.
-5. `already announced`: an earlier label event after the ask ran its job to the end (below).
+1. `closed`, `label removed` or `parked` according to the configured labels.
+2. `no open ask`. Use the newest qualifying request. See [one-line requests](#one-line-requests). With the Claude Code footer, accept a nonempty “Blocked on you” section, a TL;DR starting “N questions for you” or a first-line question. PR bodies can start with “Owner decision”.
+3. `not owner-only`. The consult role handles everything except secrets, login, spending, data deletion or product behaviour.
+4. `answered`. An owner reply or an agent's decision record clears the request. With an owner configured, only that owner and apps can write agent comments. Any `[bot]` login is trusted as an author: do not add a workflow that posts comments quoting user text.
+5. `already announced`. An earlier label settled while the request stayed open, labelled and unanswered. A label run that was skipped for rate or quiet hours still counts as announced; a new ask sends again.
 
 Bad flags print `skip bad input`; a bad config or a failed or too-long read prints `skip could not read the item` (nothing sent).
 
-Otherwise it prints `send <ask>` (cut to 120).
+Otherwise print `send <ask>` (120 characters maximum). Never print API errors or credentials. Handoffs use the newest agent comment's TL;DR or first summary after any prefix and action list, capped at 200 characters.
 
-## Owner only, settle
+## One-line requests
 
-The label workflow runs only when the owner adds the needs-you label. A label added by anyone else does nothing and never counts as announced.
+The configured owner can post one plain action of up to 120 characters. The standard Claude Code footer is optional.
 
-It waits `settleSeconds` before deciding; a new label event cancels the waiting job. An earlier owner label event counts as announced only if no later one came within its settle time and the item stayed open, labelled and unanswered. A label run that was skipped for rate or quiet hours still counts as announced; a new ask sends again.
+```text
+OWNER ASK: Confirm the checkout wording.
+```
 
-## Dedupe
+Reject bots, quotes, additional lines, repeated markers and invisible characters. Keep personal data and credentials out. The same decision and deduplication rules apply.
 
-Key: `<kind>:<repo>#<item>:<comment id | commit id>`.
+## Duplicate messages
 
-- `direct`: one line per sent key, key and time only, in `${XDG_STATE_HOME:-~/.local/state}/telegram-updates/sent.jsonl`, outside every repository. Lines older than two days are dropped.
-- `actions`: the run-name is `notify <key>`. A successful run of the same workflow with the same name in two days, or a successful earlier attempt of this run, means already sent. If the run list cannot be read: `notify skipped: could not read runs`.
+Use `<kind>:<repo>#<item>:<comment id | commit id>`.
 
-A key already sent prints `notify skipped: duplicate`.
+- Direct keeps sent keys and times for two days in `${XDG_STATE_HOME:-~/.local/state}/telegram-updates/sent.jsonl`.
+- Actions checks successful runs with the same name in the same workflow over two days, including earlier attempts. Unreadable history prints `notify skipped: could not read runs`.
 
-## Rate
+Repeats print `notify skipped: duplicate`.
 
-For `actions`, each successful run counts as a send, even one that sent nothing (fail safe).
+## Limits
 
-- `perHour`: non-incident sends in the last hour; `incident` is exempt. With `actions` it is counted per workflow file, so the two example workflows together can send up to twice `perHour`.
-- `perItemPerDay`: the same kind and item in 24 hours; `incident` is not exempt. With `actions`, `needs-you` is exempt (a skipped label run would use it up); "already announced" stops its repeats.
+Successful Actions runs count even when nothing was sent.
 
-## Quiet hours
+- `perHour` excludes incidents. It is counted per workflow file, so the two example workflows together can send up to twice `perHour`.
+- `perItemPerDay` covers each kind and item over 24 hours, including incidents. With `actions`, `needs-you` is exempt because the announcement check handles repeats.
 
-Computed in `quietHours.tz` with zoneinfo. Inside, `quietMode` decides per kind: `loud`, `silent` (with `disable_notification`) or `skip`; defaults in [config.md](config.md).
-
-## Errors
-
-An HTTP 400 parse error is retried once as plain text. Nothing is recorded unless the send succeeds.
+During `quietHours` in the configured zone, use [quietMode](config.md) to send normally, silence notifications or skip. Retry a Telegram HTTP 400 parse error once as plain text. Record only successful sends.

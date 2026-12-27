@@ -34,3 +34,9 @@ Set `telegram.enabled` to `false` in `.claude/stack.json`, or one kind to `false
 ## Never in a message
 
 A token, a chat id, a login name, a diff, a log or a file path.
+
+## Checking the example callers
+
+Run `python3 -m unittest discover -s evals -p test_update_workflows.py`. The offline checks exercise the example callers and the shared workflows. They check real inputs, permissions, secret names, runner selection, checkout sources, release tags, cancellation and deduplication. The shell checks use fake values and require malformed inputs to fail without printing them. PyYAML adds a syntax check when installed. No bot credentials are needed.
+
+The examples default to the repository owner and the `owner` label. Set an explicit login for an organization. Keep the label consistent with `telegram.labels.needsYou`. Test both examples before updating a host’s release pin.
