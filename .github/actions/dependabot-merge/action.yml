@@ -1,0 +1,30 @@
+name: Merge green Dependabot updates
+description: Merges the oldest Dependabot pull request whose checks all passed, then starts the workflows that a merge by this token does not start. The job that uses it has no name of its own, only its id, so that it knows its own check
+inputs:
+  checks:
+    description: One check name per line. Each must have passed on the pull request. A name matches every check that starts with it
+    required: true
+  after:
+    description: One workflow file per line, started on the default branch after a merge
+    required: false
+    default: ""
+  allow:
+    description: One "check name = start of its title" per line. That check may fail while its title starts so
+    required: false
+    default: ""
+  dry-run:
+    description: "true prints what it would merge and changes nothing"
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BRANCH: ${{ github.event.repository.default_branch }}
+        CHECKS: ${{ inputs.checks }}
+        AFTER: ${{ inputs.after }}
+        ALLOW: ${{ inputs.allow }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: python3 -I "$GITHUB_ACTION_PATH/merge.py"
