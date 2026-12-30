@@ -1,5 +1,5 @@
 name: Merge green Dependabot updates
-description: Merges the oldest Dependabot pull request whose checks all passed, then starts the workflows that a merge by this token does not start
+description: Merges the oldest Dependabot pull request whose checks all passed, then starts the workflows that a merge by this token does not start. The job that uses it has no name of its own, only its id, so that it knows its own check
 inputs:
   checks:
     description: One check name per line. Each must have passed on the pull request. A name matches every check that starts with it

@@ -110,6 +110,7 @@ class DependabotMerge(unittest.TestCase):
             [],
             [check("lint")],
             [check("test", "skipped")],
+            [check("test (linux)"), check("test (mac)", "skipped")],
             [check("test", "pending")],
             [check("test"), check("e2e", "failure")],
             [check("test"), check("e2e", "cancelled")],

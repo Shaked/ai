@@ -50,7 +50,7 @@ def results(repo, sha):
         }
         for run in runs
     ]
-    for status in gh(f"repos/{repo}/commits/{sha}/status?per_page=100")["statuses"]:
+    for status in pages(f"repos/{repo}/commits/{sha}/status", "statuses"):
         found.append({"id": 0, "name": status["context"], "result": status["state"], "title": ""})
     return found
 
@@ -77,7 +77,8 @@ def why_checks_wait(found, needed, allowed):
             continue
         return f"{check['name']} is {check['result']}"
     for name in needed:
-        if not any(check["name"].startswith(name) and check["result"] == "success" for check in found):
+        matching = [check["result"] for check in found if check["name"].startswith(name)]
+        if not matching or set(matching) != {"success"}:
             return f"{name} did not pass"
     return None
 
