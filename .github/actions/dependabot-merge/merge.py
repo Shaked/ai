@@ -122,7 +122,7 @@ def retry(attempt, tries=4, seconds=5):
         time.sleep(seconds)
 
 
-def start(repo, branch, workflow):
+def start_workflow(repo, branch, workflow):
     gh(f"repos/{repo}/actions/workflows/{workflow}/dispatches", "POST", ref=branch)
     return True
 
@@ -181,7 +181,7 @@ def main():
     gh(f"repos/{repo}/pulls/{pull['number']}/merge", "PUT", sha=pull["head"]["sha"], merge_method="merge")
     print(f"merged #{pull['number']}")
     for workflow in lines(os.environ.get("AFTER", "")):
-        retry(lambda: start(repo, branch, workflow))
+        retry(lambda: start_workflow(repo, branch, workflow))
         print(f"started {workflow}")
 
 
