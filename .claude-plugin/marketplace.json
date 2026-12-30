@@ -57,6 +57,10 @@
       "source": "./plugins/tailnet-publish"
     },
     {
+      "name": "tailnet-callback",
+      "source": "./plugins/tailnet-callback"
+    },
+    {
       "name": "observability",
       "source": "./plugins/observability"
     }

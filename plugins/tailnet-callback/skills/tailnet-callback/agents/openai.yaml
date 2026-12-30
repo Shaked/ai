@@ -1,0 +1,4 @@
+interface:
+  display_name: "Phone sign-in over Tailscale"
+  short_description: "Return a phone sign-in to a waiting desktop CLI"
+  default_prompt: "Use $tailnet-callback to help me finish an MCP sign-in from my phone and verify access."
