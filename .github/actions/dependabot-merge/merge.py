@@ -3,8 +3,11 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 BOT = "dependabot[bot]"
+GITHUB = "web-flow"
+DEPENDABOT_JOBS = re.compile(r"^(Dependabot|update-.*-graph)$")
 PASSED = {"success", "skipped", "neutral"}
 HOLD_LABELS = {"hold", "held", "owner"}
 UNTESTED = re.compile(r"^\.github/|(^|/)(Dockerfile[^/]*|(docker-)?compose[^/]*\.ya?ml)$")
@@ -55,7 +58,9 @@ def results(repo, sha):
 def why_default_branch_waits(found, own_job):
     newest = {}
     for check in found:
-        if check["name"] != own_job and check["id"] >= newest.get(check["name"], check)["id"]:
+        if check["name"] == own_job or DEPENDABOT_JOBS.match(check["name"]):
+            continue
+        if check["id"] >= newest.get(check["name"], check)["id"]:
             newest[check["name"]] = check
     for check in newest.values():
         if check["result"] not in PASSED:
@@ -95,12 +100,31 @@ def why_not_ours(repo, branch, pull):
 def why_content_waits(commits, files):
     for commit in commits:
         author = (commit["author"] or {}).get("login")
-        if author != BOT or not commit["commit"]["verification"]["verified"]:
+        committer = (commit["committer"] or {}).get("login")
+        if author != BOT or committer != GITHUB or not commit["commit"]["verification"]["verified"]:
             return f"commit {commit['sha'][:7]} is not a verified commit of Dependabot"
     for file in files:
         if UNTESTED.search(file["filename"]):
             return f"no check proves {file['filename']}, or this token may not merge it"
     return None
+
+
+def retry(attempt, tries=4, seconds=5):
+    for left in reversed(range(tries)):
+        try:
+            answer = attempt()
+        except RuntimeError:
+            if not left:
+                raise
+            answer = None
+        if answer is not None or not left:
+            return answer
+        time.sleep(seconds)
+
+
+def start(repo, branch, workflow):
+    gh(f"repos/{repo}/actions/workflows/{workflow}/dispatches", "POST", ref=branch)
+    return True
 
 
 def why_pull_waits(repo, branch, pull, needed, allowed):
@@ -116,7 +140,7 @@ def why_pull_waits(repo, branch, pull, needed, allowed):
     reason = why_checks_wait(results(repo, sha), needed, allowed)
     if reason:
         return reason
-    if gh(f"repos/{repo}/pulls/{number}")["mergeable"] is not True:
+    if retry(lambda: gh(f"repos/{repo}/pulls/{number}")["mergeable"]) is not True:
         return "it conflicts, or GitHub does not know yet"
     return None
 
@@ -157,7 +181,7 @@ def main():
     gh(f"repos/{repo}/pulls/{pull['number']}/merge", "PUT", sha=pull["head"]["sha"], merge_method="merge")
     print(f"merged #{pull['number']}")
     for workflow in lines(os.environ.get("AFTER", "")):
-        gh(f"repos/{repo}/actions/workflows/{workflow}/dispatches", "POST", ref=branch)
+        retry(lambda: start(repo, branch, workflow))
         print(f"started {workflow}")
 
 

@@ -35,7 +35,7 @@ def pull(number=1, **changes):
         "draft": False,
         "labels": [],
         "mergeable": True,
-        "commits": [{"sha": f"sha{number}", "author": {"login": merge.BOT}, "commit": {"verification": {"verified": True}}}],
+        "commits": [{"sha": f"sha{number}", "author": {"login": merge.BOT}, "committer": {"login": "web-flow"}, "commit": {"verification": {"verified": True}}}],
         "files": [{"filename": "uv.lock"}],
         "checks": [check("test")],
     }
@@ -77,6 +77,11 @@ def run(fake, **env):
 
 
 class DependabotMerge(unittest.TestCase):
+    def setUp(self):
+        patch = mock.patch.object(merge.time, "sleep")
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def stays(self, found, main=(), **env):
         fake = Fake([found], main)
         out = run(fake, **env)
@@ -129,8 +134,10 @@ class DependabotMerge(unittest.TestCase):
         self.assertEqual(len(fake.writes), 1)
 
     def test_pull_requests_that_are_not_only_dependabots(self):
-        person = {"sha": "x", "author": {"login": "Shaked"}, "commit": {"verification": {"verified": True}}}
-        unsigned = {"sha": "x", "author": {"login": merge.BOT}, "commit": {"verification": {"verified": False}}}
+        github = {"login": "web-flow"}
+        amended = {"sha": "x", "author": {"login": merge.BOT}, "committer": {"login": "claude"}, "commit": {"verification": {"verified": True}}}
+        person = {"sha": "x", "author": {"login": "Shaked"}, "committer": github, "commit": {"verification": {"verified": True}}}
+        unsigned = {"sha": "x", "author": {"login": merge.BOT}, "committer": github, "commit": {"verification": {"verified": False}}}
         for change in (
             {"user": {"login": "someone"}},
             {"head": {"sha": "sha1", "repo": {"full_name": "else/app"}}},
@@ -142,6 +149,7 @@ class DependabotMerge(unittest.TestCase):
             {"mergeable": None},
             {"commits": [person]},
             {"commits": [unsigned]},
+            {"commits": [amended]},
         ):
             with self.subTest(change=change):
                 self.stays(pull(**change))
@@ -159,6 +167,24 @@ class DependabotMerge(unittest.TestCase):
         fake = Fake([pull()], [check("deploy", id=9), check("deploy", "failure", id=3), check("merge", "pending", id=10)])
         run(fake)
         self.assertEqual(len(fake.writes), 1)
+
+    def test_a_failed_update_job_of_dependabot_does_not_hold_the_default_branch(self):
+        fake = Fake([pull()], [check("Dependabot", "failure"), check("update-uv-graph", "pending")])
+        run(fake)
+        self.assertEqual(len(fake.writes), 1)
+
+    def test_asks_again_while_github_does_not_know(self):
+        answers = iter([None, RuntimeError("502"), True])
+
+        def attempt():
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        self.assertIs(merge.retry(attempt), True)
+        with self.assertRaises(RuntimeError):
+            merge.retry(mock.Mock(side_effect=RuntimeError("404")))
 
     def test_dry_run_changes_nothing(self):
         self.assertIn("would merge #1", self.stays(pull(), DRY_RUN="true"))
