@@ -13,9 +13,9 @@ const SCENES = [
   { key: "", name: "layers", caption: 190 },
   { key: "2", name: "layers-changes", caption: 190 }
 ];
-const STEP = 0.55;
-const SLOW = 1.8;
-const END = 5;
+const STEP = 0.36;
+const SLOW = 1.3;
+const END = 4;
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 
