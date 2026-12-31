@@ -223,7 +223,12 @@ codex plugin add contract-tests@shaked-plugins
 
 [Layers](plugins/layers/skills/layers/SKILL.md) builds a feature in layers. Layer 0 runs the whole path with a fake in place of every outside part, and holds it to case files: `<name>.in` is an input and `<name>.out` is the output the plan expects. Each later layer makes one part real and runs the same cases. A wrong assumption changes the plan and goes back to layer 0.
 
-[Side by Side](plugins/layers/skills/side-by-side/SKILL.md), in the same plugin, runs two or more implementations of one part through the same cases, for example SQLite, Postgres and DynamoDB, and prints one table of the differences. [Coding in layers](docs/layers/README.md) explains the method, and [one build, step by step](docs/layers/index.html) shows it.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/layers/layers-dark.gif">
+  <img src="docs/layers/layers-light.gif" width="920" alt="Animation: layer 0 fills step by step as one lane of fakes. Each later layer starts beside it with one more real part and is compared with the lane on its left. Three workflows grow side by side, and at the end every lane matches.">
+</picture>
+
+[Side by Side](plugins/layers/skills/side-by-side/SKILL.md), in the same plugin, runs two or more implementations of one part through the same cases, for example SQLite, Postgres and DynamoDB, and prints one table of the differences. [Coding in layers](docs/layers/README.md) explains the method, and the animation above is a recording of [the interactive page](docs/layers/index.html).
 
 **Claude Code**
 

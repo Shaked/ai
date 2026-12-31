@@ -3,7 +3,12 @@
 This page explains why the `layers` plugin builds a feature the way it does. The steps are in two skills:
 [layers](../../plugins/layers/skills/layers/SKILL.md) and
 [side-by-side](../../plugins/layers/skills/side-by-side/SKILL.md).
-[The picture of one build](index.html) shows the same example step by step.
+The animation below is a recording of [the interactive page](index.html), which shows the same example step by step.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="layers-dark.gif">
+  <img src="layers-light.gif" width="920" alt="Animation: layer 0 fills step by step as one lane of fakes. Each later layer starts beside it with one more real part and is compared with the lane on its left. Three workflows grow side by side, and at the end every lane matches.">
+</picture>
 
 ## A plan stops before the details
 

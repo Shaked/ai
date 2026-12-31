@@ -1,0 +1,38 @@
+---
+name: layers-page
+description: >
+  Change the "Coding in layers" page and keep its three copies the same: the page in this repository, the
+  recorded animation in the READMEs, and the artifact on claude.ai. Use for any edit to docs/layers/index.html,
+  or when its animation check fails.
+---
+
+# Skill: Update the layers page
+
+The page `docs/layers/index.html` is the source. Two things are made from it: the recorded animation
+(`docs/layers/layers-light.gif` and `layers-dark.gif`, shown in `README.md` and `docs/layers/README.md`), and the
+artifact [Coding in layers](https://claude.ai/artifact/P9dGjj72PtU2f6pJZanzwg). GitHub runs no scripts in a
+README, so the README shows the recording.
+
+## Rules
+- Edit only `docs/layers/index.html`. Never edit a GIF or `docs/layers/animation.json` by hand.
+- One change updates all three: the page, the recording, the artifact. Do them in one pull request and one turn.
+- Follow the `artifact-style` skill for colors, type and the widths to check.
+
+## Steps
+1. Edit `docs/layers/index.html`.
+2. Look at the page at 390, 760 and 1200 px wide, in light and in dark.
+3. Record: `node docs/layers/record.mjs`. It needs Playwright and `ffmpeg`. In a cloud session, start it with
+   `NODE_PATH=/opt/node-tools/node_modules`. It plays every frame of the page, writes both GIFs, and writes
+   the hash of the page to `docs/layers/animation.json`.
+4. Open one frame of each GIF and check that no text is cut off.
+5. Run `python3 -m unittest evals/test_layers_animation.py`. It fails when the page changed after the last
+   recording.
+6. Update the artifact from the same file, with the artifact tool that publishes from files: its slug is
+   `b35d5a8a-8168-4a03-8bf6-da244b291a3f`, and the file is served as `index.html`. Only its owner can do this.
+   If you cannot, say so in the reply, and name the artifact as not updated.
+7. Commit the page, both GIFs and `animation.json` together.
+8. Report which of the three you updated.
+
+## When the page's shape changes
+`record.mjs` reads the page through three ids: `scrub` (the slider, whose `max` is the last frame), `board` and
+`caption`. Keep them, or change the script in the same commit.
