@@ -49,6 +49,14 @@
       "source": "./plugins/contract-tests"
     },
     {
+      "name": "layers",
+      "source": "./plugins/layers"
+    },
+    {
+      "name": "artifact-style",
+      "source": "./plugins/artifact-style"
+    },
+    {
       "name": "ai-cleanup",
       "source": "./plugins/ai-cleanup"
     },

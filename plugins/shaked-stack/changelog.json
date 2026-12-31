@@ -105,6 +105,11 @@
       "version": "0.13.0",
       "summary": "The telegram-updates plugin and its alias are removed: stack.json with that name in members fails the check with ERR:config members.",
       "hosts": "a host that still names telegram-updates in .claude/stack.json or .claude/settings.json renames it to owner-updates; any other host has nothing to do"
+    },
+    {
+      "version": "0.14.0",
+      "summary": "New required member artifact-style: one look for every artifact page. New optional member layers: build with fakes first, then one real part per layer, against the same case files; a host turns it on with members.layers.",
+      "hosts": "add \"artifact-style@shaked-plugins\": true to enabledPlugins in .claude/settings.json"
     }
   ]
 }

@@ -1,0 +1,62 @@
+:root {
+  --paper: #ffffff;
+  --surface: #f8f6fd;
+  --surface-2: #efeafb;
+  --text: #1d1730;
+  --muted: #5c5273;
+  --action: #6d28d9;
+  --on-action: #ffffff;
+  --action-hover: #5b21b6;
+  --band: #4c1d95;
+  --on-band: #ffffff;
+  --border: #8b80a6;
+  --rule: #e4ddf3;
+  --focus: #7c3aed;
+  --success: #067647;
+  --warning: #955207;
+  --error: #b42318;
+  --display: "Avenir Next", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Noto Sans", Arial, sans-serif;
+  --body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Hebrew", Arial, sans-serif;
+  --mono: Menlo, Consolas, monospace;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #100c1c;
+    --surface: #18132a;
+    --surface-2: #231c3a;
+    --text: #eeeaf7;
+    --muted: #aca3c4;
+    --action: #b69cff;
+    --on-action: #1b0f3d;
+    --action-hover: #cbb8ff;
+    --band: #2c1160;
+    --border: #776c99;
+    --rule: #2e2648;
+    --focus: #c4b0ff;
+    --success: #5ad69a;
+    --warning: #f5b94a;
+    --error: #ff8577;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #100c1c;
+  --surface: #18132a;
+  --surface-2: #231c3a;
+  --text: #eeeaf7;
+  --muted: #aca3c4;
+  --action: #b69cff;
+  --on-action: #1b0f3d;
+  --action-hover: #cbb8ff;
+  --band: #2c1160;
+  --border: #776c99;
+  --rule: #2e2648;
+  --focus: #c4b0ff;
+  --success: #5ad69a;
+  --warning: #f5b94a;
+  --error: #ff8577;
+}

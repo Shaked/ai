@@ -724,7 +724,7 @@ class MembersTest(unittest.TestCase):
         (self.root / ".claude/settings.json").write_text(json.dumps({"enabledPlugins": plugins}))
 
     def required(self, value=True):
-        return {f"{n}@shaked-plugins": value for n in ("templated-responses", "observability")}
+        return {f"{n}@shaked-plugins": value for n in ("templated-responses", "observability", "artifact-style")}
 
     def test_members_is_a_list_of_unique_optional_members(self):
         self.put(members=["metrics"])
@@ -1343,14 +1343,14 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.13.0")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.13.0")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.14.0")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.14.0")
 
     def test_claude_dependencies_are_the_required_members(self):
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]
         required = [m["name"] for m in members if m["required"]]
         self.assertEqual(self.manifest(".claude-plugin")["dependencies"], required)
-        self.assertEqual(sorted(required), ["observability", "templated-responses"])
+        self.assertEqual(sorted(required), ["artifact-style", "observability", "templated-responses"])
 
     def test_codex_manifest_has_no_dependency_key(self):
         self.assertNotIn("dependencies", self.manifest(".codex-plugin"))
@@ -1409,7 +1409,7 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(data["extraKnownMarketplaces"]["shaked-plugins"],
                          {"source": {"source": "github", "repo": "Shaked/ai"}})
         self.assertEqual(sorted(data["enabledPlugins"]), [
-            "observability@shaked-plugins", "shaked-stack@shaked-plugins",
+            "artifact-style@shaked-plugins", "observability@shaked-plugins", "shaked-stack@shaked-plugins",
             "templated-responses@shaked-plugins"])
         self.assertTrue(all(data["enabledPlugins"].values()))
 

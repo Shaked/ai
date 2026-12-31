@@ -137,6 +137,30 @@
       "category": "Developer Tools"
     },
     {
+      "name": "layers",
+      "source": {
+        "source": "local",
+        "path": "./plugins/layers"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "artifact-style",
+      "source": {
+        "source": "local",
+        "path": "./plugins/artifact-style"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    },
+    {
       "name": "ai-cleanup",
       "source": {
         "source": "local",
