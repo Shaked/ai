@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const page = join(here, "index.html");
 const WIDTH = 920;
 const SCENES = [
-  { key: "", name: "layers", caption: 150 },
+  { key: "", name: "layers", caption: 190 },
   { key: "2", name: "layers-changes", caption: 190 }
 ];
 const STEP = 0.55;

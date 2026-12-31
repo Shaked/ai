@@ -54,11 +54,12 @@ The method depends on one rule. A `.out` file changes only when the plan changes
 A real part can also show that the path has one step too many, or one step too few. In the second animation, the
 real bucket turns out to check each upload itself, so the step that read every report back leaves the plan. Later
 the real DynamoDB table refuses a large row, so the plan gets a step that trims the row. Each change is made in the
-plan first. Then it moves through every lane, one lane at a time, in both workflows.
+plan first. Then it moves through every lane, one lane at a time, in both workflows. The third workflow starts from the
+changed plan.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="page/layers-changes-dark.gif">
-  <img src="page/layers-changes-light.gif" width="920" alt="Animation: a strip above the lanes shows the plan as a chain of steps. Layer 2 shows that the Verify step is not needed: it is crossed out in the plan and in every lane, and the lanes run again without it. In workflow 2, the real table shows that a step is missing: Trim appears in the plan and as a gap in all seven lanes, and the gap fills lane by lane. At the end every lane matches on plan v3.">
+  <img src="page/layers-changes-light.gif" width="920" alt="Animation: a strip above the lanes shows the plan as a chain of steps. Layer 2 shows that the Verify step is not needed: it is crossed out in the plan and in every lane, and the lanes run again without it. In workflow 2, the real table shows that a step is missing: Trim appears in the plan and as a gap in all seven lanes, and the gap fills lane by lane. A third workflow starts from plan v3, and at the end all nine lanes match.">
 </picture>
 
 ## The same cases compare implementations side by side
