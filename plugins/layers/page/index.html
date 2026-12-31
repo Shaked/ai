@@ -371,12 +371,13 @@ const second = makeScene({
   key: "2",
   plan: true,
   ghost: "Workflow 4, and more",
+  slots: 11,
   parts: [
     OUTSIDE[0],
     OUTSIDE[1],
     OUTSIDE[2],
     { id: "verify", name: "Verify", own: true, does: "Verify reads the stored report back and holds it to what was sent." },
-    { id: "trim", name: "Trim", own: true, does: "Trim cuts the row to a summary and a link to the report in the bucket." },
+    { id: "queue", name: "Queue", fake: "a list in memory", real: "an SQS queue in a sandbox account" },
     OUTSIDE[3]
   ],
   rows: ["github", "role", "bucket", "verify", "db"],
@@ -393,8 +394,9 @@ const second = makeScene({
     { wf: 0, name: "Layer 4", about: "database real", real: ALL, fresh: "db" },
     { wf: 1, name: "Layer 0", about: "DynamoDB emulator", real: [], dbFake: "a local DynamoDB emulator" },
     { wf: 1, name: "Layer 1", about: "DynamoDB real", real: ALL, fresh: "db", dbReal: "a DynamoDB table in a sandbox account" },
+    { wf: 1, name: "Layer 2", about: "queue real", real: [...ALL, "queue"], fresh: "queue", dbReal: "the DynamoDB table" },
     { wf: 2, name: "Layer 0", about: "new code, fakes", real: [], dbFake: "the local DynamoDB emulator" },
-    { wf: 2, name: "Layer 1", about: "new code, real parts", real: ALL, dbReal: "the DynamoDB table" }
+    { wf: 2, name: "Layer 1", about: "new code, real parts", real: [...ALL, "queue"], dbReal: "the DynamoDB table" }
   ]
 }, ({ addLane, push, where, addRow, removeRow }) => {
   addLane(0, { result: "5/5", title: "Plan v1, with fakes",
@@ -415,21 +417,23 @@ const second = makeScene({
   addLane(3, { result: "5/5", title: "A new layer never sees the old plan", text: "Layer 3 starts on plan v2. It has four steps from its first run." });
   addLane(4, { result: "5/5", good: true, title: "Workflow 1 is complete, on plan v2", text: "Every part is real, and the path is one step shorter than the plan started with." });
   addLane(5, { result: "5/5", title: "Workflow 2 starts beside it", text: "The DynamoDB emulator accepts everything that Postgres did." });
-  addLane(6, { result: "4/5", bad: true, diffPart: "db", diffTitle: "The real table shows that a step is missing",
-    diffText: "DynamoDB refuses an item over 400 KB, and the case big-report writes the whole report into the row. Postgres and the emulator both took it. No setting fixes this: the path needs a step that the plan does not have.",
-    lines: [["want", "expected  row stored"], ["got", "actual    item size has exceeded the maximum allowed size"]],
+  addLane(6, { result: "4/5", bad: true, diffPart: "db", diffTitle: "The real table shows that a part is missing",
+    diffText: "The case burst sends forty pushes at once, and the real table throttles the writes. Postgres and the emulator both took them. More capacity only moves the limit: the path needs a queue in front of the database, and the plan has none.",
+    lines: [["want", "expected  40 rows"], ["got", "actual    26 rows, then ProvisionedThroughputExceededException"]],
     title: "One case fails", text: "The other four cases match. The failing one waits for the plan." });
-  addRow("trim", "bucket", { plan: { add: "trim" }, stale: [0, 1, 2, 3, 4, 5, 6], bad: true, where: "Both workflows, back to layer 0",
-    title: "The plan gets the step, and every lane gets a gap",
-    text: "Plan v3 adds Trim before the database: the row keeps a summary and a link to the report in the bucket. The change is in the plan, so workflow 1 is out of date too, although every lane of it passed." });
+  addRow("queue", "bucket", { plan: { add: "queue" }, stale: [0, 1, 2, 3, 4, 5, 6], bad: true, where: "Both workflows, back to layer 0",
+    title: "The plan gets the part, and every lane gets a gap",
+    text: "Plan v3 puts a queue before the database. The change is in the plan, so workflow 1 is out of date too, although every lane of it passed. The new part starts as every part starts: as a fake." });
   [0, 1, 2, 3, 4, 5, 6].forEach(lane => push({ rerun: [lane], result: "5/5", where: where(lane) + ", run again",
     title: lane < 5 ? "Workflow 1, layer " + lane + " runs plan v3" : "Workflow 2, layer " + (lane - 5) + " runs plan v3",
-    text: lane === 0 ? "The .out files of the cases change with the plan, in one commit: the row is now a summary and a link." : (lane === 6 ? "The real table takes the small row. The case big-report matches." : (lane === 4 ? "Workflow 1 is whole again, on a path it did not need for itself." : "Trim fills the gap, and the lane matches the one on its left.")) }));
-  addLane(7, { result: "5/5", title: "Workflow 3 starts from plan v3",
-    text: "The rewrite begins with the five steps of plan v3. It never learns that Verify existed, or that the row once held the whole report." });
-  addLane(8, { result: "5/5", good: true, title: "The rewrite matches with every part real",
+    text: lane === 0 ? "A list in memory stands in for the queue. The outputs are the same, so no .out file changes." : (lane === 6 ? "The fake queue hands the pushes over one at a time, and the real table takes them. The case burst matches." : (lane === 4 ? "Workflow 1 is whole again, with one fake part on a path it did not need for itself." : "A fake queue fills the gap, and the lane matches the one on its left.")) }));
+  addLane(7, { result: "5/5", good: true, title: "The queue becomes real in a layer of its own",
+    text: "The part that was a gap, and then a fake, is now a real queue. It went the same way as every other part: one layer, one real part, the same five cases." });
+  addLane(8, { result: "5/5", title: "Workflow 3 starts from plan v3",
+    text: "The rewrite begins with the five steps of plan v3. It never learns that Verify existed, or that the path once had no queue." });
+  addLane(9, { result: "5/5", good: true, title: "The rewrite matches with every part real",
     text: "The same five cases hold the new code to the old one, on the path that two real parts changed." });
-  push({ done: true, good: true, where: "Three workflows, nine lanes, plan v3", title: "Every lane matches",
+  push({ done: true, good: true, where: "Three workflows, ten lanes, plan v3", title: "Every lane matches",
     text: "The path changed twice while it was built, and no lane was patched by hand. Each change was one edit to the plan, then one more run of every lane. A fourth workflow starts the same way, from plan v3." });
 });
 
@@ -480,6 +484,7 @@ function render(scene) {
   const e = scene.events[scene.frame];
   const grid = $("grid");
   grid.textContent = "";
+  if (scene.slots) grid.style.gridTemplateColumns = "78px repeat(" + scene.slots + ", 20px minmax(50px, 1fr))";
   grid.style.gridTemplateRows = "var(--head, minmax(34px, auto)) 62px repeat(" + rows.length + ", 46px) 50px";
   const rowOf = id => (id === "result" ? rows.length : rows.indexOf(id)) + 3;
   if (scene.plan) {
@@ -589,7 +594,7 @@ function render(scene) {
   const active = e.done ? slots - 1 : (e.fill ? e.fill[0] : (e.rerun ? e.rerun[e.rerun.length - 1] : (e.stale ? e.stale[0] : (e.results ? e.results[0][0] : 0))));
   const board = $("board");
   if (board.scrollWidth > board.clientWidth) {
-    const colWidth = (grid.clientWidth - 78) / 10;
+    const colWidth = (grid.clientWidth - 78) / (scene.slots || 10);
     const target = Math.max(0, 78 + colWidth * (active + 1) - board.clientWidth + 24);
     board.scrollTo({ left: active === 0 ? 0 : target, behavior: "auto" });
   }
