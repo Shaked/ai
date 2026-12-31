@@ -225,10 +225,9 @@ class Wiring(unittest.TestCase):
             self.assertNotIn("admin_metrics_series", path.read_text(), str(path))
 
     def test_readme_says_where_the_values_live(self):
-        readme = (PLUGIN.parents[1] / "README.md").read_text()
-        section = readme.split("## Metrics", 1)[1].split("\n## ", 1)[0]
-        self.assertIn("`.claude/metrics.json`", section)
-        self.assertIn("`.claude/agent-kit.json`", section)
+        page = (PLUGIN.parents[1] / "docs/plugins/metrics.md").read_text()
+        self.assertIn("`.claude/metrics.json`", page)
+        self.assertIn("`.claude/agent-kit.json`", page)
 
     def test_skills_name_existing_scripts_and_templates(self):
         for skill in sorted((PLUGIN / "skills").glob("*/SKILL.md")):

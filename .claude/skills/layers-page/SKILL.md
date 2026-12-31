@@ -2,28 +2,28 @@
 name: layers-page
 description: >
   Change the "Coding in layers" page and keep its three copies the same: the page in this repository, the
-  recorded animation in the READMEs, and the artifact on claude.ai. Use for any edit to docs/layers/index.html,
+  recorded animation in the plugin's README, and the artifact on claude.ai. Use for any edit to plugins/layers/page/index.html,
   or when its animation check fails.
 ---
 
 # Skill: Update the layers page
 
-The page `docs/layers/index.html` is the source. Two things are made from it: the recorded animation
-(`docs/layers/layers-light.gif` and `layers-dark.gif`, shown in `README.md` and `docs/layers/README.md`), and the
+The page `plugins/layers/page/index.html` is the source. Two things are made from it: the recorded animation
+(`layers-light.gif` and `layers-dark.gif` beside the page, shown in `plugins/layers/README.md`), and the
 artifact [Coding in layers](https://claude.ai/artifact/P9dGjj72PtU2f6pJZanzwg). GitHub runs no scripts in a
 README, so the README shows the recording.
 
 ## Rules
-- Edit only `docs/layers/index.html`. Never edit a GIF or `docs/layers/animation.json` by hand.
+- Edit only `plugins/layers/page/index.html`. Never edit a GIF or `plugins/layers/page/animation.json` by hand.
 - One change updates all three: the page, the recording, the artifact. Do them in one pull request and one turn.
 - Follow the `artifact-style` skill for colors, type and the widths to check.
 
 ## Steps
-1. Edit `docs/layers/index.html`.
+1. Edit `plugins/layers/page/index.html`.
 2. Look at the page at 390, 760 and 1200 px wide, in light and in dark.
-3. Record: `node docs/layers/record.mjs`. It needs Playwright and `ffmpeg`. In a cloud session, start it with
+3. Record: `node plugins/layers/page/record.mjs`. It needs Playwright and `ffmpeg`. In a cloud session, start it with
    `NODE_PATH=/opt/node-tools/node_modules`. It plays every frame of the page, writes both GIFs, and writes
-   the hash of the page to `docs/layers/animation.json`.
+   the hash of the page to `plugins/layers/page/animation.json`.
 4. Open one frame of each GIF and check that no text is cut off.
 5. Run `python3 -m unittest evals/test_layers_animation.py`. It fails when the page changed after the last
    recording.

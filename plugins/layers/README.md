@@ -1,13 +1,12 @@
 # Coding in layers
 
-This page explains why the `layers` plugin builds a feature the way it does. The steps are in two skills:
-[layers](../../plugins/layers/skills/layers/SKILL.md) and
-[side-by-side](../../plugins/layers/skills/side-by-side/SKILL.md).
-The animation below is a recording of [the interactive page](index.html), which shows the same example step by step.
+The `layers` plugin builds a feature with fakes first, then makes one part real at a time. Two skills hold the
+steps: [layers](skills/layers/SKILL.md) and [side-by-side](skills/side-by-side/SKILL.md). The animation is a
+recording of [the interactive page](page/index.html).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="layers-dark.gif">
-  <img src="layers-light.gif" width="920" alt="Animation: layer 0 fills step by step as one lane of fakes. Each later layer starts beside it with one more real part and is compared with the lane on its left. Three workflows grow side by side, and at the end every lane matches.">
+  <source media="(prefers-color-scheme: dark)" srcset="page/layers-dark.gif">
+  <img src="page/layers-light.gif" width="920" alt="Animation: layer 0 fills step by step as one lane of fakes. Each later layer starts beside it with one more real part and is compared with the lane on its left. Three workflows grow side by side, and at the end every lane matches.">
 </picture>
 
 ## A plan stops before the details
@@ -84,5 +83,21 @@ golden files. Running a new implementation next to the old one is a shadow run. 
 adds two rules: one real part per layer, and a wrong assumption goes back to layer 0.
 
 The last layer, where every part is real, is the real run of the
-[closed-loop](../../plugins/contract-tests/skills/closed-loop/SKILL.md) skill. Until that layer passes, the honest
+[closed-loop](../contract-tests/skills/closed-loop/SKILL.md) skill. Until that layer passes, the honest
 report is "checked with fakes up to layer N".
+
+## Install
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install layers@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add layers@shaked-plugins
+```

@@ -1,4 +1,4 @@
-"""The recorded animation of docs/layers/index.html is as new as the page."""
+"""The recorded animation of plugins/layers/page/index.html is as new as the page."""
 
 import hashlib
 import json
@@ -6,7 +6,8 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-LAYERS = ROOT / "docs/layers"
+LAYERS = ROOT / "plugins/layers/page"
+README = ROOT / "plugins/layers/README.md"
 GIFS = ("layers-light.gif", "layers-dark.gif")
 
 
@@ -23,7 +24,7 @@ class LayersAnimationTest(unittest.TestCase):
         recorded = json.loads((LAYERS / "animation.json").read_text())
         self.assertFalse(
             stale(recorded, page_hash()),
-            "docs/layers/index.html changed after the last recording: run `node docs/layers/record.mjs`, "
+            "plugins/layers/page/index.html changed after the last recording: run `node plugins/layers/page/record.mjs`, "
             "then update the artifact (see .claude/skills/layers-page/SKILL.md)",
         )
 
@@ -35,11 +36,10 @@ class LayersAnimationTest(unittest.TestCase):
         for name in GIFS:
             self.assertEqual((LAYERS / name).read_bytes()[:6], b"GIF89a", name)
 
-    def test_the_readmes_show_both_recordings(self):
-        for readme, prefix in ((ROOT / "README.md", "docs/layers/"), (LAYERS / "README.md", "")):
-            text = readme.read_text()
-            for name in GIFS:
-                self.assertIn(f'"{prefix}{name}"', text, f"{readme.name} does not show {name}")
+    def test_the_plugin_readme_shows_both_recordings(self):
+        text = README.read_text()
+        for name in GIFS:
+            self.assertIn(f'"page/{name}"', text, f"the layers README does not show {name}")
 
 
 if __name__ == "__main__":
