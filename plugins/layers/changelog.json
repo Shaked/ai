@@ -5,6 +5,11 @@
       "version": "0.1.0",
       "summary": "New plugin with two skills. layers: build the whole path with fakes first, hold it to .in and .out case files, then make one part real per layer. side-by-side: run two or more implementations of one part through the same cases.",
       "hosts": "nothing to do until a host turns it on: add layers to members in .claude/stack.json and layers@shaked-plugins to .claude/settings.json"
+    },
+    {
+      "version": "0.1.1",
+      "summary": "The second animation of the page and README has the same shape as the first: three workflows, nine lanes and the box for a fourth workflow.",
+      "hosts": "nothing to do"
     }
   ]
 }
