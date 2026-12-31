@@ -3,6 +3,7 @@
     {"name": "dispatcher-board", "required": false, "source": "Shaked/ai", "for": "dispatcher session driven by one board issue"},
     {"name": "templated-responses", "required": true, "source": "Shaked/ai", "for": "reply templates"},
     {"name": "observability", "required": true, "source": "Shaked/ai", "for": "read the live app's errors, logs and usage; set them up"},
+    {"name": "artifact-style", "required": true, "source": "Shaked/ai", "for": "one look for every artifact page: colors, type and theme"},
     {"name": "owner-updates", "required": false, "source": "Shaked/ai", "for": "short status messages to the owner"},
     {"name": "permissions", "required": false, "source": "Shaked/ai", "for": "read-only shell commands never prompt"},
     {"name": "code-for-capabilities", "required": false, "source": "Shaked/ai", "for": "code and policy review"},
@@ -10,7 +11,6 @@
     {"name": "task-janitor", "required": false, "source": "Shaked/ai", "for": "clean up finished tasks"},
     {"name": "contract-tests", "required": false, "source": "Shaked/ai", "for": "end-to-end contract tests without clients or model calls"},
     {"name": "layers", "required": false, "source": "Shaked/ai", "for": "build with fakes first, then one real part per layer, against the same case files"},
-    {"name": "artifact-style", "required": false, "source": "Shaked/ai", "for": "one look for every artifact page: colors, type and theme"},
     {"name": "metrics", "required": false, "source": "Shaked/ai", "for": "usage numbers"},
     {"name": "pr-workflow", "required": false, "source": "Shaked/ai", "for": "pull request flow"},
     {"name": "tailnet-publish", "required": false, "source": "Shaked/ai", "for": "documents on the private tailnet"}

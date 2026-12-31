@@ -5,5 +5,5 @@
   "author": {
     "name": "Shaked"
   },
-  "dependencies": ["templated-responses", "observability"]
+  "dependencies": ["templated-responses", "observability", "artifact-style"]
 }

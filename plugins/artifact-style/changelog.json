@@ -4,7 +4,7 @@
     {
       "version": "0.1.0",
       "summary": "New plugin with one skill, artifact-style: the colors, type and theme for every artifact page, with a tokens file to copy and the checks before a page is published.",
-      "hosts": "nothing to do until a host turns it on: add artifact-style to members in .claude/stack.json and artifact-style@shaked-plugins to .claude/settings.json"
+      "hosts": "nothing to do: it comes with shaked-stack as a required member"
     }
   ]
 }
