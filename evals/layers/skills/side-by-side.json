@@ -1,0 +1,33 @@
+[
+  {
+    "id": "sqlite-to-dynamodb",
+    "prompt": "Our store runs on SQLite and all our .in and .out cases pass. We want to move it to DynamoDB. Plan the migration.",
+    "criteria": [
+      "Keeps SQLite and adds DynamoDB as a second variant behind the same interface, picked by one setting, and runs every existing case through both.",
+      "Holds each variant to the expected .out files, and does not accept agreement between the two variants alone.",
+      "Adds cases for the limits of the new variant that the path can reach, such as the largest item, the order of a list, a read right after a write and two writes at once.",
+      "Prints one table with a row per case and a column per variant, with the first differing line in a cell that fails.",
+      "Switches by one setting once every cell is the same, and keeps the old variant for a time as the way back."
+    ]
+  },
+  {
+    "id": "difference-in-ids",
+    "prompt": "We run the memory, sqlite and postgres variants through the same cases. Postgres returns ids as UUIDs and sqlite returns integers, so twelve cases differ. Someone proposed to make the runner ignore every field named id or ending in _at. Is that right?",
+    "criteria": [
+      "Rejects a blanket ignore, and allows a difference only when it is listed with its reason in one file of allowed differences.",
+      "Separates an allowed difference (the format of an id) from one the design must decide, and sends the second kind back to the design and to layer 0.",
+      "Keeps the expected .out files as they are, and does not loosen them so that a variant passes.",
+      "Prefers passing the ids and the clock in, so that the variants write the same bytes where they can."
+    ]
+  },
+  {
+    "id": "live-traffic",
+    "prompt": "The new billing provider passes all our recorded cases. Before we switch, we want to see how it behaves on live requests. How do we do that safely?",
+    "criteria": [
+      "Sends the new variant a copy of each live request, holds its answer to the answer of the variant in use, and never shows the new answer to the user.",
+      "Asks for the owner's yes before a run that spends or writes to a production account, and avoids real charges or other effects from the copy.",
+      "Removes personal data and secrets from recorded requests before they become cases.",
+      "Switches with one setting after the answers stay the same for the time the plan sets, with the old variant kept as the way back."
+    ]
+  }
+]

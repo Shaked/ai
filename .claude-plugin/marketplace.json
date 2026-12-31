@@ -49,6 +49,10 @@
       "source": "./plugins/contract-tests"
     },
     {
+      "name": "layers",
+      "source": "./plugins/layers"
+    },
+    {
       "name": "ai-cleanup",
       "source": "./plugins/ai-cleanup"
     },

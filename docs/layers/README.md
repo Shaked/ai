@@ -1,0 +1,83 @@
+# Coding in layers
+
+This page explains why the `layers` plugin builds a feature the way it does. The steps are in two skills:
+[layers](../../plugins/layers/skills/layers/SKILL.md) and
+[side-by-side](../../plugins/layers/skills/side-by-side/SKILL.md).
+[The picture of one build](index.html) shows the same example step by step.
+
+## A plan stops before the details
+
+A plan says what to build. A design says which parts do the work. Team rules say how to write the code. All three
+are written before the code runs, so none of them holds the details that show up only when it runs. The bucket
+returns keys in an order that nobody chose. The role lacks one permission. The database refuses an item over its
+size limit.
+
+You cannot list these details in advance. You can choose a build order that finds them early, while a change is
+still cheap. And you can make sure that each new piece of code has a known answer to match.
+
+## Layer 0 runs the whole path with fakes
+
+The first thing you build is the whole path, from the input to the output, with a fake in place of every outside
+part. A fake is the simplest implementation of a part. A bucket is a folder. A database is SQLite. A role is a list
+of allowed actions. GitHub is a JSON file with one webhook body.
+
+Before the code runs, you write cases. A case is two files: `<name>.in` holds an input, and `<name>.out` holds the
+output that the plan expects for that input. A runner sends each `.in` through the path and fails when the result
+differs from `.out`.
+
+Layer 0 costs little, and it finds the first plan problems: a field that no part produces, a step with no stated
+order, an interface that cannot carry what the next part needs.
+
+## Each layer makes one part real
+
+Layer 1 replaces one fake with the real part and runs the same cases. Layer 2 replaces the next one. You always
+change one part, so a difference has one suspect.
+
+A difference has one of three causes:
+
+- The new code has a bug. You fix the code.
+- The fake was wrong about the real part. You fix the fake, and layer 0 now behaves more like the real system.
+- The plan was wrong. You go back.
+
+## A wrong assumption goes back to layer 0
+
+When a real part proves the plan wrong, you do not patch the current layer. You update the plan, then the cases,
+then you run every layer again from layer 0. The fakes make that run fast, so going back costs minutes.
+
+The method depends on one rule. A `.out` file changes only when the plan changes, in the same commit. If you edit a
+`.out` to make a layer pass, the cases stop saying what the plan asked for.
+
+## The same cases compare implementations side by side
+
+The fake stays after its part is real. So from layer 1 on, two implementations of that part run the same cases.
+The same setup handles a later change. Suppose the database starts as SQLite and must move to Postgres or to
+DynamoDB. You add each one as a variant, run every case through every variant, and read one table: a row per case,
+a column per variant.
+
+Two variants that agree with each other can be wrong together. Each variant is right only when it matches `.out`.
+
+## An example
+
+A service receives a GitHub push, checks a role, stores a report in a bucket, and records a row in a database.
+
+| Layer | Real parts | What it found |
+| --- | --- | --- |
+| 0 | none | The plan never said what the service answers when the bucket is down. |
+| 1 | GitHub | Nothing. |
+| 2 | GitHub, bucket | The bucket lists reports by key. The plan assumed upload order. Back to layer 0. |
+| 3 | GitHub, bucket, role | The role lacked the permission to list. |
+| 4 | all | Nothing. |
+
+Later the database moves from SQLite to DynamoDB. The side-by-side run fails one case: a report over 400 KB,
+which is the size limit of a DynamoDB item. The plan changes: the report body goes to the bucket, and the row
+keeps its key.
+
+## What this method borrows
+
+None of the pieces is new. A thin version of the whole path is known as a walking skeleton. The `.out` files are
+golden files. Running a new implementation next to the old one is a shadow run. The method fixes their order and
+adds two rules: one real part per layer, and a wrong assumption goes back to layer 0.
+
+The last layer, where every part is real, is the real run of the
+[closed-loop](../../plugins/contract-tests/skills/closed-loop/SKILL.md) skill. Until that layer passes, the honest
+report is "checked with fakes up to layer N".

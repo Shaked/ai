@@ -219,6 +219,26 @@ codex plugin marketplace add Shaked/ai
 codex plugin add contract-tests@shaked-plugins
 ```
 
+## Layers
+
+[Layers](plugins/layers/skills/layers/SKILL.md) builds a feature in layers. Layer 0 runs the whole path with a fake in place of every outside part, and holds it to case files: `<name>.in` is an input and `<name>.out` is the output the plan expects. Each later layer makes one part real and runs the same cases. A wrong assumption changes the plan and goes back to layer 0.
+
+[Side by Side](plugins/layers/skills/side-by-side/SKILL.md), in the same plugin, runs two or more implementations of one part through the same cases, for example SQLite, Postgres and DynamoDB, and prints one table of the differences. [Coding in layers](docs/layers/README.md) explains the method, and [one build, step by step](docs/layers/index.html) shows it.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install layers@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add layers@shaked-plugins
+```
+
 ## AI Cleanup
 
 [AI Cleanup](plugins/ai-cleanup/skills/ai-cleanup/SKILL.md) removes the clutter coding agents leave in a repository: dead code, needless comments, duplicated helpers, finished plans, and docs that no longer match the code. Each run needs proof per item and ends in one small pull request that a person merges. Run it by hand, or once a week from a scheduled task.

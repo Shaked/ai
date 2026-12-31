@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coding in layers</title>
+<meta name="claude:search" content="An interactive explainer of coding in layers, a way to build software by running the whole path with fakes first and then making one part real at a time. You step through eight stages of one example build and watch the same input and expected output files checked at each layer, ending with three databases side by side. It looks like a technical diagram with a path of boxes and a results table. Related ideas: walking skeleton, golden files, shadow runs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: one column, 920px. A step bar, then the path as a row of boxes, then the cases table. Hollow dashed = fake, filled solid = real. */
+  --bg: #f1f4f6;
+  --surface: #ffffff;
+  --ink: #16212c;
+  --muted: #586675;
+  --line: #d3dae1;
+  --real: #0a6b6b;
+  --real-tint: #dff1ef;
+  --fake: #8a5a00;
+  --bad: #b3261e;
+  --bad-tint: #fbe9e7;
+  --display: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f151b;
+    --surface: #172029;
+    --ink: #e5ebf1;
+    --muted: #94a2b1;
+    --line: #2c3945;
+    --real: #56c7c0;
+    --real-tint: #12393a;
+    --fake: #e2b45c;
+    --bad: #ff8f85;
+    --bad-tint: #3d1b19;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f151b;
+  --surface: #172029;
+  --ink: #e5ebf1;
+  --muted: #94a2b1;
+  --line: #2c3945;
+  --real: #56c7c0;
+  --real-tint: #12393a;
+  --fake: #e2b45c;
+  --bad: #ff8f85;
+  --bad-tint: #3d1b19;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+  line-height: 1.55;
+}
+main {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 40px 20px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1 { font-family: var(--display); font-weight: 600; font-size: 30px; letter-spacing: -0.02em; line-height: 1.2; }
+h2 { font-size: 20px; font-weight: 600; line-height: 1.3; }
+h3 { font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+p { margin: 0; }
+.lede { max-width: 66ch; display: flex; flex-direction: column; gap: 12px; }
+.lede p { color: var(--muted); }
+.lede p strong { color: var(--ink); font-weight: 600; }
+code, .mono { font-family: var(--mono); font-size: 0.9em; }
+
+.key { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; color: var(--muted); align-items: center; }
+.key span { display: inline-flex; align-items: center; gap: 8px; }
+.swatch { width: 22px; height: 14px; border-radius: 3px; display: inline-block; }
+.swatch.fake { border: 1.5px dashed var(--fake); }
+.swatch.real { border: 1.5px solid var(--real); background: var(--real-tint); }
+
+.steps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.steps button, .nav button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.steps button { font-family: var(--mono); font-size: 14px; width: 40px; height: 36px; }
+.steps button[aria-current="step"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.steps button.back { border-style: dashed; border-color: var(--bad); }
+.steps button.back[aria-current="step"] { border-style: solid; background: var(--bad); border-color: var(--bad); color: var(--surface); }
+.nav { display: flex; gap: 6px; margin-left: auto; flex: none; }
+.nav button { padding: 0 14px; height: 36px; font-size: 14px; white-space: nowrap; }
+.nav button:disabled { color: var(--muted); cursor: default; opacity: 0.55; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--real); outline-offset: 2px; }
+
+.stage {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.head { display: flex; gap: 18px; align-items: center; }
+.head > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.kicker { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.kicker.back { color: var(--bad); }
+.rings { flex: none; width: 64px; height: 64px; }
+.rings circle { fill: none; stroke-width: 5; }
+.rings .r-fake { stroke: var(--fake); stroke-dasharray: 3 4; stroke-width: 1.5; }
+.rings .r-real { stroke: var(--real); }
+.rings .core { fill: var(--ink); stroke: none; }
+
+.block { display: flex; flex-direction: column; gap: 10px; }
+.path { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.end, .part {
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.end { justify-content: center; font-family: var(--mono); font-size: 13px; color: var(--muted); padding-left: 2px; padding-right: 2px; }
+.part { flex: 1 1 150px; border: 1.5px dashed var(--fake); }
+.part.real { border: 1.5px solid var(--real); background: var(--real-tint); }
+.part.new { box-shadow: 0 0 0 3px var(--real-tint), 0 0 0 4px var(--real); }
+.part .name { font-weight: 600; }
+.part .state { font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fake); }
+.part.real .state { color: var(--real); }
+.part .impl { font-size: 14px; color: var(--muted); }
+.arrow { align-self: center; color: var(--muted); font-family: var(--mono); }
+
+.plan {
+  border-left: 3px solid var(--line);
+  padding: 2px 0 2px 14px;
+  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.plan.changed { border-left-color: var(--bad); }
+.plan del { color: var(--muted); }
+.plan ins { text-decoration: none; background: var(--real-tint); padding: 0 3px; border-radius: 3px; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 500; color: var(--muted); font-size: 13px; white-space: nowrap; }
+th.run { font-family: var(--mono); color: var(--ink); }
+td.case { font-family: var(--mono); white-space: nowrap; }
+td.exp { color: var(--muted); min-width: 170px; }
+tr.newcase td.case::after { content: "new"; margin-left: 8px; font-size: 11px; padding: 1px 6px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--real); }
+.pill.bad { color: var(--bad); font-weight: 600; }
+.pill.bad::before { background: var(--bad); border-radius: 1px; }
+td.badcell { background: var(--bad-tint); padding-left: 10px; }
+.diff { font-family: var(--mono); font-size: 12.5px; margin-top: 4px; display: flex; flex-direction: column; gap: 1px; min-width: 190px; }
+.diff .want { color: var(--muted); }
+.diff .got { color: var(--bad); }
+
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.notes p { max-width: 60ch; }
+
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px 28px; }
+.rules div { display: flex; flex-direction: column; gap: 6px; border-top: 2px solid var(--ink); padding-top: 12px; }
+.rules p { color: var(--muted); font-size: 15px; }
+.rules strong { font-weight: 600; }
+footer { font-size: 14px; color: var(--muted); }
+a { color: var(--real); }
+
+@media (max-width: 560px) {
+  h1 { font-size: 25px; }
+  .stage { padding: 18px 16px; }
+  .arrow { display: none; }
+  .part { flex-basis: 100%; }
+  .end { flex-basis: 100%; padding-left: 0; }
+  .nav { margin-left: 0; width: 100%; }
+  .nav button { flex: 1; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="lede">
+    <h1>Coding in layers</h1>
+    <p>A plan cannot hold the details that show up only when code runs. <strong>So run the whole path first, with a fake in place of every outside part.</strong> Then make one part real at a time. Every layer runs the same input files and must produce the same expected output files, so new code always has a known answer to match.</p>
+    <p>Step through one build below. A service receives a GitHub push, checks a role, stores a report in a bucket, and records a row in a database.</p>
+  </header>
+
+  <div class="key" aria-label="Legend">
+    <span><i class="swatch fake"></i>Fake part: memory, a file, SQLite</span>
+    <span><i class="swatch real"></i>Real part</span>
+    <div><code>name.in</code> is an input, <code>name.out</code> is the output the plan expects</div>
+  </div>
+
+  <nav class="steps" id="steps" aria-label="Steps of the build"></nav>
+
+  <section class="stage" id="stage" aria-live="polite"></section>
+
+  <section class="rules" aria-label="The rules">
+    <div><strong>The plan writes the expected output.</strong><p>A <code>.out</code> file changes only when the plan changes, in the same commit. Nobody edits one to make a layer pass.</p></div>
+    <div><strong>One real part per layer.</strong><p>With one change, a difference has one suspect: the new code, the fake, or the plan.</p></div>
+    <div><strong>A wrong assumption goes back to layer 0.</strong><p>Update the plan, then the cases, then run every layer again. The fakes make that run take minutes.</p></div>
+    <div><strong>The fake stays.</strong><p>It is the fast run. It also makes every later change of a part a side-by-side run.</p></div>
+  </section>
+
+  <footer>The skills behind this page are <code>layers</code> and <code>side-by-side</code>, in the <a href="https://github.com/Shaked/ai/tree/main/plugins/layers">layers plugin</a>.</footer>
+</main>
+
+<script>
+const PARTS = [
+  { id: "github", name: "GitHub", fake: "a JSON file with one webhook body", real: "a push to a sandbox repository" },
+  { id: "role", name: "Role", fake: "a list of allowed actions", real: "an IAM role in a sandbox account" },
+  { id: "bucket", name: "Bucket", fake: "a folder on disk", real: "an S3 bucket" },
+  { id: "db", name: "Database", fake: "SQLite in memory", real: "Postgres" }
+];
+
+const CASES = {
+  "push-main": "201. Report stored, one row written.",
+  "push-denied": "403. Nothing stored, no row.",
+  "empty-push": "204. Nothing stored, no row.",
+  "list-reports": "200. Reports c, a, b in upload order.",
+  "bucket-down": null,
+  "big-report": "201. A 900 KB report stored, one row written."
+};
+const SORTED = "200. Reports a, b, c sorted by key.";
+const DOWN = "503. No row written.";
+const BASE = ["push-main", "push-denied", "empty-push", "list-reports", "bucket-down"];
+const ok = (...names) => Object.fromEntries(names.map(n => [n, "same"]));
+
+const STEPS = [
+  {
+    kicker: "Layer 0", title: "Every part is a fake",
+    real: [], cases: BASE, expect: {},
+    runs: [{ label: "layer 0", r: { ...ok("push-main", "push-denied", "empty-push", "list-reports"), "bucket-down": { gap: "No .out file can be written." } } }],
+    plan: { text: "The plan says nothing about a bucket that does not answer." , changed: true },
+    found: "Writing the cases exposed a gap before any real system was involved. The plan never said what the service answers when the bucket is down.",
+    next: "Decide it in the plan, write bucket-down.out, and run layer 0 again."
+  },
+  {
+    kicker: "Layer 0, again", title: "The plan now covers a bucket that is down", back: true,
+    real: [], cases: BASE, expect: { "bucket-down": DOWN },
+    runs: [{ label: "layer 0", r: ok(...BASE) }],
+    plan: { html: "<ins>When the bucket does not answer, the service answers 503 and writes no row.</ins>", changed: true },
+    found: "All five cases match. The whole path works with fakes, and the interfaces between the parts are settled.",
+    next: "Make the first part real."
+  },
+  {
+    kicker: "Layer 1", title: "GitHub is real",
+    real: ["github"], fresh: "github", cases: BASE, expect: { "bucket-down": DOWN },
+    runs: [{ label: "layer 0", r: ok(...BASE) }, { label: "layer 1", r: ok(...BASE) }],
+    found: "Nothing. A real push produces the same output as the JSON file.",
+    next: "Make the bucket real."
+  },
+  {
+    kicker: "Layer 2", title: "The bucket is real, and one case differs",
+    real: ["github", "bucket"], fresh: "bucket", cases: BASE, expect: { "bucket-down": DOWN },
+    runs: [
+      { label: "layer 0", r: ok(...BASE) },
+      { label: "layer 2", r: { ...ok("push-main", "push-denied", "empty-push", "bucket-down"), "list-reports": { want: "reports: c, a, b", got: "reports: a, b, c" } } }
+    ],
+    plan: { text: "The plan assumed that a list comes back in upload order. It never said so.", changed: true },
+    found: "The real bucket lists objects sorted by key. The folder on disk kept upload order, and the plan assumed the same.",
+    next: "The plan was wrong, so the fix is not in layer 2. Go back to layer 0."
+  },
+  {
+    kicker: "Back to layer 0", title: "A new assumption, and every layer runs again", back: true,
+    real: ["github", "bucket"], cases: BASE, expect: { "bucket-down": DOWN, "list-reports": SORTED },
+    runs: [{ label: "layer 0", r: ok(...BASE) }, { label: "layer 1", r: ok(...BASE) }, { label: "layer 2", r: ok(...BASE) }],
+    plan: { html: "<del>Reports are listed in upload order.</del> <ins>Reports are listed sorted by key.</ins>", changed: true },
+    found: "The plan, list-reports.out and the fake bucket changed in one commit. The fake now sorts by key, as the real bucket does.",
+    next: "Three layers pass again. Make the role real."
+  },
+  {
+    kicker: "Layer 3", title: "The role is real",
+    real: ["github", "bucket", "role"], fresh: "role", cases: BASE, expect: { "bucket-down": DOWN, "list-reports": SORTED },
+    runs: [
+      { label: "layer 0", r: ok(...BASE) },
+      { label: "layer 3", r: { ...ok("push-main", "push-denied", "empty-push", "bucket-down"), "list-reports": { want: "200", got: "403 AccessDenied" } } }
+    ],
+    found: "The real role may write a report and may not list reports. The plan was right. The fake role was wrong: it allowed every action it was not told to refuse.",
+    next: "Add the permission to the role. Make the fake refuse any action that is not on its list. Run layer 0 and layer 3 again."
+  },
+  {
+    kicker: "Layer 4", title: "Every part is real",
+    real: ["github", "bucket", "role", "db"], fresh: "db", cases: BASE, expect: { "bucket-down": DOWN, "list-reports": SORTED },
+    runs: [{ label: "layer 0", r: ok(...BASE) }, { label: "layer 4", r: ok(...BASE) }],
+    found: "Nothing. The path is integrated, one part at a time, and each step had a known answer to match.",
+    next: "The fakes stay. Layer 0 still runs on every change, in seconds."
+  },
+  {
+    kicker: "Side by side", title: "Three databases run the same cases",
+    real: ["github", "bucket", "role", "db"], cases: [...BASE, "big-report"], newCase: "big-report",
+    expect: { "bucket-down": DOWN, "list-reports": SORTED }, dbImpl: "SQLite, Postgres or DynamoDB, picked by one setting",
+    runs: [
+      { label: "sqlite", r: ok(...BASE, "big-report") },
+      { label: "postgres", r: ok(...BASE, "big-report") },
+      { label: "dynamodb", r: { ...ok(...BASE), "big-report": { want: "201", got: "400 item over 400 KB" } } }
+    ],
+    plan: { html: "<del>The row holds the report body.</del> <ins>The report body goes to the bucket. The row keeps its key.</ins>", changed: true },
+    found: "A new case for the largest report fails on DynamoDB only. A DynamoDB item cannot be larger than 400 KB.",
+    next: "The plan changes, so the build goes back to layer 0 once more. Each variant is right when it matches the .out files. Two variants that agree with each other can be wrong together."
+  }
+];
+
+let current = 0;
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+function rings(step) {
+  const order = ["github", "bucket", "role", "db"];
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 64 64");
+  svg.setAttribute("class", "rings");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", step.real.length + " of 4 parts are real");
+  const core = document.createElementNS(ns, "circle");
+  core.setAttribute("cx", 32); core.setAttribute("cy", 32); core.setAttribute("r", 4); core.setAttribute("class", "core");
+  svg.appendChild(core);
+  order.forEach((id, i) => {
+    const c = document.createElementNS(ns, "circle");
+    c.setAttribute("cx", 32); c.setAttribute("cy", 32); c.setAttribute("r", 10 + i * 6.5);
+    c.setAttribute("class", step.real.includes(id) ? "r-real" : "r-fake");
+    svg.appendChild(c);
+  });
+  return svg;
+}
+
+function cell(result) {
+  const td = el("td");
+  if (result === "same") { td.appendChild(el("span", "pill", "same")); return td; }
+  td.className = "badcell";
+  if (result.gap) {
+    td.appendChild(el("span", "pill bad", "no expected output"));
+    const d = el("div", "diff"); d.appendChild(el("span", "got", result.gap)); td.appendChild(d);
+    return td;
+  }
+  td.appendChild(el("span", "pill bad", "differs"));
+  const d = el("div", "diff");
+  d.appendChild(el("span", "want", "expected  " + result.want));
+  d.appendChild(el("span", "got", "actual    " + result.got));
+  td.appendChild(d);
+  return td;
+}
+
+function render() {
+  const step = STEPS[current];
+  const stage = document.getElementById("stage");
+  stage.textContent = "";
+
+  const head = el("div", "head");
+  head.appendChild(rings(step));
+  const titles = el("div");
+  titles.appendChild(el("span", "kicker" + (step.back ? " back" : ""), "Step " + (current + 1) + " of " + STEPS.length + " · " + step.kicker));
+  titles.appendChild(el("h2", null, step.title));
+  head.appendChild(titles);
+  stage.appendChild(head);
+
+  const pathBlock = el("div", "block");
+  pathBlock.appendChild(el("h3", null, "The path"));
+  const path = el("div", "path");
+  path.appendChild(el("div", "end", ".in"));
+  PARTS.forEach(part => {
+    path.appendChild(el("span", "arrow", "→"));
+    const real = step.real.includes(part.id);
+    const box = el("div", "part" + (real ? " real" : "") + (step.fresh === part.id ? " new" : ""));
+    box.appendChild(el("span", "state", real ? (step.fresh === part.id ? "real, new in this layer" : "real") : "fake"));
+    box.appendChild(el("span", "name", part.name));
+    box.appendChild(el("span", "impl", part.id === "db" && step.dbImpl ? step.dbImpl : (real ? part.real : part.fake)));
+    path.appendChild(box);
+  });
+  path.appendChild(el("span", "arrow", "→"));
+  path.appendChild(el("div", "end", ".out"));
+  pathBlock.appendChild(path);
+  stage.appendChild(pathBlock);
+
+  if (step.plan) {
+    const planBlock = el("div", "block");
+    planBlock.appendChild(el("h3", null, "The plan"));
+    const plan = el("div", "plan" + (step.plan.changed ? " changed" : ""));
+    const line = el("span");
+    if (step.plan.html) line.innerHTML = step.plan.html; else line.textContent = step.plan.text;
+    plan.appendChild(line);
+    planBlock.appendChild(plan);
+    stage.appendChild(planBlock);
+  }
+
+  const casesBlock = el("div", "block");
+  casesBlock.appendChild(el("h3", null, "The cases"));
+  const scroll = el("div", "scroll");
+  const table = el("table");
+  const thead = el("thead");
+  const hr = el("tr");
+  hr.appendChild(el("th", null, "Case"));
+  hr.appendChild(el("th", null, "Expected, from the plan"));
+  step.runs.forEach(run => hr.appendChild(el("th", "run", run.label)));
+  thead.appendChild(hr);
+  table.appendChild(thead);
+  const tbody = el("tbody");
+  step.cases.forEach(name => {
+    const tr = el("tr", step.newCase === name ? "newcase" : null);
+    tr.appendChild(el("td", "case", name));
+    const expected = step.expect[name] ?? CASES[name];
+    tr.appendChild(el("td", "exp", expected ?? "The plan does not say."));
+    step.runs.forEach(run => tr.appendChild(cell(run.r[name])));
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  scroll.appendChild(table);
+  casesBlock.appendChild(scroll);
+  stage.appendChild(casesBlock);
+
+  const notes = el("div", "notes");
+  const found = el("div", "block");
+  found.appendChild(el("h3", null, "What this step found"));
+  found.appendChild(el("p", null, step.found));
+  const next = el("div", "block");
+  next.appendChild(el("h3", null, "What happens next"));
+  next.appendChild(el("p", null, step.next));
+  notes.appendChild(found);
+  notes.appendChild(next);
+  stage.appendChild(notes);
+
+  document.querySelectorAll("#steps button[data-i]").forEach(b => {
+    if (Number(b.dataset.i) === current) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+  document.getElementById("prev").disabled = current === 0;
+  document.getElementById("next").disabled = current === STEPS.length - 1;
+}
+
+function go(i) {
+  current = Math.max(0, Math.min(STEPS.length - 1, i));
+  render();
+}
+
+function start(data) {
+  const bar = document.getElementById("steps");
+  STEPS.forEach((step, i) => {
+    const b = el("button", step.back ? "back" : null, String(i + 1));
+    b.type = "button";
+    b.dataset.i = i;
+    b.title = step.kicker + ": " + step.title;
+    b.setAttribute("aria-label", "Step " + (i + 1) + ", " + step.kicker + ": " + step.title);
+    b.addEventListener("click", () => go(i));
+    bar.appendChild(b);
+  });
+  const nav = el("div", "nav");
+  const prev = el("button", null, "Previous"); prev.type = "button"; prev.id = "prev";
+  const next = el("button", null, "Next step"); next.type = "button"; next.id = "next";
+  prev.addEventListener("click", () => go(current - 1));
+  next.addEventListener("click", () => go(current + 1));
+  nav.appendChild(prev); nav.appendChild(next);
+  bar.appendChild(nav);
+  document.addEventListener("keydown", e => {
+    if (e.target.closest("input, textarea, select")) return;
+    if (e.key === "ArrowRight") go(current + 1);
+    if (e.key === "ArrowLeft") go(current - 1);
+  });
+  window.claude?.hot?.snapshot?.(() => ({ step: current }));
+  go(Number(data?.step) || 0);
+}
+
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
