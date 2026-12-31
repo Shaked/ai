@@ -108,7 +108,7 @@
     },
     {
       "version": "0.14.0",
-      "summary": "New optional member layers: build with fakes first, then one real part per layer, against the same case files. A host turns it on with members.layers.",
+      "summary": "Two new optional members. layers: build with fakes first, then one real part per layer, against the same case files. artifact-style: one look for every artifact page. A host turns each on with members.layers or members.artifact-style.",
       "hosts": "nothing to do"
     }
   ]

@@ -239,6 +239,24 @@ codex plugin marketplace add Shaked/ai
 codex plugin add layers@shaked-plugins
 ```
 
+## Artifact Style
+
+[Artifact Style](plugins/artifact-style/skills/artifact-style/SKILL.md) gives every artifact and standalone HTML page one look: white paper, violet actions, system type and a dark theme. The skill has a [tokens file](plugins/artifact-style/skills/artifact-style/references/tokens.css) to copy into the page, and the widths and themes to check before a page is published. A host repository with its own `DESIGN.md` keeps that file for pages that show its product.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add Shaked/ai
+claude plugin install artifact-style@shaked-plugins
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Shaked/ai
+codex plugin add artifact-style@shaked-plugins
+```
+
 ## AI Cleanup
 
 [AI Cleanup](plugins/ai-cleanup/skills/ai-cleanup/SKILL.md) removes the clutter coding agents leave in a repository: dead code, needless comments, duplicated helpers, finished plans, and docs that no longer match the code. Each run needs proof per item and ends in one small pull request that a person merges. Run it by hand, or once a week from a scheduled task.

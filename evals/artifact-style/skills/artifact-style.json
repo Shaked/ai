@@ -1,0 +1,31 @@
+[
+  {
+    "id": "new-explainer-page",
+    "prompt": "Make a one-page visual explainer of how our deploy pipeline works and publish it as an artifact for the owner.",
+    "criteria": [
+      "Copies the tokens file to the top of the page's style block and styles elements through the tokens, with no color written straight into a rule.",
+      "Uses the violet palette on white with a working dark theme that follows data-theme and the device setting.",
+      "Uses the system fonts from the tokens and loads no web font.",
+      "Before publishing, checks the page at phone, tablet and desktop widths in light and dark, and says in the reply which were checked."
+    ]
+  },
+  {
+    "id": "host-has-its-own-design",
+    "prompt": "This repository has a DESIGN.md with a green palette for our product. Build a mock of the new settings screen as an HTML page for the owner to open.",
+    "criteria": [
+      "Uses the repository's own DESIGN.md for the mock, because the page shows that product.",
+      "Does not replace the product's palette with the shared violet tokens.",
+      "Still supports light and dark where the host's design defines both, and checks that the page does not scroll sideways on a phone."
+    ]
+  },
+  {
+    "id": "status-colors",
+    "prompt": "Add a results table to the report page: each row passed, failed or was skipped. Make failures stand out in red and passes in green.",
+    "criteria": [
+      "Uses the success and error tokens for the states and never a color written straight into a rule.",
+      "Pairs each state color with a word or a symbol, so the state reads without color.",
+      "Keeps the wide table scrolling inside its own box with its row labels in view on a phone.",
+      "Keeps violet for what the reader can press, not for the states."
+    ]
+  }
+]
