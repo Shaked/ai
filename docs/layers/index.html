@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coding in layers</title>
-<meta name="claude:search" content="An interactive explainer of coding in layers, a way to build software by running the whole path with fakes first and then making one part real at a time. You press Play and watch lanes grow side by side: each layer runs the same steps as the lane on its left and is compared with it, until the layers form one workflow and a second workflow starts beside it. It looks like a grid of dots on white with violet accents. Related ideas: walking skeleton, golden files, shadow runs.">
+<meta name="claude:search" content="An interactive explainer of coding in layers, a way to build software by running the whole path with fakes first and then making one part real at a time. You press Play and watch lanes grow side by side: each layer runs the same steps as the lane on its left and is compared with it, until the layers form one workflow, and a second and a third workflow start beside it and all end matching. It looks like a grid of dots on white with violet accents. Related ideas: walking skeleton, golden files, shadow runs.">
 <style>
 :root {
   /* Layout: a violet band on top, then one column of 960px. The picture is a grid: one row per step, one column per layer, so lanes stand side by side. Hollow dashed dot = fake, filled dot = real. */
@@ -105,9 +105,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .board { overflow-x: auto; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper); }
 .grid {
   display: grid;
-  grid-template-columns: 78px repeat(7, 26px minmax(62px, 1fr));
+  grid-template-columns: 78px repeat(10, 22px minmax(56px, 1fr));
   grid-template-rows: minmax(34px, auto) 62px repeat(4, 46px) 50px;
-  min-width: 700px;
+  min-width: 880px;
   padding: 10px 16px 14px 12px;
   position: relative;
 }
@@ -134,9 +134,12 @@ button:disabled { opacity: 0.45; cursor: default; }
 .mark { z-index: 1; align-self: center; justify-self: center; font-family: var(--mono); font-weight: 700; font-size: 16px; color: var(--success); }
 .mark.diff { color: var(--error); background: var(--error-tint); border-radius: 6px; padding: 0 5px; }
 .stale { opacity: 0.3; }
+.wf.ghost { background: none; border: 1.5px dashed var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-size: 12.5px; text-align: center; padding: 6px; z-index: 1; }
+.wf.ghost b { font-family: var(--display); font-size: 26px; line-height: 1; color: var(--action); }
 
 .caption { border-left: 3px solid var(--action); padding: 4px 0 4px 16px; display: flex; flex-direction: column; gap: 6px; min-height: 104px; }
 .caption.bad { border-left-color: var(--error); }
+.caption.good { border-left-color: var(--success); }
 .caption .where { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
 .caption h2 { font-size: 20px; line-height: 1.25; }
 .caption p { max-width: 68ch; }
@@ -193,7 +196,7 @@ a { color: var(--action); }
     <div><strong>The plan writes the expected output.</strong><p>A <code>.out</code> file changes only when the plan changes. Nobody edits one to make a layer pass.</p></div>
     <div><strong>One real part per layer.</strong><p>A difference then has one suspect: the new code, the fake, or the plan.</p></div>
     <div><strong>A wrong plan goes back to layer 0.</strong><p>Update the plan and the cases, then run every lane again.</p></div>
-    <div><strong>The lanes stay.</strong><p>The next workflow starts beside the first and is held to it.</p></div>
+    <div><strong>The lanes stay.</strong><p>Each new workflow starts beside the last one and is held to it.</p></div>
   </section>
 
   <footer>The skills behind this page are <code>layers</code> and <code>side-by-side</code>, in the <a href="https://github.com/Shaked/ai/tree/main/plugins/layers">layers plugin</a>.</footer>
@@ -208,8 +211,9 @@ const PARTS = [
 ];
 const ALL = PARTS.map(p => p.id);
 const WORKFLOWS = [
-  { name: "Workflow 1", about: "build the service" },
-  { name: "Workflow 2", about: "move the database to DynamoDB" }
+  { name: "Workflow 1", about: "build the service", total: 5 },
+  { name: "Workflow 2", about: "move the database to DynamoDB", total: 6 },
+  { name: "Workflow 3", about: "rewrite the service code", total: 6 }
 ];
 const LANES = [
   { wf: 0, name: "Layer 0", about: "every part fake", real: [] },
@@ -218,7 +222,9 @@ const LANES = [
   { wf: 0, name: "Layer 3", about: "role real", real: ["github", "bucket", "role"], fresh: "role" },
   { wf: 0, name: "Layer 4", about: "database real", real: ALL, fresh: "db" },
   { wf: 1, name: "Layer 0", about: "DynamoDB emulator", real: [], dbFake: "a local DynamoDB emulator" },
-  { wf: 1, name: "Layer 1", about: "DynamoDB real", real: ALL, fresh: "db", dbReal: "a DynamoDB table in a sandbox account" }
+  { wf: 1, name: "Layer 1", about: "DynamoDB real", real: ALL, fresh: "db", dbReal: "a DynamoDB table in a sandbox account" },
+  { wf: 2, name: "Layer 0", about: "new code, fakes", real: [], dbFake: "the local DynamoDB emulator" },
+  { wf: 2, name: "Layer 1", about: "new code, real parts", real: ALL, dbReal: "the DynamoDB table" }
 ];
 const RESULT = PARTS.length;
 
@@ -279,7 +285,21 @@ addLane(6, { result: "5/6", bad: true, diffRow: 3,
   diffText: "A DynamoDB item cannot be larger than 400 KB. The emulator accepted the 900 KB report, and so did Postgres in workflow 1.",
   lines: [["want", "expected  201"], ["got", "actual    400 item over 400 KB"]],
   title: "The comparison found the limit before the switch",
-  text: "The plan changes: the report body goes to the bucket, and the row keeps its key. Workflow 2 goes back to its layer 0, and workflow 1 keeps running as the answer to match." });
+  text: "No user met this error. The side-by-side run met it, on a sandbox table, while Postgres still served every request." });
+EVENTS.push({ stale: [5, 6], bad: true, where: "Workflow 2, back to layer 0",
+  title: "The plan changes, and workflow 2 runs again",
+  text: "The emulator learns the same limit, so layer 0 can fail the same way. Workflow 1 keeps running as the answer to match.",
+  lines: [["want", "plan, before  The row holds the report body."], ["now", "plan, after   The report body goes to the bucket. The row keeps its key."]] });
+EVENTS.push({ rerun: [5], where: where(5) + ", run again", title: "Layer 0 passes with the new plan", text: "All six cases match, with the report body in the bucket." });
+EVENTS.push({ rerun: [6], good: true, where: where(6) + ", run again", title: "Workflow 2 is complete",
+  text: "The real table matches every case, and one setting switches the service to DynamoDB. Postgres stays for one release as the way back." });
+addLane(7, { result: "6/6", title: "A third workflow starts beside the second",
+  text: "The service code is rewritten. The new code first runs with every part fake, and each step is held to the lanes that already pass." });
+addLane(8, { result: "6/6", title: "The rewrite behaves the same",
+  text: "The new code runs with the real parts and matches all six cases. Nothing about the rewrite needed a person to look." });
+EVENTS.push({ done: true, good: true, where: "Three workflows, nine lanes",
+  title: "Every lane matches",
+  text: "Each workflow started beside the one before and was held to it. The next change is a fourth workflow: a new region, a new provider, a new feature. It starts the same way, at its own layer 0." });
 
 const LAST = EVENTS.length - 1;
 let frame = LAST;
@@ -298,7 +318,8 @@ function stateAt(n) {
     if (e.stale) e.stale.forEach(lane => { lanes[lane].stale = true; });
     if (e.rerun) e.rerun.forEach(lane => {
       const s = lanes[lane];
-      s.stale = false; s.run += 1; s.bad = false; s.result = "5/5";
+      const total = WORKFLOWS[LANES[lane].wf].total;
+      s.stale = false; s.run += 1; s.bad = false; s.result = total + "/" + total;
       s.marks = s.marks.map(m => (m ? "same" : m));
     });
   }
@@ -328,6 +349,14 @@ function render() {
     title.appendChild(el("small", null, wf.about));
     grid.appendChild(title);
   });
+
+  if (lanes[LANES.length - 1].result) {
+    const ghost = el("div", "wf ghost");
+    ghost.style.gridColumn = nodeCol(LANES.length);
+    ghost.appendChild(el("b", null, "+"));
+    ghost.appendChild(el("span", null, "Workflow 4, and more"));
+    grid.appendChild(ghost);
+  }
 
   PARTS.forEach((part, row) => grid.appendChild(place(el("div", "rowlabel", part.name), 1, row + 3)));
   grid.appendChild(place(el("div", "rowlabel sub", "cases"), 1, RESULT + 3));
@@ -365,7 +394,7 @@ function render() {
   });
 
   const cap = document.getElementById("caption");
-  cap.className = "caption" + (e.bad ? " bad" : "");
+  cap.className = "caption" + (e.bad ? " bad" : (e.good ? " good" : ""));
   cap.textContent = "";
   cap.appendChild(el("span", "where", e.where));
   cap.appendChild(el("h2", null, e.title));
@@ -382,10 +411,10 @@ function render() {
   document.getElementById("next").disabled = frame === LAST;
   document.getElementById("play").textContent = timer ? "Pause" : (frame === LAST ? "Play from the start" : "Play");
 
-  const active = e.fill ? e.fill[0] : (e.rerun ? e.rerun[e.rerun.length - 1] : (e.stale ? e.stale[0] : 0));
+  const active = e.done ? LANES.length : (e.fill ? e.fill[0] : (e.rerun ? e.rerun[e.rerun.length - 1] : (e.stale ? e.stale[0] : 0)));
   const board = document.getElementById("board");
   if (board.scrollWidth > board.clientWidth) {
-    const colWidth = (grid.clientWidth - 78) / LANES.length;
+    const colWidth = (grid.clientWidth - 78) / (LANES.length + 1);
     const target = Math.max(0, 78 + colWidth * (active + 1) - board.clientWidth + 24);
     board.scrollTo({ left: active === 0 ? 0 : target, behavior: "auto" });
   }
@@ -397,7 +426,7 @@ function play() {
   if (timer) { stop(); render(); return; }
   if (frame === LAST) frame = -1;
   const tick = () => { if (frame >= LAST) { stop(); render(); return; } frame += 1; render(); };
-  timer = setInterval(tick, 650);
+  timer = setInterval(tick, 520);
   tick();
 }
 
