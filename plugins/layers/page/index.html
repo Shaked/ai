@@ -22,6 +22,7 @@
   --success: #067647;
   --error: #b42318;
   --error-tint: #fdecea;
+  --warning: #955207;
   --display: "Avenir Next", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Noto Sans", Arial, sans-serif;
   --body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
   --mono: Menlo, Consolas, monospace;
@@ -43,6 +44,7 @@
     --success: #5ad69a;
     --error: #ff8577;
     --error-tint: #3a1614;
+  --warning: #f5b94a;
   }
 }
 :root[data-theme="dark"] {
@@ -61,6 +63,7 @@
   --success: #5ad69a;
   --error: #ff8577;
   --error-tint: #3a1614;
+  --warning: #f5b94a;
 }
 * { box-sizing: border-box; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; }
@@ -138,6 +141,23 @@ button:disabled { opacity: 0.45; cursor: default; }
 .mark { z-index: 1; align-self: center; justify-self: center; font-family: var(--mono); font-weight: 700; font-size: 16px; color: var(--success); }
 .mark.diff { color: var(--error); background: var(--error-tint); border-radius: 6px; padding: 0 5px; }
 .stale { opacity: 0.3; }
+.cell.skip::after { content: ""; position: absolute; left: calc(50% - 1px); top: -16px; height: calc(100% + 32px); width: 2px; background: var(--border); }
+.cell.skip.linked::before { display: none; }
+.node.gap { border: 2px dashed var(--warning); border-radius: 6px; background: var(--paper); color: var(--warning); font: 700 14px/18px var(--mono); text-align: center; }
+.node.crossed { opacity: 0.45; }
+.node.crossed::after { content: "×"; position: absolute; inset: -9px; display: flex; align-items: center; justify-content: center; color: var(--error); font: 700 30px/1 var(--mono); }
+.node.found { outline: 2px solid var(--warning); outline-offset: 6px; }
+.band { z-index: 0; align-self: center; height: 34px; border-radius: 8px; margin: 0 2px; }
+.band.add { background: color-mix(in srgb, var(--warning) 14%, transparent); }
+.band.drop { background: var(--error-tint); }
+.plan { position: sticky; left: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 12px 16px; border-bottom: 1px solid var(--rule); font-size: 13.5px; }
+.plan-v { font-family: var(--mono); font-size: 12.5px; color: var(--on-action); background: var(--action); border-radius: 999px; padding: 3px 10px; margin-right: 4px; }
+.plan-step { border: 1.5px solid var(--border); border-radius: 7px; padding: 2px 9px; font-weight: 600; }
+.plan-step.add { border-color: var(--warning); color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
+.plan-step.drop { border-color: var(--error); color: var(--error); background: var(--error-tint); text-decoration: line-through; }
+.plan-arrow { color: var(--muted); }
+.plan-v.pop, .plan-step.pop { animation: pop 0.28s ease-out; }
+@media (prefers-reduced-motion: reduce) { .plan-v.pop, .plan-step.pop { animation: none; } }
 .wf.ghost { background: none; border: 1.5px dashed var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-size: 12.5px; text-align: center; padding: 6px; z-index: 1; }
 .wf.ghost b { font-family: var(--display); font-size: 26px; line-height: 1; color: var(--action); }
 
@@ -204,7 +224,7 @@ a { color: var(--action); }
 
   <div class="intro">
     <h2 class="title">When a layer changes the path</h2>
-    <p>A real part can also show that the plan has one step too few, or one step too many. The step is then added or removed in the plan, so it changes in every lane, and every lane runs again.</p>
+    <p>A real part can also show that the plan has one step too many, or one step too few. The step changes in the plan first. Then the change moves through every lane, one lane at a time, in every workflow.</p>
   </div>
 
   <div class="controls">
@@ -214,7 +234,7 @@ a { color: var(--action); }
     <label class="scrub"><input type="range" id="scrub2" min="0" value="0" step="1" aria-label="Position in the second build"><span id="count2"></span></label>
   </div>
 
-  <div class="board" id="board2"><div class="grid" id="grid2"></div></div>
+  <div class="board" id="board2"><div class="plan" id="plan2" aria-live="polite"></div><div class="grid" id="grid2"></div></div>
 
   <section class="caption" id="caption2" aria-live="polite"></section>
 
@@ -251,7 +271,7 @@ function makeScene(cfg, story) {
       if (lane > 0 && !diff) text += " It answers the same as in the lane on the left.";
       if (diff) text = opt.diffText;
       const title = diff ? opt.diffTitle : (part.own ? part.name + " runs, as our own code" : (L.fresh === id ? part.name + " becomes real" : part.name + (real ? " stays real" : " runs as a fake")));
-      push({ fill: [lane, id, lane > 0 ? (diff ? "diff" : "same") : null], where: where(lane) + ", step " + (n + 1) + " of " + rows.length, title, text, bad: diff, lines: diff ? opt.lines : null });
+      push({ fill: [lane, id, lane > 0 ? (diff ? "diff" : "same") : null], where: where(lane) + ", step " + (n + 1) + " of " + rows.length, title, text, bad: diff, found: diff ? [lane, id] : null, lines: diff ? opt.lines : null });
     });
     push({ fill: [lane, "result", null], result: opt.result, bad: !!opt.bad, good: !!opt.good, where: where(lane) + ", done", title: opt.title, text: opt.text });
   };
@@ -349,18 +369,20 @@ const first = makeScene({
 
 const second = makeScene({
   key: "2",
+  plan: true,
+  ghost: "Workflow 3 starts from plan v3",
   parts: [
     OUTSIDE[0],
-    { id: "dedupe", name: "Dedupe", own: true, does: "Dedupe drops a push whose delivery id was already handled." },
     OUTSIDE[1],
     OUTSIDE[2],
     { id: "verify", name: "Verify", own: true, does: "Verify reads the stored report back and holds it to what was sent." },
+    { id: "trim", name: "Trim", own: true, does: "Trim cuts the row to a summary and a link to the report in the bucket." },
     OUTSIDE[3]
   ],
   rows: ["github", "role", "bucket", "verify", "db"],
   workflows: [
-    { name: "Workflow 1", about: "build the service", total: 6 },
-    { name: "Workflow 2", about: "move the database to DynamoDB", total: 6 }
+    { name: "Workflow 1", about: "build the service", total: 5 },
+    { name: "Workflow 2", about: "move the database to DynamoDB", total: 5 }
   ],
   lanes: [
     { wf: 0, name: "Layer 0", about: "every part fake", real: [] },
@@ -372,47 +394,45 @@ const second = makeScene({
     { wf: 1, name: "Layer 1", about: "DynamoDB real", real: ALL, fresh: "db", dbReal: "a DynamoDB table in a sandbox account" }
   ]
 }, ({ addLane, push, where, addRow, removeRow }) => {
-  addLane(0, { result: "5/5", title: "The path the plan describes, with fakes",
+  addLane(0, { result: "5/5", title: "Plan v1, with fakes",
     text: "The plan has five steps. Verify is our own code: it reads each stored report back, in case an upload went wrong." });
-  addLane(1, { result: "5/5", title: "The recorded cases still match",
-    text: "A real push gives the same output as the JSON file. The real GitHub also shows something the JSON file never did." });
-  push({ results: [[0, "5/6"], [1, "5/6"]], bad: true, where: "Workflow 1, layer 1, a new case",
-    title: "A step is missing",
-    text: "A person can ask GitHub to deliver a push again, and the same delivery arrives twice. A new case, push-twice, fails in both lanes: the report is stored twice. The plan has no step that could stop it.",
-    lines: [["want", "expected  one report, one row"], ["got", "actual    two reports, two rows"]] });
-  addRow("dedupe", "github", { stale: [0, 1], bad: true, where: "Workflow 1, back to layer 0",
-    title: "The plan gets a new step, in every lane",
-    text: "Dedupe goes in after GitHub. The step is added to the plan and to the path, so it appears in layer 0 as well. Both lanes are now out of date.",
-    lines: [["want", "plan before: GitHub, Role, Bucket, Verify, Database"], ["now", "plan after: GitHub, Dedupe, Role, Bucket, Verify, Database"]] });
-  push({ rerun: [0], result: "6/6", where: where(0) + ", run again", title: "Layer 0 runs the longer path", text: "Six steps and six cases, with fakes. The case push-twice now stores one report." });
-  push({ rerun: [1], result: "6/6", where: where(1) + ", run again", title: "Layer 1 matches again", text: "The real GitHub delivers a push twice, and Dedupe drops the second one." });
-  addLane(2, { result: "6/6", title: "The real bucket matches, and makes a step pointless",
-    text: "The real bucket checks the checksum of each upload and refuses one that does not match. Verify does the same work a second time." });
-  push({ flag: "verify", where: "Workflow 1, layer 2, a second look",
-    title: "A step is not needed",
-    text: "In three lanes and every case, Verify has never changed an output. It was in the plan because nobody knew what the real bucket checks. It costs one extra read for each report." });
-  removeRow("verify", { stale: [0, 1, 2], bad: true, where: "Workflow 1, back to layer 0",
-    title: "The plan loses a step, in every lane",
-    text: "Verify leaves the plan and the path. The fake bucket now refuses a bad checksum, as the real one does, and a case covers it. All three lanes are out of date.",
-    lines: [["want", "plan before: GitHub, Dedupe, Role, Bucket, Verify, Database"], ["now", "plan after: GitHub, Dedupe, Role, Bucket, Database"]] });
-  [0, 1, 2].forEach(lane => push({ rerun: [lane], result: "6/6", where: where(lane) + ", run again",
-    title: "Layer " + lane + " passes without Verify",
-    text: lane === 2 ? "Three lanes agree on the shorter path. The cases did not change, so nothing that a user reads changed." : "The same six cases match, with one step fewer." }));
-  addLane(3, { result: "6/6", title: "The role layer starts from the path as it is now",
-    text: "Layer 3 never ran the old path. It has Dedupe and no Verify from its first step." });
-  addLane(4, { result: "6/6", good: true, title: "Workflow 1 is complete, on a path the plan did not start with",
-    text: "One step was added and one was removed, each because a real part showed it. Both changes went through the plan and through layer 0." });
-  addLane(5, { result: "6/6", title: "The next workflow inherits the path",
-    text: "Workflow 2 starts beside workflow 1 with the same five steps. It needs no memory of Verify or of the days without Dedupe." });
-  addLane(6, { result: "6/6", good: true, title: "Every lane matches",
-    text: "The path changed twice while it was built, and no lane was patched by hand. Each change was one edit to the plan and one more run of every lane." });
+  addLane(1, { result: "5/5", title: "Layer 1 matches", text: "A real push gives the same output as the JSON file." });
+  addLane(2, { result: "5/5", title: "Layer 2 matches", text: "The real bucket stores the same reports as the folder on disk." });
+  push({ found: [2, "bucket"], flag: "verify", bad: true, where: "Workflow 1, layer 2, a discovery",
+    title: "The real bucket shows that a step is not needed",
+    text: "The real bucket checks the checksum of every upload and refuses a bad one. Verify does that work a second time, with one extra read for each report. The fake bucket never checked, so nobody could see it before." });
+  push({ plan: { drop: "verify" }, stale: [0, 1, 2], bad: true, where: "Workflow 1, back to layer 0",
+    title: "The step leaves the plan first",
+    text: "Plan v2 has no Verify. The fake bucket now refuses a bad checksum, as the real one does. Every lane that ran plan v1 is out of date." });
+  [0, 1, 2].forEach(lane => {
+    const e = { rerun: [lane], result: "5/5", where: where(lane) + ", run again", title: "Layer " + lane + " runs plan v2",
+      text: lane === 2 ? "Three lanes match on the shorter path. No .out file changed, so nothing that a user reads changed." : "The lane skips Verify, and the same five cases match." };
+    if (lane === 2) removeRow("verify", e); else push(e);
+  });
+  addLane(3, { result: "5/5", title: "A new layer never sees the old plan", text: "Layer 3 starts on plan v2. It has four steps from its first run." });
+  addLane(4, { result: "5/5", good: true, title: "Workflow 1 is complete, on plan v2", text: "Every part is real, and the path is one step shorter than the plan started with." });
+  addLane(5, { result: "5/5", title: "Workflow 2 starts beside it", text: "The DynamoDB emulator accepts everything that Postgres did." });
+  addLane(6, { result: "4/5", bad: true, diffPart: "db", diffTitle: "The real table shows that a step is missing",
+    diffText: "DynamoDB refuses an item over 400 KB, and the case big-report writes the whole report into the row. Postgres and the emulator both took it. No setting fixes this: the path needs a step that the plan does not have.",
+    lines: [["want", "expected  row stored"], ["got", "actual    item size has exceeded the maximum allowed size"]],
+    title: "One case fails", text: "The other four cases match. The failing one waits for the plan." });
+  addRow("trim", "bucket", { plan: { add: "trim" }, stale: [0, 1, 2, 3, 4, 5, 6], bad: true, where: "Both workflows, back to layer 0",
+    title: "The plan gets the step, and every lane gets a gap",
+    text: "Plan v3 adds Trim before the database: the row keeps a summary and a link to the report in the bucket. The change is in the plan, so workflow 1 is out of date too, although every lane of it passed." });
+  [0, 1, 2, 3, 4, 5, 6].forEach(lane => push({ rerun: [lane], result: "5/5", where: where(lane) + ", run again",
+    title: lane < 5 ? "Workflow 1, layer " + lane + " runs plan v3" : "Workflow 2, layer " + (lane - 5) + " runs plan v3",
+    text: lane === 0 ? "The .out files of the cases change with the plan, in one commit: the row is now a summary and a link." : (lane === 6 ? "The real table takes the small row. The case big-report matches." : (lane === 4 ? "Workflow 1 is whole again, on a path it did not need for itself." : "Trim fills the gap, and the lane matches the one on its left.")) }));
+  push({ done: true, good: true, where: "Two workflows, seven lanes, plan v3", title: "Every lane matches",
+    text: "The path changed twice while it was built, and no lane was patched by hand. Each change was one edit to the plan, then one more run of every lane. Workflow 3 starts from plan v3 and never learns the old ones." });
 });
 
 function stateAt(scene, n) {
-  const lanes = scene.lanes.map(() => ({ cells: {}, marks: {}, result: null, bad: false, stale: false, run: 1, shown: false }));
+  const lanes = scene.lanes.map(() => ({ cells: {}, marks: {}, result: null, bad: false, stale: false, run: 1, shown: false, found: null }));
   let rows = [...scene.rows];
+  const plan = { v: 1, rows: [...scene.rows], mark: {} };
   const flagged = new Set();
   let fresh = null;
+  let done = false;
   for (let i = 0; i <= n; i++) {
     const e = scene.events[i];
     if (e.fill) {
@@ -421,29 +441,50 @@ function stateAt(scene, n) {
       s.shown = true; s.cells[id] = true; s.marks[id] = mark;
       if (id === "result") { s.result = e.result; s.bad = e.bad; }
     }
+    if (e.found) lanes[e.found[0]].found = e.found[1];
     if (e.results) e.results.forEach(([lane, text]) => { lanes[lane].result = text; lanes[lane].bad = true; });
-    if (e.addRow) { rows.splice(rows.indexOf(e.addRow[1]) + 1, 0, e.addRow[0]); fresh = i === n ? e.addRow[0] : null; }
+    if (e.addRow) {
+      rows.splice(rows.indexOf(e.addRow[1]) + 1, 0, e.addRow[0]);
+      lanes.forEach(s => { if (s.shown) s.cells[e.addRow[0]] = "gap"; });
+      fresh = i === n ? e.addRow[0] : null;
+    }
+    if (e.plan) {
+      plan.v += 1;
+      if (e.plan.add) { plan.rows = [...rows]; if (i === n) plan.mark[e.plan.add] = "add"; }
+      if (e.plan.drop) { if (i === n) plan.mark[e.plan.drop] = "drop"; else plan.rows = plan.rows.filter(r => r !== e.plan.drop); }
+    }
     if (e.flag) flagged.add(e.flag);
-    if (e.removeRow) { rows = rows.filter(r => r !== e.removeRow); flagged.delete(e.removeRow); }
     if (e.stale) e.stale.forEach(lane => { lanes[lane].stale = true; });
     if (e.rerun) e.rerun.forEach(lane => {
       const s = lanes[lane];
       const total = scene.workflows[scene.lanes[lane].wf].total;
-      s.stale = false; s.run += 1; s.bad = false; s.result = e.result || total + "/" + total;
-      rows.forEach(id => { s.cells[id] = true; s.marks[id] = lane > 0 ? "same" : null; });
+      s.stale = false; s.run += 1; s.bad = false; s.found = null; s.result = e.result || total + "/" + total;
+      rows.forEach(id => { s.cells[id] = flagged.has(id) ? "skip" : true; s.marks[id] = lane > 0 && !flagged.has(id) ? "same" : null; });
     });
+    if (e.removeRow) { rows = rows.filter(r => r !== e.removeRow); flagged.delete(e.removeRow); }
+    if (e.done) done = true;
   }
-  return { lanes, rows, flagged, fresh };
+  return { lanes, rows, flagged, fresh, plan, done };
 }
 
 function render(scene) {
   const $ = id => document.getElementById(id + scene.key);
-  const { lanes, rows, flagged, fresh } = stateAt(scene, scene.frame);
+  const { lanes, rows, flagged, fresh, plan, done } = stateAt(scene, scene.frame);
   const e = scene.events[scene.frame];
   const grid = $("grid");
   grid.textContent = "";
   grid.style.gridTemplateRows = "var(--head, minmax(34px, auto)) 62px repeat(" + rows.length + ", 46px) 50px";
   const rowOf = id => (id === "result" ? rows.length : rows.indexOf(id)) + 3;
+  if (scene.plan) {
+    const strip = $("plan");
+    strip.textContent = "";
+    strip.appendChild(el("b", "plan-v" + (e.plan ? " pop" : ""), "Plan v" + plan.v));
+    plan.rows.forEach((id, n) => {
+      if (n) strip.appendChild(el("span", "plan-arrow", "→"));
+      const mark = plan.mark[id];
+      strip.appendChild(el("span", "plan-step" + (mark ? " " + mark + " pop" : ""), (mark === "add" ? "+ " : "") + scene.byId[id].name));
+    });
+  }
   const touched = new Set();
   if (e.fill) touched.add(e.fill[0] + ":" + e.fill[1]);
   if (e.rerun) e.rerun.forEach(lane => [...rows, "result"].forEach(id => touched.add(lane + ":" + id)));
@@ -460,7 +501,7 @@ function render(scene) {
     grid.appendChild(title);
   });
 
-  if (scene.ghost && lanes[scene.lanes.length - 1].result) {
+  if (scene.ghost && (scene.plan ? done : lanes[scene.lanes.length - 1].result)) {
     const ghost = el("div", "wf ghost");
     ghost.style.gridColumn = nodeCol(scene.lanes.length);
     ghost.appendChild(el("b", null, "+"));
@@ -473,6 +514,7 @@ function render(scene) {
     label.appendChild(el("span", null, scene.byId[id].name));
     if (fresh === id) label.appendChild(el("i", "tag", "new step"));
     if (flagged.has(id)) label.appendChild(el("i", "tag out", "not needed"));
+    if (flagged.has(id) || fresh === id) grid.appendChild(place(el("div", "band " + (fresh === id ? "add" : "drop")), "2 / " + (nodeCol(lanes.filter(s => s.shown).length - 1) + 1), rowOf(id)));
     grid.appendChild(label);
   });
   grid.appendChild(place(el("div", "rowlabel sub", "cases"), 1, rowOf("result")));
@@ -486,23 +528,30 @@ function render(scene) {
     if (s.run > 1) head.appendChild(el("em", null, "run " + s.run));
     grid.appendChild(head);
     [...rows, "result"].forEach((id, n) => {
-      if (!s.cells[id]) return;
+      const kindOf = s.cells[id];
+      if (!kindOf) return;
       const pop = touched.has(lane + ":" + id) ? " pop" : "";
-      const dim = (s.stale ? " stale" : "") + (flagged.has(id) ? " stale" : "");
+      const crossed = flagged.has(id) && kindOf === true;
+      const dim = s.stale && kindOf !== "gap" && !crossed ? " stale" : "";
       const linked = n > 0 && s.cells[rows[n - 1]];
-      const cell = place(el("div", "cell" + (linked ? " linked" : "") + dim), nodeCol(lane), rowOf(id));
+      const cell = place(el("div", "cell" + (linked ? " linked" : "") + dim + (kindOf === "skip" ? " skip" : "")), nodeCol(lane), rowOf(id));
       if (id === "result") {
         cell.appendChild(el("span", "chip" + (s.bad ? " bad" : "") + pop, s.result));
-      } else {
+      } else if (kindOf === "gap") {
+        const gap = el("span", "node gap", "+");
+        gap.setAttribute("role", "img");
+        gap.setAttribute("aria-label", scene.byId[id].name + ", not run yet in this lane");
+        cell.appendChild(gap);
+      } else if (kindOf === true) {
         const part = scene.byId[id];
         const kind = part.own ? "own" : (L.fresh === id ? "fresh" : (L.real.includes(id) ? "real" : "fake"));
-        const node = el("span", "node " + kind + pop);
+        const node = el("span", "node " + kind + pop + (crossed ? " crossed" : "") + (s.found === id ? " found" : ""));
         node.setAttribute("role", "img");
-        node.setAttribute("aria-label", part.name + ", " + (kind === "own" ? "our own code" : (kind === "fake" ? "fake" : "real")));
+        node.setAttribute("aria-label", part.name + ", " + (kind === "own" ? "our own code" : (kind === "fake" ? "fake" : "real")) + (crossed ? ", not needed" : ""));
         cell.appendChild(node);
       }
       grid.appendChild(cell);
-      if (s.marks[id] && id !== "result") {
+      if (s.marks[id] && id !== "result" && kindOf === true && !crossed) {
         const diff = s.marks[id] === "diff";
         const mark = place(el("span", "mark" + (diff ? " diff" : "") + dim + pop, diff ? "≠" : "="), nodeCol(lane) - 1, rowOf(id));
         mark.setAttribute("aria-label", diff ? "differs from the lane on the left" : "same as the lane on the left");

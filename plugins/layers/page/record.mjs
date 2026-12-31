@@ -11,7 +11,7 @@ const page = join(here, "index.html");
 const WIDTH = 920;
 const SCENES = [
   { key: "", name: "layers", caption: 150 },
-  { key: "2", name: "layers-changes", caption: 176 }
+  { key: "2", name: "layers-changes", caption: 190 }
 ];
 const STEP = 0.55;
 const SLOW = 1.8;
@@ -25,7 +25,7 @@ async function record(scene, scheme) {
   const tab = await browser.newPage({ viewport: { width: WIDTH + 40, height: 900 }, deviceScaleFactor: 2 });
   await tab.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
   await tab.goto(pathToFileURL(page).href);
-  await tab.addStyleTag({ content: `.grid { --head: 56px; } #grid2 { min-height: 468px; } #caption${scene.key} { height: ${scene.caption}px; overflow: hidden; }` });
+  await tab.addStyleTag({ content: `.grid { --head: 56px; } #grid2 { min-height: 422px; } #caption${scene.key} { height: ${scene.caption}px; overflow: hidden; }` });
   const last = Number(await tab.getAttribute("#scrub" + scene.key, "max"));
   const list = [];
   for (let i = 0; i <= last; i++) {

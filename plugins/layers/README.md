@@ -51,14 +51,14 @@ then you run every layer again from layer 0. The fakes make that run fast, so go
 The method depends on one rule. A `.out` file changes only when the plan changes, in the same commit. If you edit a
 `.out` to make a layer pass, the cases stop saying what the plan asked for.
 
-A real part can also show that the path has one step too few, or one step too many. In the second animation, the
-real GitHub delivers the same push twice, so the plan gets a step that drops the repeat. Later the real bucket turns
-out to check each upload itself, so the step that read every report back leaves the plan. Each change is made in
-the plan, appears in every lane, and every lane runs again.
+A real part can also show that the path has one step too many, or one step too few. In the second animation, the
+real bucket turns out to check each upload itself, so the step that read every report back leaves the plan. Later
+the real DynamoDB table refuses a large row, so the plan gets a step that trims the row. Each change is made in the
+plan first. Then it moves through every lane, one lane at a time, in both workflows.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="page/layers-changes-dark.gif">
-  <img src="page/layers-changes-light.gif" width="920" alt="Animation: layer 1 shows that a step is missing, so a Dedupe step appears in every lane and the lanes run again. Layer 2 shows that the Verify step is not needed, so it leaves every lane. The later layers and a second workflow start from the changed path, and at the end every lane matches.">
+  <img src="page/layers-changes-light.gif" width="920" alt="Animation: a strip above the lanes shows the plan as a chain of steps. Layer 2 shows that the Verify step is not needed: it is crossed out in the plan and in every lane, and the lanes run again without it. In workflow 2, the real table shows that a step is missing: Trim appears in the plan and as a gap in all seven lanes, and the gap fills lane by lane. At the end every lane matches on plan v3.">
 </picture>
 
 ## The same cases compare implementations side by side
