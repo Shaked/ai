@@ -370,7 +370,7 @@ const first = makeScene({
 const second = makeScene({
   key: "2",
   plan: true,
-  ghost: "Workflow 3 starts from plan v3",
+  ghost: "Workflow 4, and more",
   parts: [
     OUTSIDE[0],
     OUTSIDE[1],
@@ -382,7 +382,8 @@ const second = makeScene({
   rows: ["github", "role", "bucket", "verify", "db"],
   workflows: [
     { name: "Workflow 1", about: "build the service", total: 5 },
-    { name: "Workflow 2", about: "move the database to DynamoDB", total: 5 }
+    { name: "Workflow 2", about: "move the database to DynamoDB", total: 5 },
+    { name: "Workflow 3", about: "rewrite the service code", total: 5 }
   ],
   lanes: [
     { wf: 0, name: "Layer 0", about: "every part fake", real: [] },
@@ -391,7 +392,9 @@ const second = makeScene({
     { wf: 0, name: "Layer 3", about: "role real", real: ["github", "bucket", "role"], fresh: "role" },
     { wf: 0, name: "Layer 4", about: "database real", real: ALL, fresh: "db" },
     { wf: 1, name: "Layer 0", about: "DynamoDB emulator", real: [], dbFake: "a local DynamoDB emulator" },
-    { wf: 1, name: "Layer 1", about: "DynamoDB real", real: ALL, fresh: "db", dbReal: "a DynamoDB table in a sandbox account" }
+    { wf: 1, name: "Layer 1", about: "DynamoDB real", real: ALL, fresh: "db", dbReal: "a DynamoDB table in a sandbox account" },
+    { wf: 2, name: "Layer 0", about: "new code, fakes", real: [], dbFake: "the local DynamoDB emulator" },
+    { wf: 2, name: "Layer 1", about: "new code, real parts", real: ALL, dbReal: "the DynamoDB table" }
   ]
 }, ({ addLane, push, where, addRow, removeRow }) => {
   addLane(0, { result: "5/5", title: "Plan v1, with fakes",
@@ -422,8 +425,12 @@ const second = makeScene({
   [0, 1, 2, 3, 4, 5, 6].forEach(lane => push({ rerun: [lane], result: "5/5", where: where(lane) + ", run again",
     title: lane < 5 ? "Workflow 1, layer " + lane + " runs plan v3" : "Workflow 2, layer " + (lane - 5) + " runs plan v3",
     text: lane === 0 ? "The .out files of the cases change with the plan, in one commit: the row is now a summary and a link." : (lane === 6 ? "The real table takes the small row. The case big-report matches." : (lane === 4 ? "Workflow 1 is whole again, on a path it did not need for itself." : "Trim fills the gap, and the lane matches the one on its left.")) }));
-  push({ done: true, good: true, where: "Two workflows, seven lanes, plan v3", title: "Every lane matches",
-    text: "The path changed twice while it was built, and no lane was patched by hand. Each change was one edit to the plan, then one more run of every lane. Workflow 3 starts from plan v3 and never learns the old ones." });
+  addLane(7, { result: "5/5", title: "Workflow 3 starts from plan v3",
+    text: "The rewrite begins with the five steps of plan v3. It never learns that Verify existed, or that the row once held the whole report." });
+  addLane(8, { result: "5/5", good: true, title: "The rewrite matches with every part real",
+    text: "The same five cases hold the new code to the old one, on the path that two real parts changed." });
+  push({ done: true, good: true, where: "Three workflows, nine lanes, plan v3", title: "Every lane matches",
+    text: "The path changed twice while it was built, and no lane was patched by hand. Each change was one edit to the plan, then one more run of every lane. A fourth workflow starts the same way, from plan v3." });
 });
 
 function stateAt(scene, n) {

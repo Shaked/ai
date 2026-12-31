@@ -1,6 +1,6 @@
 {
   "name": "layers",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Build a feature in layers: the whole path first with every outside part faked, held to input and expected output files, then one real part at a time against the same files. Side by side runs two or more implementations of one part through those files.",
   "author": {
     "name": "Shaked"

@@ -10,12 +10,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const page = join(here, "index.html");
 const WIDTH = 920;
 const SCENES = [
-  { key: "", name: "layers", caption: 150 },
+  { key: "", name: "layers", caption: 190 },
   { key: "2", name: "layers-changes", caption: 190 }
 ];
-const STEP = 0.55;
-const SLOW = 1.8;
-const END = 5;
+const STEP = 0.36;
+const SLOW = 1.3;
+const END = 4;
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -57,6 +57,6 @@ async function record(scene, scheme) {
   return out;
 }
 
-for (const scene of SCENES) for (const scheme of ["light", "dark"]) console.log(await record(scene, scheme));
+for (const scene of SCENES) for (const scheme of ["light"]) console.log(await record(scene, scheme));
 const sha = createHash("sha256").update(readFileSync(page)).digest("hex");
 writeFileSync(join(here, "animation.json"), JSON.stringify({ page: "index.html", sha256: sha }, null, 2) + "\n");
