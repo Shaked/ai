@@ -9,7 +9,8 @@ description: >
 # Skill: Update the layers page
 
 The page `plugins/layers/page/index.html` is the source. Two things are made from it: the recorded animation
-(`layers-light.gif` and `layers-dark.gif` beside the page, shown in `plugins/layers/README.md`), and the
+(one light and one dark GIF for each of the page's two animations: `layers-*.gif` and `layers-changes-*.gif`,
+beside the page and shown in `plugins/layers/README.md`), and the
 artifact [Coding in layers](https://claude.ai/artifact/P9dGjj72PtU2f6pJZanzwg). GitHub runs no scripts in a
 README, so the README shows the recording.
 
@@ -22,17 +23,19 @@ README, so the README shows the recording.
 1. Edit `plugins/layers/page/index.html`.
 2. Look at the page at 390, 760 and 1200 px wide, in light and in dark.
 3. Record: `node plugins/layers/page/record.mjs`. It needs Playwright and `ffmpeg`. In a cloud session, start it with
-   `NODE_PATH=/opt/node-tools/node_modules`. It plays every frame of the page, writes both GIFs, and writes
+   `NODE_PATH=/opt/node-tools/node_modules`. It plays every frame of both animations, writes the four GIFs, and writes
    the hash of the page to `plugins/layers/page/animation.json`.
-4. Open one frame of each GIF and check that no text is cut off.
+4. Open one frame of each GIF and check that no text is cut off. Look for the longest caption.
 5. Run `python3 -m unittest evals/test_layers_animation.py`. It fails when the page changed after the last
    recording.
 6. Update the artifact from the same file, with the artifact tool that publishes from files: its slug is
    `b35d5a8a-8168-4a03-8bf6-da244b291a3f`, and the file is served as `index.html`. Only its owner can do this.
    If you cannot, say so in the reply, and name the artifact as not updated.
-7. Commit the page, both GIFs and `animation.json` together.
+7. Commit the page, the four GIFs and `animation.json` together.
 8. Report which of the three you updated.
 
 ## When the page's shape changes
-`record.mjs` reads the page through three ids: `scrub` (the slider, whose `max` is the last frame), `board` and
-`caption`. Keep them, or change the script in the same commit.
+`record.mjs` reads each animation through three ids: `scrub` (the slider, whose `max` is the last frame), `board`
+and `caption`. The second animation uses the same ids with `2` at the end. Keep them, or change the script in the
+same commit. A third animation needs an entry in `SCENES` of the script, its GIFs in `GIFS` of the check, and a
+picture in the README.

@@ -8,7 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 LAYERS = ROOT / "plugins/layers/page"
 README = ROOT / "plugins/layers/README.md"
-GIFS = ("layers-light.gif", "layers-dark.gif")
+GIFS = ("layers-light.gif", "layers-dark.gif", "layers-changes-light.gif", "layers-changes-dark.gif")
 
 
 def page_hash(path=LAYERS / "index.html"):
@@ -32,11 +32,11 @@ class LayersAnimationTest(unittest.TestCase):
         self.assertTrue(stale({"sha256": page_hash()}, hashlib.sha256(b"another page").hexdigest()))
         self.assertTrue(stale({}, page_hash()))
 
-    def test_both_recordings_are_gifs(self):
+    def test_the_recordings_are_gifs(self):
         for name in GIFS:
             self.assertEqual((LAYERS / name).read_bytes()[:6], b"GIF89a", name)
 
-    def test_the_plugin_readme_shows_both_recordings(self):
+    def test_the_plugin_readme_shows_every_recording(self):
         text = README.read_text()
         for name in GIFS:
             self.assertIn(f'"page/{name}"', text, f"the layers README does not show {name}")

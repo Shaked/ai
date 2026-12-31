@@ -51,6 +51,16 @@ then you run every layer again from layer 0. The fakes make that run fast, so go
 The method depends on one rule. A `.out` file changes only when the plan changes, in the same commit. If you edit a
 `.out` to make a layer pass, the cases stop saying what the plan asked for.
 
+A real part can also show that the path has one step too few, or one step too many. In the second animation, the
+real GitHub delivers the same push twice, so the plan gets a step that drops the repeat. Later the real bucket turns
+out to check each upload itself, so the step that read every report back leaves the plan. Each change is made in
+the plan, appears in every lane, and every lane runs again.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="page/layers-changes-dark.gif">
+  <img src="page/layers-changes-light.gif" width="920" alt="Animation: layer 1 shows that a step is missing, so a Dedupe step appears in every lane and the lanes run again. Layer 2 shows that the Verify step is not needed, so it leaves every lane. The later layers and a second workflow start from the changed path, and at the end every lane matches.">
+</picture>
+
 ## The same cases compare implementations side by side
 
 The fake stays after its part is real. So from layer 1 on, two implementations of that part run the same cases.
