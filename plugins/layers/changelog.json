@@ -10,6 +10,11 @@
       "version": "0.1.1",
       "summary": "The second animation of the page and README has the same shape as the first: three workflows, nine lanes and the box for a fourth workflow. The recordings play about a third faster, and the README shows the light one to every reader.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.1.2",
+      "summary": "In the second animation the missing step is an outside part, a queue: it starts as a gap in every lane, runs as a fake, and becomes real in a layer of its own.",
+      "hosts": "nothing to do"
     }
   ]
 }
