@@ -8,7 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 LAYERS = ROOT / "plugins/layers/page"
 README = ROOT / "plugins/layers/README.md"
-GIFS = ("layers-light.gif", "layers-dark.gif", "layers-changes-light.gif", "layers-changes-dark.gif")
+GIFS = ("layers-light.gif", "layers-changes-light.gif")
 
 
 def page_hash(path=LAYERS / "index.html"):

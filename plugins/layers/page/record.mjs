@@ -57,6 +57,6 @@ async function record(scene, scheme) {
   return out;
 }
 
-for (const scene of SCENES) for (const scheme of ["light", "dark"]) console.log(await record(scene, scheme));
+for (const scene of SCENES) for (const scheme of ["light"]) console.log(await record(scene, scheme));
 const sha = createHash("sha256").update(readFileSync(page)).digest("hex");
 writeFileSync(join(here, "animation.json"), JSON.stringify({ page: "index.html", sha256: sha }, null, 2) + "\n");
