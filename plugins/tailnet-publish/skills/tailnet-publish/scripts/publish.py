@@ -103,10 +103,13 @@ def with_navigation(args, host, ip, page):
                       '--noproxy', '*', f'https://{host}/nav.js'])
     except subprocess.CalledProcessError:
         return page
-    line = b'<script src="/nav.js" defer></script>'
-    if b'tailnet-nav' not in script or line in page:
+    line = b'<script src="/nav.js"></script>'
+    if b'tailnet-nav' not in script or re.search(rb'<script[^>]*\ssrc=["\']?/nav\.js\b', page):
         return page
-    return page + line  # at the end, because any other place can be inside a script or a drawing of the page
+    # First in <head>, so the page has its theme before it shows. Where the page does not start the usual way, at the end,
+    # because any other place can be inside a script or a drawing of the page.
+    head = re.match(rb'\s*<!doctype html>\s*(<html[^>]*>\s*)?<head>(\s*<meta charset=[^>]*>)?', page, re.I)
+    return page[:head.end()] + line + page[head.end():] if head else page + line
 
 
 def ensure_server(args, root):

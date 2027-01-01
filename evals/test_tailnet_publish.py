@@ -97,7 +97,7 @@ class PublishingTests(unittest.TestCase):
         return (Path(record['snapshot']) / 'index.html').read_text()
 
     def test_page_gets_the_navigation_only_where_the_host_has_one(self):
-        line = '<script src="/nav.js" defer></script>'
+        line = '<script src="/nav.js"></script>'
         page = self.html.read_text()
         for nav, expected in ((None, page), (b'another script', page),
                               (b'"tailnet-nav"', page + line)):
@@ -105,11 +105,13 @@ class PublishingTests(unittest.TestCase):
                 self.nav = nav
                 self.perform()
                 self.assertEqual(self.published(), expected)
-        for source in ('<script>let t = "<title>P</title>"</script>', f'<title>Own</title>{line}'):
+        start, script = '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">', '<script>let t = "<head>"</script>'
+        for source, expected in ((script, script + line), (start + script, start + line + script),
+                                 (f'<title>Own</title>{line}', None), ('<script src="/nav.js" defer></script>', None)):
             with self.subTest(source=source):
                 self.html.write_text(source)
                 self.perform()
-                self.assertEqual(self.published(), source if line in source else source + line)
+                self.assertEqual(self.published(), expected or source)
         self.assertEqual(self.html.read_text(), source)
 
     def test_markdown_controls_stay_below_the_navigation(self):
@@ -118,7 +120,7 @@ class PublishingTests(unittest.TestCase):
         self.args.html = str(source)
         self.nav = b'"tailnet-nav"'
         self.perform()
-        self.assertTrue(self.published().endswith('<script src="/nav.js" defer></script>'))
+        self.assertTrue(self.published().startswith('<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="/nav.js"></script>'))
         self.assertEqual(self.published().count('top:calc(var(--tailnet-nav,0px)'), 2)
         self.assertIn('inset:var(--tailnet-nav,0px) 0 0', self.published())
 
