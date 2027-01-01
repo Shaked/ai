@@ -4,7 +4,15 @@ Plugins for Claude Code and Codex. Each plugin holds skills, and some add hooks 
 
 ## Install
 
-Add the marketplace once. Then install a plugin by the name in the table.
+Everything at once, for each of Claude Code, Codex and Grok Build on the machine. Run it again to update:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Shaked/ai/main/install.sh | sh
+```
+
+In Claude Code, `shaked-stack` alone brings every other plugin here but `dispatcher-board`, and `pstack`, `mattpocock-skills` and `humanizer`. The marketplace takes those three from their own repositories at a pinned commit, and copies nothing. To follow new versions, turn on auto-update for `shaked-plugins` in `/plugin`. The Grok Build step is untested.
+
+Or add the marketplace once and install one plugin by the name in the table.
 
 **Claude Code**
 

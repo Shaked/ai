@@ -1,9 +1,28 @@
 {
   "name": "shaked-stack",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Set up the shaked-stack bundle in a host repository: configs, labels, Telegram, model rule, session settings. Use when the owner asks to set up, check, audit or change the stack or its model roles.",
   "author": {
     "name": "Shaked"
   },
-  "dependencies": ["templated-responses", "observability", "artifact-style"]
+  "dependencies": [
+    "code-for-capabilities",
+    "templated-responses",
+    "owner-updates",
+    "feature-flags",
+    "permissions",
+    "task-janitor",
+    "metrics",
+    "pr-workflow",
+    "contract-tests",
+    "layers",
+    "artifact-style",
+    "ai-cleanup",
+    "tailnet-publish",
+    "tailnet-callback",
+    "observability",
+    "pstack",
+    "mattpocock-skills",
+    "humanizer"
+  ]
 }

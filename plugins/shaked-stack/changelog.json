@@ -110,6 +110,11 @@
       "version": "0.14.0",
       "summary": "New required member artifact-style: one look for every artifact page. New optional member layers: build with fakes first, then one real part per layer, against the same case files; a host turns it on with members.layers.",
       "hosts": "add \"artifact-style@shaked-plugins\": true to enabledPlugins in .claude/settings.json"
+    },
+    {
+      "version": "0.15.0",
+      "summary": "One install brings the whole stack: the Claude plugin now depends on every plugin of this marketplace but dispatcher-board, and on pstack, mattpocock-skills and humanizer, which the marketplace takes from their own repositories at a pinned commit.",
+      "hosts": "nothing to do"
     }
   ]
 }
