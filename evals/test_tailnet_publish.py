@@ -32,6 +32,7 @@ class PublishingTests(unittest.TestCase):
                                     asset=[], server_port=8082, tailscale='tailscale', curl='curl', node='node')
         self.calls = []
         self.bad_http = False
+        self.nav = None
         self.patcher = patch.object(publisher, 'run', self.fake_run)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
@@ -43,6 +44,10 @@ class PublishingTests(unittest.TestCase):
         self.calls.append(argv)
         if argv[0] == 'node':
             return subprocess.run(argv, capture_output=True, check=True).stdout
+        if argv[0] == 'curl' and argv[-1].endswith('/nav.js'):
+            if self.nav is None:
+                raise subprocess.CalledProcessError(22, argv)
+            return self.nav
         if argv[0] == 'curl':
             if self.bad_http:
                 return b'wrong document'
@@ -86,6 +91,26 @@ class PublishingTests(unittest.TestCase):
         snapshot = self.root / 'published/public' / backend.split(':8082/')[1]
         self.assertEqual([p.name for p in snapshot.iterdir()], ['index.html'])
         self.assertTrue(any('--resolve' in call for call in self.calls))
+
+    def published(self):
+        record = json.loads((self.root / 'published/test-document/publication.json').read_text())
+        return (Path(record['snapshot']) / 'index.html').read_text()
+
+    def test_page_gets_the_navigation_only_where_the_host_has_one(self):
+        line = '<script src="/nav.js" defer></script>'
+        page = self.html.read_text()
+        for nav, expected in ((None, page), (b'another script', page),
+                              (b'"tailnet-nav"', page.replace('</title>', '</title>' + line))):
+            with self.subTest(nav=nav):
+                self.nav = nav
+                self.perform()
+                self.assertEqual(self.published(), expected)
+        for source in ('<p>no title', f'<title>Own</title>{line}'):
+            with self.subTest(source=source):
+                self.html.write_text(source)
+                self.perform()
+                self.assertEqual(self.published().count(line), 1)
+        self.assertEqual(self.html.read_text(), source)
 
     def test_collision_refused_without_mutation(self):
         self.config['Web'][self.host + ':443']['Handlers'][self.route] = {'Proxy': 'http://other'}
