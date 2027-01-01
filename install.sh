@@ -10,7 +10,7 @@ if command -v claude >/dev/null 2>&1; then
   for plugin in pstack shaked-stack; do
     claude plugin install --scope user "$plugin@shaked-stack" >/dev/null 2>&1
     claude plugin update --scope user "$plugin@shaked-stack" >/dev/null 2>&1
-    claude plugin list --json 2>/dev/null | grep -q ""$plugin@shaked-stack""       || echo "shaked-stack: Claude Code did not install $plugin" >&2
+    claude plugin list --json 2>/dev/null | grep -q "$plugin@shaked-stack" || echo "shaked-stack: Claude Code did not install $plugin" >&2
   done
 fi
 if command -v codex >/dev/null 2>&1; then
