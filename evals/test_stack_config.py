@@ -1356,9 +1356,13 @@ class PluginFilesTest(unittest.TestCase):
         self.assertEqual(required, ["artifact-style", "observability", "templated-responses"])
         self.assertLessEqual(set(required), set(dependencies))
 
-    def test_installer_names_the_stack_and_every_dependency(self):
-        line = next(l for l in (ROOT / "install.sh").read_text().splitlines() if l.startswith("OTHERS="))
-        self.assertEqual(line[len('OTHERS="'):-1].split(), self.manifest(".claude-plugin")["dependencies"])
+    def test_installer_takes_its_list_from_the_marketplace(self):
+        """A plugin that reaches main is installed by the next run: the installer names only the stack and the one it skips."""
+        script = (ROOT / "install.sh").read_text()
+        listed = [p["name"] for p in json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())["plugins"]]
+        named = [name for name in listed if re.search(rf"(?<![a-z0-9-]){re.escape(name)}(?![a-z0-9-@])", script)]
+        self.assertEqual(named, ["dispatcher-board", "shaked-stack"])
+        self.assertIn("SKIP=dispatcher-board", script)
 
     def test_outside_plugins_come_from_their_own_repositories_at_a_pinned_commit(self):
         for path in (".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json"):
