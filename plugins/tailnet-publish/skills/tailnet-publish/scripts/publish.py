@@ -96,6 +96,19 @@ def verify(args, host, ip, route, expected, resource=''):
     return url
 
 
+def with_navigation(args, host, ip, page):
+    """Add the host's own navigation script to the page, where the host has one at /nav.js."""
+    try:
+        script = run([args.curl, '--fail', '--silent', '--max-time', '10', '--resolve', f'{host}:443:{ip}',
+                      '--noproxy', '*', f'https://{host}/nav.js'])
+    except subprocess.CalledProcessError:
+        return page
+    line = b'<script src="/nav.js" defer></script>'
+    if b'tailnet-nav' not in script or line in page:
+        return page
+    return page + line  # at the end, because any other place can be inside a script or a drawing of the page
+
+
 def ensure_server(args, root):
     """One loopback Caddy server, with launchd persistence on this Mac."""
     marker = digest(str(root).encode())[:24]
@@ -237,6 +250,7 @@ def perform(args, root):
         rendered = run(command)
     else:
         rendered = source_bytes
+    rendered = with_navigation(args, host, ip, rendered)
     assets = []
     for name in args.asset:
         relative = Path(name)
