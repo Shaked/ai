@@ -5,7 +5,12 @@ set -u
 SOURCE=Shaked/ai
 MARKET=shaked-plugins
 OTHERS="code-for-capabilities templated-responses owner-updates feature-flags permissions task-janitor metrics pr-workflow contract-tests layers artifact-style ai-cleanup tailnet-publish tailnet-callback observability pstack mattpocock-skills humanizer"
-if command -v claude >/dev/null 2>&1; then
+# A tool that already has shaked-stack from another marketplace is managed there: installing here too would give it every plugin twice.
+elsewhere() { "$@" 2>/dev/null | grep -o '"shaked-stack@[^"]*"' | grep -qv -e "@$MARKET\"" -e '@synced"'; }
+if ! command -v claude >/dev/null 2>&1; then :
+elif elsewhere claude plugin list --json; then
+  echo "shaked-stack: Claude Code has it from another marketplace; left as it is" >&2
+else
   claude plugin marketplace add "$SOURCE" >/dev/null 2>&1
   claude plugin marketplace update "$MARKET" >/dev/null 2>&1
   claude plugin install --scope user "shaked-stack@$MARKET" >/dev/null 2>&1
@@ -14,7 +19,10 @@ if command -v claude >/dev/null 2>&1; then
   done
   claude plugin list --json 2>/dev/null | grep -q "shaked-stack@$MARKET" || echo "shaked-stack: Claude Code did not install it" >&2
 fi
-if command -v codex >/dev/null 2>&1; then
+if ! command -v codex >/dev/null 2>&1; then :
+elif elsewhere codex plugin list --json; then
+  echo "shaked-stack: Codex has it from another marketplace; left as it is" >&2
+else
   codex plugin marketplace add "$SOURCE" >/dev/null 2>&1
   codex plugin marketplace upgrade "$MARKET" >/dev/null 2>&1
   for plugin in shaked-stack $OTHERS; do
