@@ -1,0 +1,23 @@
+# Model roles
+
+Skills name ROLES only.
+
+| Role | Tier | Effort |
+| - | - | - |
+| poll | small | low |
+| child | small; medium after the same step fails twice | high |
+| validator | high | high |
+| planner | high | high |
+| consult | high | high |
+| design | design | high |
+
+| Tier | Claude Code | Codex |
+| - | - | - |
+| small | haiku | Luna |
+| medium | sonnet | Terra |
+| high | opus | Sol |
+| design | fable | Sol until the owner names one |
+
+Efforts: `low`, `medium`, `high`, `xhigh`, `max`.
+
+Never mix Claude and Codex names.

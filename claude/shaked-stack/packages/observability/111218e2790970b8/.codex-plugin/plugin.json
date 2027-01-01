@@ -1,0 +1,9 @@
+{
+  "name": "observability",
+  "version": "0.1.0",
+  "description": "See what a live app does: errors, logs and usage numbers. Says when to look and how, and sets it up in a project that lacks it.",
+  "author": {
+    "name": "Shaked"
+  },
+  "skills": "./skills/"
+}

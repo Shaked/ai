@@ -1,0 +1,16 @@
+{
+  "name": "shaked-stack",
+  "owner": {
+    "name": "Shaked"
+  },
+  "plugins": [
+    {
+      "name": "shaked-stack",
+      "source": "./claude/shaked-stack"
+    },
+    {
+      "name": "pstack",
+      "source": "./claude/pstack"
+    }
+  ]
+}

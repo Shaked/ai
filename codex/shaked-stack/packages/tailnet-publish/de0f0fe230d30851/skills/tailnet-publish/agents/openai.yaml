@@ -1,0 +1,4 @@
+interface:
+  display_name: "Publish through Tailscale"
+  short_description: "Share HTML and Markdown on your private tailnet"
+  default_prompt: "Use $tailnet-publish to publish this HTML or Markdown document through our Tailscale web service."

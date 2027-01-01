@@ -1,0 +1,9 @@
+{
+  "name": "templated-responses",
+  "version": "0.1.6+ai-deps.5c18329e98fa80d5",
+  "description": "Owner replies: action first, three checked lines, details behind a link.",
+  "skills": "./skills/",
+  "author": {
+    "name": "Shaked"
+  }
+}

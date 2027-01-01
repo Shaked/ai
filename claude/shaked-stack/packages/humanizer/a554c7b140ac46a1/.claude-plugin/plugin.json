@@ -1,0 +1,10 @@
+{
+  "name": "humanizer",
+  "description": "Rewrite AI-sounding text so it reads like the writer without changing what it says.",
+  "author": {
+    "name": "blader",
+    "url": "https://github.com/blader"
+  },
+  "skills": "./skills/",
+  "version": "0.0.0+ai-deps.a554c7b140ac46a1"
+}

@@ -1,0 +1,26 @@
+{
+  "shop": {
+    "repo": "example/shop",
+    "ownerLogin": "example-owner",
+    "ownerName": "Owner",
+    "telegram": {
+      "enabled": true,
+      "transport": "direct",
+      "siteUrl": "https://shop.example.net",
+      "kinds": {"status": true, "handoff": true},
+      "headlines": {"cart-live": "Cart is live"}
+    }
+  },
+  "notes": {
+    "repo": "example/notes",
+    "ownerLogin": "example-owner",
+    "telegram": {
+      "enabled": true,
+      "appName": "Notes\u0007 <App>",
+      "transport": "direct",
+      "previewUrl": "https://preview.notes.example.org",
+      "kinds": {"status": true, "handoff": true},
+      "quietHours": {"start": "22:00", "end": "07:00", "tz": "Europe/Berlin"}
+    }
+  }
+}

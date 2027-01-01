@@ -1,0 +1,34 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/packages/permissions/13a338d5a0700325/skills/permissions/scripts/permissions.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|mcp__.*[Tt][Ee][Ll][Ee][Gg][Rr][Aa][Mm].*|mcp__.*[Gg][Ii][Tt][Hh][Uu][Bb].*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/packages/templated-responses/94610558ee50adc9/skills/templated-responses/scripts/reply_hook.py\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/packages/templated-responses/94610558ee50adc9/skills/templated-responses/scripts/reply_hook.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

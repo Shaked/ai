@@ -1,0 +1,10 @@
+{
+  "name": "mattpocock-skills",
+  "description": "Chief of Staff and Grill Me, with the skills they use.",
+  "author": {
+    "name": "Matt Pocock",
+    "url": "https://www.aihero.dev"
+  },
+  "skills": "./skills/",
+  "version": "0.0.0+ai-deps.01d4ae6a53e52911"
+}

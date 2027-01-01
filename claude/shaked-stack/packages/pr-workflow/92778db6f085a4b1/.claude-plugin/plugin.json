@@ -1,0 +1,8 @@
+{
+  "name": "pr-workflow",
+  "version": "0.4.0+ai-deps.92778db6f085a4b1",
+  "description": "Branch, commit, pull request and check-reading workflow for agents that change a GitHub repository, with one helper over the GitHub REST API.",
+  "author": {
+    "name": "Shaked"
+  }
+}

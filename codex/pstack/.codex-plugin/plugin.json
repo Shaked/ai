@@ -1,0 +1,9 @@
+{
+  "name": "pstack",
+  "description": "if you want to go fast, go deep first. pstack helps you write less, but higher quality code. rigorous agent workflows you can parallelize with confidence.",
+  "version": "0.15.48+ai-deps.5dec1e23c2fe42f5",
+  "author": {
+    "name": "Lauren Tan"
+  },
+  "skills": "./skills/"
+}

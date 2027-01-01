@@ -1,0 +1,8 @@
+{
+  "name": "task-janitor",
+  "version": "0.2.0+ai-deps.bf76e31953017f1b",
+  "description": "Find done-but-open, duplicate, stale and stuck work in an issue tracker and in Claude Code sessions with read-only scripts, apply only the safe fixes, and print a status board.",
+  "author": {
+    "name": "Shaked"
+  }
+}

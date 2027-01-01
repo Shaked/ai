@@ -1,0 +1,16 @@
+{
+  "message": {
+    "kind": "needs-you",
+    "app": "Example App",
+    "headline": {
+      "text": "A PR needs you",
+      "url": "https://example.com/pull/128#issuecomment-5001"
+    },
+    "needsYou": "choose who can open a shared link: anyone, or only people who signed in"
+  },
+  "send": "sendMessage",
+  "text": {
+    "html": "🙋 <b>Example App</b> · <a href=\"https://example.com/pull/128#issuecomment-5001\">A PR needs you</a>\nNeeds you: choose who can open a shared link: anyone, or only people who signed in",
+    "plain": "🙋 Example App · A PR needs you https://example.com/pull/128#issuecomment-5001\nNeeds you: choose who can open a shared link: anyone, or only people who signed in"
+  }
+}

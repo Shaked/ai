@@ -1,0 +1,4 @@
+{emoji} {app} · {headline}
+{facts}
+
+{links}

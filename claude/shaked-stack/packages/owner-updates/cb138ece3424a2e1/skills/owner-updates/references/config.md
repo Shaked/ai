@@ -1,0 +1,24 @@
+# Config
+
+Section `telegram` of the host's `.claude/stack.json` (or `--config <path>`). Other sections are ignored.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | Off until the owner turns it on. |
+| `tokenEnv` | `TELEGRAM_BOT_TOKEN` | NAME of the variable holding the bot token; must start with `TELEGRAM_`. |
+| `chatEnv` | `TELEGRAM_CHAT_ID` | NAME of the variable holding the chat id; must start with `TELEGRAM_`. |
+| `appName` | repository name | Shown in bold, cut to 40. |
+| `siteUrl`, `previewUrl` | none | https only, no trailing dot (`example.com.` is `ERR:config`); their hosts join the link allowlist. |
+| `transport` | `actions` | `direct` sends and keeps local state for rate and dedupe. `actions` runs in a workflow and reads its runs ([rules.md](rules.md)). |
+| `kinds` | SKILL.md table | Which kinds send. Unset `deploy` follows `status`. |
+| `labels` | `{}` | `needsYou` (default `owner`) and `parked` (default `parked`) label names for `needs_you.py`. |
+| `settleSeconds` | `300` | Wait before the needs-you decision, 0 to 3600. |
+| `quietHours` | none | `{"start": "22:00", "end": "07:00", "tz": "<IANA zone>"}`, times as `HH:MM`; may span midnight. |
+| `quietMode` | incident loud; needs-you, handoff and alert silent; others skip | What happens in quiet hours. |
+| `rate` | `{"perHour": 6, "perItemPerDay": 1}` | See [rules.md](rules.md). |
+| `headlines` | `{}` | Extra status headlines: `{"<key>": "<words>"}`. |
+| `options` | `{"deploy": {"health": true}}` | `health` false hides a deploy's checks. |
+
+Shared top-level keys read here: `repo`, `ownerLogin` and `ownerName` (never sent).
+
+An unknown key in `telegram`, or a key starting with `allow` at any depth, stops the script with `ERR:config <key>`, as does a value of the wrong type.
