@@ -191,7 +191,7 @@ def main():
     parser.add_argument("--check", action="store_true", help="Validate inputs offline")
     parser.add_argument("--openai-model", default="gpt-6-luna")
     parser.add_argument("--anthropic-model", default="sonnet")
-    parser.add_argument("--judge-model", default="gpt-6-sol")
+    parser.add_argument("--judge-model", default="gpt-6.2-sol")
     parser.add_argument("--output", type=Path, default=Path("results.json"))
     args = parser.parse_args()
     try:
