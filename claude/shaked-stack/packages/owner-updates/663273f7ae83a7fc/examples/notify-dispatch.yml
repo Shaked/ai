@@ -1,0 +1,36 @@
+name: notify-dispatch
+run-name: notify ${{ inputs.kind }}:${{ github.repository }}#${{ inputs.item }}:${{ github.run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Message kind
+        required: true
+        type: choice
+        options: [handoff, incident, status, needs-you]
+      item:
+        description: Issue or PR number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  notify:
+    uses: Shaked/ai/.github/workflows/owner-updates-send.yml@owner-updates-v0.3.3
+    with:
+      kind: ${{ inputs.kind }}
+      item: ${{ inputs.item }}
+      ref: owner-updates-v0.3.3
+      owner: ""
+      vault: ""
+      environment: ""
+    secrets:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}

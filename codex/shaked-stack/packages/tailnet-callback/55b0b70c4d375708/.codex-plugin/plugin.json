@@ -1,0 +1,9 @@
+{
+  "name": "tailnet-callback",
+  "version": "0.1.0+ai-deps.55b0b70c4d375708",
+  "description": "Finish a Codex MCP sign-in from one phone over Tailscale when the callback points to the computer\u2019s loopback address.",
+  "author": {
+    "name": "Shaked"
+  },
+  "skills": "./skills/"
+}

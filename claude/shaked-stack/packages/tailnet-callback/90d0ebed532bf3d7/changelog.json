@@ -1,0 +1,10 @@
+{
+  "plugin": "tailnet-callback",
+  "versions": [
+    {
+      "version": "0.1.0",
+      "summary": "Return one phone sign-in to a waiting local CLI over Tailscale.",
+      "hosts": "The optional local helper needs Python 3.10 or later, lsof, ps and a connected Tailscale CLI."
+    }
+  ]
+}

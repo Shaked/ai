@@ -1,9 +1,0 @@
-{
-  "name": "permissions",
-  "version": "0.2.0+ai-deps.e94781987018a640",
-  "description": "Read-only shell commands never prompt the owner. A PreToolUse hook only allows or falls through; it never denies. Active only after setup writes the owner's rules.",
-  "author": {
-    "name": "Shaked"
-  },
-  "skills": "./skills/"
-}

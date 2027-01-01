@@ -1,0 +1,13 @@
+{
+  "name": "shaked-stack",
+  "version": "0.14.0+ai-deps.16cf5cb2761d3380",
+  "description": "Set up the shaked-stack bundle in a host repository: configs, labels, Telegram, model rule, session settings. Use when the owner asks to set up, check, audit or change the stack or its model roles.",
+  "author": {
+    "name": "Shaked"
+  },
+  "dependencies": [
+    "templated-responses",
+    "observability",
+    "artifact-style"
+  ]
+}

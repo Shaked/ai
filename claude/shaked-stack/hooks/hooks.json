@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/packages/permissions/13a338d5a0700325/skills/permissions/scripts/permissions.py\""
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/packages/permissions/84982462b5af1f6b/skills/permissions/scripts/permissions.py\""
           }
         ]
       },
@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/packages/templated-responses/94610558ee50adc9/skills/templated-responses/scripts/reply_hook.py\""
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/packages/templated-responses/3db9805bdaddd3e9/skills/templated-responses/scripts/reply_hook.py\""
           }
         ]
       }
@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/packages/templated-responses/94610558ee50adc9/skills/templated-responses/scripts/reply_hook.py\""
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/packages/templated-responses/3db9805bdaddd3e9/skills/templated-responses/scripts/reply_hook.py\""
           }
         ]
       }

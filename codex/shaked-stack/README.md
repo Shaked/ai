@@ -5,10 +5,12 @@ Shaked's whole stack in one plugin: every plugin from Shaked/ai and ai-deps exce
 Built by scripts/stack-bundle.py in Shaked/ai-deps. Each bundled plugin keeps its own folder, files and license under packages/.
 
 - ai-cleanup
+- artifact-style
 - code-for-capabilities
 - contract-tests
 - feature-flags
 - humanizer
+- layers
 - mattpocock-skills
 - metrics
 - observability
@@ -16,6 +18,7 @@ Built by scripts/stack-bundle.py in Shaked/ai-deps. Each bundled plugin keeps it
 - permissions
 - pr-workflow
 - shaked-stack
+- tailnet-callback
 - tailnet-publish
 - task-janitor
 - templated-responses

@@ -1,0 +1,23 @@
+name: notify-labels
+run-name: notify needs-you:${{ github.repository }}#${{ github.event.issue.number || github.event.pull_request.number }}:${{ github.run_id }}
+
+on:
+  issues:
+    types: [labeled]
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: write
+
+jobs:
+  notify:
+    uses: Shaked/ai/.github/workflows/owner-updates-needs-you.yml@owner-updates-v0.3.3
+    with:
+      ref: owner-updates-v0.3.3
+      label: owner
+      owner: ""
+      relay: notify-dispatch.yml

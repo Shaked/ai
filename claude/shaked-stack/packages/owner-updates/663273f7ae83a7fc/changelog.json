@@ -1,0 +1,40 @@
+{
+  "plugin": "owner-updates",
+  "versions": [
+    {
+      "version": "0.2.0",
+      "summary": "Changelog starts at this version.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.2.1",
+      "summary": "A Telegram photo that times out or hits a network error is sent once more as text, the same text as the existing photo fallback. A text send that times out is still tried once.",
+      "hosts": "actions transport: once the tag owner-updates-v0.2.1 exists, change the uses: and ref: tag in .github/workflows/notify-labels.yml and notify-dispatch.yml from owner-updates-v0.2.0 to owner-updates-v0.2.1; direct transport: nothing to do"
+    },
+    {
+      "version": "0.2.2",
+      "summary": "The two reusable workflows take the runner as an input, runs-on, a JSON list of labels. The default is GitHub's Ubuntu runner, as before.",
+      "hosts": "actions transport: once the tag owner-updates-v0.2.2 exists, change the uses: and ref: tag in .github/workflows/notify-labels.yml and notify-dispatch.yml to owner-updates-v0.2.2. A private repository with its own runners may add runs-on under with:, as a JSON list of its runner labels. A public repository must not. direct transport: nothing to do"
+    },
+    {
+      "version": "0.3.0",
+      "summary": "The sending workflow can read the two Telegram values from a 1Password vault when it runs, on the default branch only, so no repository stores a copy. The label workflow holds no secret and sends nothing: it starts the by-hand workflow on the default branch with the kind needs-you.",
+      "hosts": "actions transport: once the tag owner-updates-v0.3.0 exists, copy both example workflows again. notify-dispatch.yml gains the kind needs-you, and may name vault, environment and the secret OP_SERVICE_ACCOUNT_TOKEN. notify-labels.yml needs actions: write, passes relay and no secret. direct transport: nothing to do"
+    },
+    {
+      "version": "0.3.1",
+      "summary": "A caller may pin the two reusable workflows by full commit instead of by tag: ref takes either. A tag can be moved, a commit cannot.",
+      "hosts": "actions transport: optional. To pin by commit, put the commit of the tag owner-updates-v0.3.1 after the @ on the uses: line and in ref:, with the tag in a comment. direct transport: nothing to do"
+    },
+    {
+      "version": "0.3.2",
+      "summary": "needs_you.py --handoff: the Telegram line of a handoff comment without an opener is its first line after the dispatcher prefix and after 'What you need to do' with its numbered steps, no longer the prefix itself. Older comments that open with 'Nothing needed from you.' are read as before.",
+      "hosts": "nothing to do"
+    },
+    {
+      "version": "0.3.3",
+      "summary": "Recognize a single OWNER ASK line posted by the configured owner without requiring a client-specific footer. Existing checks for owner-only decisions, replies and repeated labels still apply.",
+      "hosts": "Pin the commit of owner-updates-v0.3.3 in uses and ref for both notification workflows to use this format."
+    }
+  ]
+}

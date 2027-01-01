@@ -1,0 +1,9 @@
+{
+  "name": "feature-flags",
+  "version": "0.1.0+ai-deps.9706d749cb326f0d",
+  "description": "Multi-value feature flags.",
+  "skills": "./skills/",
+  "author": {
+    "name": "Shaked"
+  }
+}

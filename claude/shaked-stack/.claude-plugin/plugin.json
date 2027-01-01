@@ -1,30 +1,33 @@
 {
   "name": "shaked-stack",
-  "version": "0.12.0+ai-deps.42a5e0f67cf8fb4f",
+  "version": "0.14.0+ai-deps.afc7db8f7822966b",
   "description": "Shaked's whole stack in one plugin: every plugin from Shaked/ai and ai-deps except pstack, at the versions ai-deps pins.",
   "author": {
     "name": "Shaked"
   },
   "skills": [
-    "./packages/ai-cleanup/db703e758cd832f3/skills/",
-    "./packages/code-for-capabilities/c5f88c3406b4f49f/skills/",
-    "./packages/contract-tests/676aa71da88408af/skills/",
-    "./packages/feature-flags/d90d11af6ed5c1a5/skills/",
-    "./packages/metrics/811d7e7764fd94b6/skills/",
-    "./packages/observability/111218e2790970b8/skills/",
-    "./packages/owner-updates/cb138ece3424a2e1/skills/",
-    "./packages/permissions/13a338d5a0700325/skills/",
-    "./packages/pr-workflow/92778db6f085a4b1/skills/",
-    "./packages/shaked-stack/829b75a914071d9c/skills/",
-    "./packages/tailnet-publish/3ae797c596a501e3/skills/",
-    "./packages/task-janitor/bf76e31953017f1b/skills/",
-    "./packages/templated-responses/94610558ee50adc9/skills/",
+    "./packages/ai-cleanup/2bb42698fe4f51a2/skills/",
+    "./packages/artifact-style/9001b1890a613d4a/skills/",
+    "./packages/code-for-capabilities/279b980145326d87/skills/",
+    "./packages/contract-tests/ec6243c859291983/skills/",
+    "./packages/feature-flags/8f2b0c50370bc60b/skills/",
+    "./packages/layers/04f0e3bd82a5d94e/skills/",
+    "./packages/metrics/3d72baddb1385099/skills/",
+    "./packages/observability/f8eae9d28aede62d/skills/",
+    "./packages/owner-updates/663273f7ae83a7fc/skills/",
+    "./packages/permissions/84982462b5af1f6b/skills/",
+    "./packages/pr-workflow/872300728ab2a2ea/skills/",
+    "./packages/shaked-stack/16cf5cb2761d3380/skills/",
+    "./packages/tailnet-callback/90d0ebed532bf3d7/skills/",
+    "./packages/tailnet-publish/36c9a1b8dd206317/skills/",
+    "./packages/task-janitor/2eb0fdadbb881fee/skills/",
+    "./packages/templated-responses/3db9805bdaddd3e9/skills/",
     "./packages/mattpocock-skills/fc9542315e44f228/skills/",
     "./packages/humanizer/a554c7b140ac46a1/skills/"
   ],
   "commands": [
-    "./packages/code-for-capabilities/c5f88c3406b4f49f/commands/",
-    "./packages/task-janitor/bf76e31953017f1b/commands/"
+    "./packages/code-for-capabilities/279b980145326d87/commands/",
+    "./packages/task-janitor/2eb0fdadbb881fee/commands/"
   ],
   "dependencies": [
     "pstack"

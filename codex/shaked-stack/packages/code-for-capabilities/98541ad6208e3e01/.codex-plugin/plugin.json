@@ -1,0 +1,9 @@
+{
+  "name": "code-for-capabilities",
+  "version": "0.1.0+ai-deps.98541ad6208e3e01",
+  "description": "Write and review shared code, templates, and policies that vary by deployment.",
+  "skills": "./skills/",
+  "author": {
+    "name": "Shaked"
+  }
+}

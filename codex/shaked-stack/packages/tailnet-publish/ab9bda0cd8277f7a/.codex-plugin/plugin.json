@@ -1,0 +1,9 @@
+{
+  "name": "tailnet-publish",
+  "version": "0.2.0+ai-deps.ab9bda0cd8277f7a",
+  "description": "Publish HTML or Markdown documents to your private tailnet through Tailscale Serve, one route per document. Does not enable public hosting.",
+  "author": {
+    "name": "Shaked"
+  },
+  "skills": "./skills/"
+}

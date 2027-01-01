@@ -1,8 +1,0 @@
-{
-  "name": "owner-updates",
-  "version": "0.3.1+ai-deps.cb138ece3424a2e1",
-  "description": "Send one short Telegram message about a repository: deploy, preview, needs-you, handoff, incident, alert or status. Config in .claude/stack.json, dry run, quiet hours, rate limits and dedupe, with the token read only by the script.",
-  "author": {
-    "name": "Shaked"
-  }
-}

@@ -1,0 +1,8 @@
+{
+  "name": "templated-responses",
+  "version": "0.2.0+ai-deps.3db9805bdaddd3e9",
+  "description": "Owner replies: answer first in plain prose, steps only when the owner must act, details behind a link.",
+  "author": {
+    "name": "Shaked"
+  }
+}
