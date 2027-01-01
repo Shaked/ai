@@ -15,6 +15,11 @@
       "version": "0.3.0",
       "summary": "A published page gets the host's own navigation, when the host serves one at /nav.js.",
       "hosts": "Publish a document again to add the navigation to it."
+    },
+    {
+      "version": "0.4.0",
+      "summary": "A Markdown page is light purple by default, and dark when the host's navigation sets data-theme to dark. It no longer follows the device.",
+      "hosts": "Publish a Markdown document again to give it the new colors."
     }
   ]
 }
