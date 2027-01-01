@@ -10,7 +10,7 @@ Everything at once, for each of Claude Code, Codex and Grok Build on the machine
 curl -fsSL https://raw.githubusercontent.com/Shaked/ai/main/install.sh | sh
 ```
 
-In Claude Code, `shaked-stack` alone brings every other plugin here but `dispatcher-board`, and `pstack`, `mattpocock-skills` and `humanizer`. The marketplace takes those three from their own repositories at a pinned commit, and copies nothing. To follow new versions, turn on auto-update for `shaked-plugins` in `/plugin`. The installer leaves a tool alone when it already has `shaked-stack` from another marketplace, so nothing installs twice. The Grok Build step is untested.
+In Claude Code, `shaked-stack` alone brings every other plugin here but `dispatcher-board`, and `pstack`, `mattpocock-skills` and `humanizer`. The marketplace takes those three from their own repositories at a pinned commit, and copies nothing. To follow new versions, turn on auto-update for `shaked-plugins` in `/plugin`. The installer reads its list from the marketplace, so a plugin that reaches `main` here is installed by its next run. It leaves a tool alone when it already has `shaked-stack` from another marketplace, so nothing installs twice. The Grok Build step is untested.
 
 Or add the marketplace once and install one plugin by the name in the table.
 
