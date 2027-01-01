@@ -106,8 +106,7 @@ def with_navigation(args, host, ip, page):
     line = b'<script src="/nav.js" defer></script>'
     if b'tailnet-nav' not in script or line in page:
         return page
-    title = re.search(rb'</title>', page, re.IGNORECASE)
-    return page[:title.end()] + line + page[title.end():] if title else page + line
+    return page + line  # at the end, because any other place can be inside a script or a drawing of the page
 
 
 def ensure_server(args, root):

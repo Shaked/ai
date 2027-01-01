@@ -100,17 +100,27 @@ class PublishingTests(unittest.TestCase):
         line = '<script src="/nav.js" defer></script>'
         page = self.html.read_text()
         for nav, expected in ((None, page), (b'another script', page),
-                              (b'"tailnet-nav"', page.replace('</title>', '</title>' + line))):
+                              (b'"tailnet-nav"', page + line)):
             with self.subTest(nav=nav):
                 self.nav = nav
                 self.perform()
                 self.assertEqual(self.published(), expected)
-        for source in ('<p>no title', f'<title>Own</title>{line}'):
+        for source in ('<script>let t = "<title>P</title>"</script>', f'<title>Own</title>{line}'):
             with self.subTest(source=source):
                 self.html.write_text(source)
                 self.perform()
-                self.assertEqual(self.published().count(line), 1)
+                self.assertEqual(self.published(), source if line in source else source + line)
         self.assertEqual(self.html.read_text(), source)
+
+    def test_markdown_controls_stay_below_the_navigation(self):
+        source = self.root / 'notes.md'
+        source.write_text('# Test')
+        self.args.html = str(source)
+        self.nav = b'"tailnet-nav"'
+        self.perform()
+        self.assertTrue(self.published().endswith('<script src="/nav.js" defer></script>'))
+        self.assertEqual(self.published().count('top:calc(var(--tailnet-nav,0px)'), 2)
+        self.assertIn('inset:var(--tailnet-nav,0px) 0 0', self.published())
 
     def test_collision_refused_without_mutation(self):
         self.config['Web'][self.host + ':443']['Handlers'][self.route] = {'Proxy': 'http://other'}
