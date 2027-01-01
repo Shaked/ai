@@ -6,6 +6,16 @@ recording of [the interactive page](page/index.html).
 
 <img src="page/layers-light.gif" width="920" alt="Animation: layer 0 fills step by step as one lane of fakes. Each later layer starts beside it with one more real part and is compared with the lane on its left. Three workflows grow side by side, and at the end every lane matches.">
 
+| In the animation | Meaning |
+| --- | --- |
+| Dashed empty circle | A fake part, such as a folder on disk in place of the bucket. |
+| Filled purple circle | A real part. |
+| Filled purple circle with a ring | The part that became real in this layer. |
+| Green `=` | The step gave the same result as in the lane on its left. |
+| Red `≠` | The step gave a different result. The caption says which of the three causes it was. |
+| `5/5` | The number of cases whose output matches their `.out` file. |
+| Faded lane | The plan changed, so the lane is out of date until it runs again. |
+
 ## A plan stops before the details
 
 A plan says what to build. A design says which parts do the work. Team rules say how to write the code. All three
@@ -56,6 +66,19 @@ plan first. Then it moves through every lane, one lane at a time, in both workfl
 changed plan.
 
 <img src="page/layers-changes-light.gif" width="920" alt="Animation: a strip above the lanes shows the plan as a chain of steps. Layer 2 shows that the Verify step is not needed: it is crossed out in the plan and in every lane, and the lanes run again without it. In workflow 2, the real table shows that a part is missing: a Queue part appears in the plan and as a gap in all seven lanes. The gap fills lane by lane with a fake queue, and a later layer makes the queue real. A third workflow starts from plan v3, and at the end all ten lanes match.">
+
+The second animation uses the same marks, and five more:
+
+| In the animation | Meaning |
+| --- | --- |
+| Strip of boxes at the top | The plan, as a chain of steps, with its version. |
+| Outlined square | A step of our own code. It has no fake. |
+| Red `×` on a square | A step that is not needed. It leaves each lane when the lane runs again. |
+| Dashed orange square with `+` | A gap. The plan has a new part, and this lane has not run it yet. |
+| Orange ring around a circle | The real part that showed the problem. |
+
+The gap does not stay a square. It first becomes a dashed circle, because the new part starts as a fake. A later
+layer makes it real, and from then on it is a filled purple circle.
 
 ## The same cases compare implementations side by side
 

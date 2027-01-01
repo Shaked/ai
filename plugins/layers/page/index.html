@@ -101,6 +101,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .dot.fake { border: 2px dashed var(--border); }
 .dot.real { background: var(--action); }
 .dot.own { border: 2px solid var(--text); border-radius: 5px; }
+.dot.crossed { position: relative; border: 2px solid var(--text); border-radius: 5px; opacity: 0.6; }
+.dot.crossed::after { content: "×"; position: absolute; inset: -8px; display: flex; align-items: center; justify-content: center; color: var(--error); font: 700 26px/1 var(--mono); }
+.dot.gap { border: 2px dashed var(--warning); border-radius: 5px; color: var(--warning); font: 700 12px/14px var(--mono); font-style: normal; text-align: center; }
+.dot.found { outline: 2px solid var(--warning); outline-offset: 3px; margin: 0 4px; }
 .dot.fresh { background: var(--action); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--action); margin: 0 3px; }
 .sym { font-family: var(--mono); font-weight: 700; font-size: 15px; }
 .sym.same { color: var(--success); }
@@ -212,7 +216,6 @@ a { color: var(--action); }
     <span><i class="dot fake"></i>fake part</span>
     <span><i class="dot real"></i>real part</span>
     <span><i class="dot fresh"></i>made real in this layer</span>
-    <span><i class="dot own"></i>a step of our own code</span>
     <span><b class="sym same">=</b>same as the lane on the left</span>
     <span><b class="sym diff">≠</b>differs</span>
     <span><b class="sym same">5/5</b>cases that match their <code>.out</code> file</span>
@@ -232,6 +235,13 @@ a { color: var(--action); }
     <button type="button" id="back2">Back</button>
     <button type="button" id="next2">Next</button>
     <label class="scrub"><input type="range" id="scrub2" min="0" value="0" step="1" aria-label="Position in the second build"><span id="count2"></span></label>
+  </div>
+
+  <div class="legend" aria-label="Legend of the second animation">
+    <span><i class="dot own"></i>a step of our own code</span>
+    <span><i class="dot crossed"></i>a step that is not needed</span>
+    <span><i class="dot gap">+</i>a gap: the plan has the part, the lane has not run it yet</span>
+    <span><i class="dot fake found"></i>the part that showed the problem</span>
   </div>
 
   <div class="board" id="board2"><div class="plan" id="plan2" aria-live="polite"></div><div class="grid" id="grid2"></div></div>
