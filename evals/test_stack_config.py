@@ -1343,14 +1343,30 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.14.0")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.14.0")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.15.0")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.15.0")
 
-    def test_claude_dependencies_are_the_required_members(self):
+    def test_claude_dependencies_are_the_whole_marketplace(self):
+        """One install brings everything: every marketplace plugin but the dispatcher, required members included."""
+        listed = [p["name"] for p in json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())["plugins"]]
+        dependencies = self.manifest(".claude-plugin")["dependencies"]
+        self.assertEqual(dependencies, [n for n in listed if n not in ("shaked-stack", "dispatcher-board")])
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]
-        required = [m["name"] for m in members if m["required"]]
-        self.assertEqual(self.manifest(".claude-plugin")["dependencies"], required)
-        self.assertEqual(sorted(required), ["artifact-style", "observability", "templated-responses"])
+        required = sorted(m["name"] for m in members if m["required"])
+        self.assertEqual(required, ["artifact-style", "observability", "templated-responses"])
+        self.assertLessEqual(set(required), set(dependencies))
+
+    def test_installer_names_the_stack_and_every_dependency(self):
+        line = next(l for l in (ROOT / "install.sh").read_text().splitlines() if l.startswith("OTHERS="))
+        self.assertEqual(line[len('OTHERS="'):-1].split(), self.manifest(".claude-plugin")["dependencies"])
+
+    def test_outside_plugins_come_from_their_own_repositories_at_a_pinned_commit(self):
+        for path in (".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json"):
+            entries = {p["name"]: p for p in json.loads((ROOT / path).read_text())["plugins"]}
+            for name in ("pstack", "mattpocock-skills", "humanizer"):
+                source = entries[name]["source"]
+                self.assertRegex(source["sha"], "^[0-9a-f]{40}$", (path, name))
+                self.assertFalse((ROOT / "plugins" / name).exists(), name)
 
     def test_codex_manifest_has_no_dependency_key(self):
         self.assertNotIn("dependencies", self.manifest(".codex-plugin"))

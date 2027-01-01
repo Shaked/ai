@@ -44,10 +44,15 @@ def load_suites(root=ROOT):
     paths = [(plugin.name, f"./{plugin.relative_to(root).as_posix()}") for plugin in plugins]
     claude = read_json(root / ".claude-plugin/marketplace.json")
     codex = read_json(root / ".agents/plugins/marketplace.json")
-    if sorted((entry["name"], entry["source"]) for entry in claude["plugins"]) != paths:
+    local = {"claude": lambda e: isinstance(e["source"], str), "codex": lambda e: e["source"]["source"] == "local"}
+    if sorted((e["name"], e["source"]) for e in claude["plugins"] if local["claude"](e)) != paths:
         raise ValueError("Claude marketplace must list each plugin exactly once")
-    if sorted((entry["name"], entry["source"]["path"]) for entry in codex["plugins"]) != paths:
+    if sorted((e["name"], e["source"]["path"]) for e in codex["plugins"] if local["codex"](e)) != paths:
         raise ValueError("Codex marketplace must list each plugin exactly once")
+    outside = [sorted((e["name"], e["source"].get("sha", "")) for e in market["plugins"] if not local[host](e))
+               for host, market in (("claude", claude), ("codex", codex))]
+    if outside[0] != outside[1] or not all(len(sha) == 40 for _, sha in outside[0]):
+        raise ValueError("Both marketplaces must list the same outside plugins, each at a full commit")
 
     suites = {}
     evals = root / "evals"
