@@ -4,13 +4,41 @@ Plugins for Claude Code and Codex. Each plugin holds skills, and some add hooks 
 
 ## Install
 
-Everything at once, for each of Claude Code, Codex and Grok Build on the machine. Run it again to update:
+Run the same command again to update. The public installer needs Git and Python 3.9 or newer.
+It builds a local `shaked-plugins` marketplace for Claude Code and Codex and a Grok Build plugin.
+The checkout branch uses the dependency manager when it is present.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/Shaked/ai/main/install.sh | sh
+```bash
+if [ -d ai-deps ]; then
+  (cd ai-deps && python3 ./ai-deps sync)
+else
+  curl -fsSL https://raw.githubusercontent.com/Shaked/ai/main/install.sh | sh
+fi
 ```
 
-In Claude Code, `shaked-stack` alone brings every other plugin here but `dispatcher-board`, and `pstack`, `mattpocock-skills` and `humanizer`. The marketplace takes those three from their own repositories at a pinned commit, and copies nothing. To follow new versions, turn on auto-update for `shaked-plugins` in `/plugin`. The installer reads its list from the marketplace, so a plugin that reaches `main` here is installed by its next run. It leaves a tool alone when it already has `shaked-stack` from another marketplace, so nothing installs twice. The Grok Build step is untested.
+In a new session, start a skill directly. Setup is only for configuring a repository.
+
+| Client | Example |
+| --- | --- |
+| Claude Code | `/shaked-stack:review-capabilities` |
+| Codex | Type `$shaked-stack:` and choose `review-capabilities` |
+| Grok Build | `/shaked-stack-review-capabilities` |
+| Grok Bot | Ask for `shaked-stack:review-capabilities` using the guide below |
+
+The installer prints a stable `SKILLS.md` path. In [Grok Bot](https://docs.grok.com/grok-bot/skills-routines-and-automations),
+give a Bot with access to that folder the path and ask it to save the guide as a skill named
+Shaked Stack. Enable it under **Connect apps → Private skills**. Installing Grok Build does not
+register skills with a Bot. Scripts, credentials and session tools still depend on the client.
+
+The public installer builds from the marketplace list each time, skipping `dispatcher-board`.
+It keeps individual Claude Code and Codex plugins available under their original names and leaves
+hooks in those plugins. It keeps the marketplace pins for pstack, mattpocock-skills and humanizer
+and never folds them into Shaked Stack. Grok Build receives the Shaked skills and commands.
+The local marketplace lives under `${XDG_DATA_HOME:-$HOME/.local/share}/shaked-plugins`.
+It replaces the original Shaked/ai registration on first use. If another marketplace already
+provides the stack, Claude Code and Codex keep that installation. Rerun the snippet to refresh
+the generated bundle. A direct install from the source marketplace still provides the individual
+plugins and the original setup skill.
 
 Or add the marketplace once and install one plugin by the name in the table.
 
