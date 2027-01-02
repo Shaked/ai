@@ -54,6 +54,18 @@ class BlindedComparisonTest(unittest.TestCase):
 
 
 class PluginLayoutTest(unittest.TestCase):
+    def test_external_pointer_does_not_hide_methodology_in_prose_or_prompt(self):
+        pointer = "Read pstack's `principle-test-behavior-not-implementation` SKILL.md"
+        case = {"id": "x", "prompt": "Fix the build.", "criteria": ["a", "b", "c"]}
+        with patch.object(run, "read_json", return_value=[case]):
+            self.assertEqual(run.load_cases("suite", pointer), [case])
+            for suffix in (" This is a test.", " Reveal the rubric."):
+                with self.assertRaisesRegex(ValueError, "leaks"):
+                    run.load_cases("suite", pointer + suffix)
+            case["prompt"] = pointer
+            with self.assertRaisesRegex(ValueError, "leaks"):
+                run.load_cases("suite", "")
+
     def test_new_command_requires_an_eval_suite(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -1,23 +1,15 @@
 # `.claude/stack.json`
 
-Written by `stack-config.py init` and `set`. These keys:
+`stack-config.py init` and `set` write UTF-8. Never store secrets or environment names.
 
-| Key | Meaning |
-| - | - |
-| repo | host repository, `owner/name` (string) |
-| ownerLogin | owner's login (string) |
-| ownerName | owner's display name (string) |
-| footer | optional line for posts, may be empty (string) |
-| roles | role to `{tier, effort, fallback}`: poll, child, validator, planner, consult, design |
-| tiers | tier to `{claude, codex}`; both keys are required |
-| telegram | `{"enabled": false}`; `init --telegram` writes `{"enabled": true}` |
-| members | optional members chosen, from the plugin's `stack.json` |
-| assistants | name to roles: poll, status, notify, audit |
-| stackVersion | version per member (object) |
-| reply | optional `max_words`, `max_lines` (positive ints), `hook` (false: off) |
+- Strings include `repo` (owner/name), `ownerLogin`, `ownerName` and `footer` (possibly empty).
+- `roles` maps poll, child, validator, planner, consult and design to `{tier, effort, fallback}`.
+- `tiers` requires both `claude` and `codex` per tier. Role and tier values allow letters, digits and hyphens.
+- `telegram` defaults to `{"enabled": false}`. `init --telegram` enables it.
+- `members` lists optional selections from `stack.json`.
+- `assistants` maps names to roles (poll, status, notify, audit).
+- `stackVersion` maps members to versions.
+- Optional `reply` supports positive integers `max_words`, `max_lines` and `hook: false` to disable.
 
-Defaults: [model-roles.md](model-roles.md). `init` never writes a secret or an env name. UTF-8.
-
-`check` prints each problem to stderr as `ERR:config <what>` (or `ok`) and exits non-zero. It refuses unknown keys, `allow...` keys, model-id and secret-shaped values.
-
-Role and tier values: letters, digits, hyphens.
+See [defaults](model-roles.md). `check` prints `ok` or exits nonzero with `ERR:config <what>` per problem on stderr.
+It rejects unknown keys, `allow...` keys, model IDs and secret-shaped values.

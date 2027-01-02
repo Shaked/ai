@@ -1,20 +1,36 @@
 # Shaked Stack
 
-[Shaked Stack](../../plugins/shaked-stack/skills/setup/SKILL.md) is a bundle with a `setup` skill. It lists the member plugins, writes the stack and board configs, labels, the role-to-model rule, `.claude/settings.json` and, for a deployed app, the observability page in the host repository, and does nothing until the owner asks. `setup audit` reports the owner's repeats, blocked children and pointless prompts, read-only. Required members: `templated-responses`, `observability` and `artifact-style`.
+[Shaked Stack](../../plugins/shaked-stack/skills/setup/SKILL.md) is a bundle with a `setup` skill. It lists the member plugins, writes the stack and board configs, labels, the role-to-model rule, `.claude/settings.json` and, for a deployed app, the observability page in the host repository, and does nothing until the owner asks. `setup audit` reports the owner's repeats, blocked children and pointless prompts, read-only. Every host needs `templated-responses`, `observability`, `artifact-style` and `layers`.
 
-**Claude Code**
+Use the [stack installer](../../README.md#install) for the bundled skills. The source marketplace also offers individual plugins.
 
-```sh
-claude plugin marketplace add Shaked/ai
-claude plugin install shaked-stack@shaked-plugins
-```
+## How skills work together
 
-**Codex**
+Describe the work in one prompt. Claude Code and Codex use the installed skill descriptions to decide which instructions to read.
+The choice depends on the model and the session. Name a skill when you want to request it explicitly.
+Neither runtime needs a new rule in `AGENTS.md` or `CLAUDE.md`.
 
-```sh
-codex plugin marketplace add Shaked/ai
-codex plugin add shaked-stack@shaked-plugins
-```
+| Example request | Entry point | Skills it uses |
+| --- | --- | --- |
+| Clean up this README. Cut the slogans. | [clean-docs](../../plugins/shaked-stack/skills/clean-docs/SKILL.md) | pstack’s `technical-writing` handles structure and calls for `unslop` to remove filler. Humanizer checks the voice. All three inform one edit. |
+| Review the preview tests for brittle assertions. | [useful-tests](../../plugins/layers/skills/useful-tests/SKILL.md) | Always read pstack’s `principle-test-behavior-not-implementation`. After edits, apply `principle-prove-it-works`. Explicit TDD also uses Matt Pocock’s `tdd`. |
+| Clean up the README and preview tests. | [ai-cleanup](ai-cleanup.md) | Apply both groups within the requested scope. The cleanup skill also coordinates broader repository work on request. |
+| Run the same cases against two implementations. | `shaked-stack:side-by-side` | Use `useful-tests` to choose observations. Keep promised outcomes in `.out`. |
+| Check what happens when the client saves a draft. | `contract-tests` or `closed-loop` | Both use the same assertion guidance for their client or user paths. |
+
+For example, a version bump can leave the preview working. A browser check should catch a broken link.
+If the About page promises the installed version, verify its label against the release manifest.
+A review reports findings. A request to change tests includes verification.
+
+### Check discovery
+
+1. Refresh the installed plugins. Claude Code installs the stack dependencies together. On Codex use the installer or ai-deps for member plugins and external skills.
+2. For an existing host, `setup update` previews changes. It moves `layers` from optional to required.
+   Codex leaves Claude settings alone. A shared host may need a separate Claude update.
+3. Run `setup check` in a fresh session. Confirm `shaked-stack:clean-docs`, `shaked-stack:useful-tests` and `shaked-stack:ai-cleanup` appear.
+   Individual installs expose `layers:useful-tests` and `ai-cleanup:ai-cleanup` instead. Keep local cleanup workflows and schedules.
+4. Check external dependencies with `requires`. Some pstack skills disable automatic selection.
+   The entry points instruct the agent to read those installed skills directly.
 
 ## GitHub notifications
 

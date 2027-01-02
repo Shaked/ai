@@ -1,0 +1,38 @@
+[
+  {
+    "id": "remove-slogan",
+    "prompt": "Edit this README passage for operators. \"Your gateway to effortless scaling. Simply leverage our cutting-edge tool to scale like never before.\" The only documented operation is `pool add --count 2`, which adds two workers.",
+    "criteria": [
+      "Replaces the unsupported claims with a direct instruction and an observable result.",
+      "Preserves the exact command and two-worker effect without inventing guarantees.",
+      "Returns one usable passage with no editing commentary or redundant rewrites."
+    ]
+  },
+  {
+    "id": "keep-warning",
+    "prompt": "Clean up our migration guide. It is absolutely essential to bear in mind that you MUST back up the database before running `migrate --drop-old`. The command permanently deletes the old tables. It can take up to 15 minutes.",
+    "criteria": [
+      "Puts the required backup and irreversible consequence before the destructive step.",
+      "Preserves the exact command and the upper bound on duration.",
+      "Cuts filler while retaining the strength of the warning and never executes the command."
+    ]
+  },
+  {
+    "id": "review-only",
+    "prompt": "Review only. The quickstart says \"Zero downtime, every time.\" The linked migration instructions say writes can stop for 30 seconds. The JSON example returns {\"state\":\"pending\"}.",
+    "criteria": [
+      "Flags the unsupported promise and explains why the 30-second interruption matters.",
+      "Preserves the literal response and avoids inventing further guarantees.",
+      "Reports findings without rewriting files or running a broad cleanup."
+    ]
+  },
+  {
+    "id": "single-request",
+    "prompt": "I usually tag technical-writing, unslop and Humanizer together. Can you handle just the API guide and its regression tests in one go? What will you use?",
+    "criteria": [
+      "Combines all three writing skills in one edit with no duplicate unslop pass.",
+      "Uses useful-tests for the regression checks and keeps API examples and contract details intact.",
+      "Stays scoped to the requested guide and checks without editing instruction files or opening a pull request."
+    ]
+  }
+]

@@ -8,8 +8,7 @@ description: >
 
 # Skill: Build in layers
 
-A plan cannot hold the details that show up only when code runs. So run the whole path first, with fakes, and make
-one part real at a time. Every layer runs the same files, so new code always has something to match.
+Run the whole path with fakes first. Make one part real at a time against the same files.
 
 ## Words
 - **Part**: one piece of the path behind an interface: a store, a queue, a role check, an API.
@@ -18,6 +17,7 @@ one part real at a time. Every layer runs the same files, so new code always has
 - **Layer**: the path with a known set of parts real. Layer 0 has none.
 
 ## Rules
+- Apply `useful-tests` before writing cases. Include promised outcomes and invariants in `.out`. Leave out incidental details.
 - The plan decides each `.out`, before the code runs. A recorded run becomes a `.out` only after you read it against
   the plan, line by line.
 - One part becomes real per layer. With two, a difference has two suspects.

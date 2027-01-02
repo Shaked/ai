@@ -4,10 +4,9 @@
 python3 -I '<skill dir>/scripts/stack-config.py' init --repo '<repo>' --owner-login '<login>' --owner-name '<name>'
 ```
 
-Then, in the host checkout: `python3 -I '<skill dir>/scripts/stack-config.py' session`. It writes `.claude/settings.json` (stack, SessionStart hook), `scripts/cloud-plugins.sh` if missing, and `.claude/worktrees/` in `.gitignore`. Codex: add `--runtime codex`; it writes only `.gitignore`.
-
 Then `set 'members.<name>' on` per chosen optional member (a board needs `dispatcher-board`), `set 'assistants.<name>' '<roles>'` per assistant ([edit.md](edit.md)).
 
-Add `--telegram` only on a yes. An existing file is never overwritten; the script prints the missing keys. Keys: [config.md](config.md).
+Run `session` from the host after selections. Claude writes `.claude/settings.json` (plugins, SessionStart), missing `scripts/cloud-plugins.sh` and ignores `.claude/worktrees/`. With `--runtime codex` only `.gitignore` changes.
+
+`init --telegram` needs consent. Existing [config](config.md) reports missing keys without overwriting.
 Write a `'` inside a value as `'\''`.
-Host `AGENTS.md`: its first line is "Requires the stack and its required skills."

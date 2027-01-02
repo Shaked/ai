@@ -8,10 +8,10 @@ description: >
 
 # Skill: Close the loop from one end to the other
 
-A feature is done when a check has gone the way its user goes, and what the user reads agrees with what the system
-answered. A loop is covered by a **stand-in run**, by a **real run**, or it is **not verified**.
+Follow the user's path and verify the result against the system's answer. Report **stand-in run**, **real run** or **not verified**.
 
 ## Rules
+- Use `shaked-stack:useful-tests` (standalone `layers:useful-tests`) when available. Check the actual interaction and its outcome. Verify the intended path ran.
 - No person in the loop. A step that needs the owner to look is a missing check.
 - Never report "works" for a path that no check walked. Say which of the three covered it.
 - The owner finds a bug by hand: first add the check that fails on it, then fix it.

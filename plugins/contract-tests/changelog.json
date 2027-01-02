@@ -10,6 +10,11 @@
       "version": "0.2.0",
       "summary": "New skill closed-loop: a check that goes the way the user goes and compares what the user reads with what the system answered, with a stand-in run on every pull request and a real run on main.",
       "hosts": "Add docs/operations/closed-loop.md: one row per feature with the columns Stand-in, Real and Not verified."
+    },
+    {
+      "version": "0.2.1",
+      "summary": "Use useful-tests when available to check client contracts, side effects and whether each case exercises the intended path.",
+      "hosts": "nothing to do"
     }
   ]
 }

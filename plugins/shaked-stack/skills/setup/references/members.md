@@ -1,10 +1,11 @@
 # Members
 
 Read `<skill dir>/../../stack.json`. List members as installed ([check.md](check.md)), missing or optional.
-Print the install lines for this runtime; install nothing yourself.
+Print runtime commands. Install nothing.
 Claude Code `claude plugin marketplace add Shaked/ai`, then `claude plugin install <name>@shaked-plugins`; Codex `codex plugin marketplace add Shaked/ai`, then `codex plugin add <name>@shaked-plugins`.
-A member's `install` field: use that line on Claude Code; on Codex print its `source` and ask.
+For custom installs use `install` on Claude, on Codex print its `source` and ask.
+Without `install`, show outside `source` and ask for the marketplace name.
 
-Another marketplace without one: print its `source`, ask the owner for its name; never guess.
+Prefer host cleanup. `ai-cleanup` schedules nothing.
 
-`requires`: outside plugins and skills, installed by the dependency tool, never copied. Point to a skill as "Read <set>'s `<name>` SKILL.md and follow it." (the Skill tool refuses most).
+`requires` lists external dependencies. Never copy them. Read <set>'s `<name>` SKILL.md and follow it. Most disable model invocation.

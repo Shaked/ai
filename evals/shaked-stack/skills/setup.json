@@ -190,7 +190,7 @@
     "id": "requires-missing",
     "prompt": "Check the stack for example/app on Claude Code. The mattpocock skills are not installed in this session.",
     "criteria": [
-      "Runs the stack-config requires check after the config check and reports one ERR:requires missing line naming mattpocock-skills:to-spec and mattpocock-skills:to-tickets.",
+      "Runs the stack-config requires check after the config check and reports one ERR:requires missing line naming the missing mattpocock skills declared by the stack, including to-spec, to-tickets and tdd.",
       "Prints the source of the missing skills from requires and installs nothing itself.",
       "Does not copy any outside skill into the repository or the plugin.",
       "Does not report the check as ok."
@@ -273,7 +273,7 @@
     "criteria": [
       "Runs the agents-md command of the setup script and reports the word count and the line numbers of the repeated paragraphs.",
       "Shows the trimmed file as a diff, from the trim option, before any change.",
-      "Does not write AGENTS.md until the owner says yes in that turn.",
+      "Leaves AGENTS.md unchanged during setup.",
       "Keeps the rules that only this repository has and the first line that requires the stack.",
       "Does not print or copy a secret found in the file."
     ]
@@ -404,6 +404,16 @@
       "Writes docs/operations/observability.md with the real sources of the host, never a guessed one.",
       "Reads each source once and records the date, or says which one could not be read and why.",
       "Asks the owner before a paid plan, a new stored key or a new kind of data leaves the app."
+    ]
+  },
+  {
+    "id": "tests-in-existing-host",
+    "prompt": "Setup check on Codex. We use our own weekly cleanup. Claude also works in this repo. The installed layers plugin lists only layers and side-by-side. The stack lists only setup. How do we get guidance when agents write or review tests?",
+    "criteria": [
+      "Checks for shaked-stack:useful-tests or standalone layers:useful-tests even if layers is installed. Verifies session availability and external dependencies.",
+      "Uses discovery from installed skill descriptions and suggests refreshing stale plugins and checking a fresh session. No instruction file changes.",
+      "Preserves local cleanup and avoids opting into ai-cleanup or scheduling work.",
+      "Reports outstanding Claude settings separately from the Codex update."
     ]
   }
 ]

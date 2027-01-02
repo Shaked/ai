@@ -1,7 +1,7 @@
 {
   "name": "shaked-stack",
-  "version": "0.15.1",
-  "description": "Set up the shaked-stack bundle in a host repository: configs, labels, Telegram, model rule, session settings. Use when the owner asks to set up, check, audit or change the stack or its model roles.",
+  "version": "0.16.0",
+  "description": "Configure and check the stack. Use clean-docs for technical writing, editing and review with pstack and Humanizer.",
   "author": {
     "name": "Shaked"
   },

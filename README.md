@@ -64,16 +64,16 @@ Each plugin's page has its settings and how to call it.
 
 | Plugin | Name | What it does |
 | --- | --- | --- |
-| [Shaked Stack](docs/plugins/shaked-stack.md) | `shaked-stack` | Sets a repository up with the stack: configs, labels, the model rule and the required plugins. |
+| [Shaked Stack](docs/plugins/shaked-stack.md) | `shaked-stack` | Sets up the stack. [clean-docs](plugins/shaked-stack/skills/clean-docs/SKILL.md) combines technical-writing, unslop and Humanizer for technical docs. |
 | [Templated Responses](docs/plugins/templated-responses.md) | `templated-responses` | Keeps replies to the owner plain: the answer first, steps only when the owner has one. Required. |
 | [Observability](docs/plugins/observability.md) | `observability` | Makes an agent read the live app's errors, logs and usage before it explains a problem. Required. |
 | [Artifact Style](docs/plugins/artifact-style.md) | `artifact-style` | Gives every artifact page the same colors, type and dark theme. Required. |
-| [Layers](plugins/layers/README.md) | `layers` | Builds a feature with fakes first, then one real part per layer, against the same case files. |
+| [Layers](plugins/layers/README.md) | `layers` | Required by the stack. Runs the same cases with fakes and real parts. Use [useful-tests](plugins/layers/skills/useful-tests/SKILL.md) to decide what deserves coverage and find checks that miss real bugs. |
 | [Contract Tests](docs/plugins/contract-tests.md) | `contract-tests` | End-to-end tests with no person, client binary or model call, and the rule for when a feature is done. |
 | [Feature Flags](docs/plugins/feature-flags.md) | `feature-flags` | Puts new behaviour behind a named flag that changes without a deploy. |
 | [Code for Capabilities](docs/plugins/code-for-capabilities.md) | `code-for-capabilities` | Reviews shared code whose behaviour varies by product, environment or provider. |
 | [PR Workflow](docs/plugins/pr-workflow.md) | `pr-workflow` | The order of work for an agent that changes a GitHub repository. |
-| [AI Cleanup](docs/plugins/ai-cleanup.md) | `ai-cleanup` | Removes the clutter that coding agents leave, in one small pull request. |
+| [AI Cleanup](docs/plugins/ai-cleanup.md) | `ai-cleanup` | Coordinates useful-tests and clean-docs for mixed requests. Preserves local cleanup rules. |
 | [Dispatcher Board](docs/plugins/dispatcher-board.md) | `dispatcher-board` | Runs child sessions from one GitHub board issue, reviews and merges their pull requests. |
 | [Task Janitor](docs/plugins/task-janitor.md) | `task-janitor` | Finds finished, duplicate, stale and stuck work with read-only scripts. |
 | [Owner Updates](docs/plugins/owner-updates.md) | `owner-updates` | Sends the owner one short Telegram message per event. |

@@ -25,6 +25,9 @@ def read_json(path):
 
 
 def load_cases(path, instructions):
+    # A literal dependency identifier contains the reserved word "test". Only exempt the
+    # skill pointer in instructions, never prompts or surrounding prose.
+    visible = instructions.replace("Read pstack's `principle-test-behavior-not-implementation` SKILL.md", "")
     cases = read_json(path)
     if not cases or len({case["id"] for case in cases}) != len(cases):
         raise ValueError(f"{path}: expected at least one case and unique case IDs")
@@ -34,7 +37,7 @@ def load_cases(path, instructions):
             raise ValueError(f"{path}: invalid prompt or rubric for {case['id']}")
         if not all(isinstance(item, str) and item.strip() for item in criteria):
             raise ValueError(f"{path}: invalid rubric criterion for {case['id']}")
-        if FORBIDDEN.search(case["prompt"] + "\n" + instructions):
+        if FORBIDDEN.search(case["prompt"] + "\n" + visible):
             raise ValueError(f"{path}: candidate-visible text leaks the methodology")
     return cases
 
