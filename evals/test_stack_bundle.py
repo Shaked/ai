@@ -80,3 +80,32 @@ class StackBundleTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unrelated"):
                 install.register("codex", self.data)
             plugin.assert_called_once_with("codex", "marketplace", "list", "--json")
+
+    def test_root_files_and_commands_survive_assembly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            member = base / "member"
+            member.mkdir()
+            (member / "LICENSE").write_text("Member license")
+            (member / "config.json").write_text("{}")
+            (member / "plugin.json").write_text("Member metadata")
+            for runtime in ("claude", "codex", "grok"):
+                with self.subTest(runtime=runtime):
+                    root = base / runtime
+                    for name in (".claude-plugin", ".codex-plugin"):
+                        (root / name).mkdir(parents=True)
+                        (root / name / "plugin.json").write_text('{"name":"shaked-stack"}')
+                    setup = root / "skills/setup"
+                    setup.mkdir(parents=True)
+                    (setup / "SKILL.md").write_text("---\nname: setup\ndescription: Setup.\n---\nSetup.\n")
+                    (root / "commands").mkdir()
+                    (root / "commands/review.md").write_text("---\ndescription: Review.\n---\nReview $ARGUMENTS.\n")
+                    index = stack_bundle.assemble(root, [(root, ""), (member, "")], runtime)
+                    self.assertEqual((root / "LICENSE").read_text(), "Member license")
+                    self.assertEqual((root / "config.json").read_text(), "{}")
+                    self.assertEqual((root / "plugin.json").exists(), runtime == "grok")
+                    path = "commands/review.md" if runtime == "claude" else "skills/review/SKILL.md"
+                    self.assertEqual(index["shaked-stack:review"], path)
+                    self.assertEqual("$ARGUMENTS" in (root / path).read_text(), runtime == "claude")
+                    with self.assertRaisesRegex(ValueError, "Conflicting support file"):
+                        stack_bundle.copy_resources(member, root)

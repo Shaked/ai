@@ -6,15 +6,21 @@ import shutil
 
 
 def copy_resources(source, target):
-    for directory in source.iterdir():
-        if directory.name.startswith(".") or directory.name in {"skills", "commands", "hooks", "agents"}:
+    excluded = {"skills", "commands", "hooks", "agents", "plugin.json", "changelog.json", "hooks.json"}
+    for entry in source.iterdir():
+        if entry.name.startswith(".") or entry.name in excluded:
             continue
-        if directory.is_dir():
-            for item in directory.rglob("*"):
-                destination = target / item.relative_to(source)
-                if item.is_file() and destination.exists():
-                    raise ValueError(f"Conflicting support file: {destination}")
-            shutil.copytree(directory, target / directory.name, dirs_exist_ok=True)
+        destination = target / entry.name
+        if entry.is_dir():
+            for item in entry.rglob("*"):
+                path = target / item.relative_to(source)
+                if item.is_file() and path.exists():
+                    raise ValueError(f"Conflicting support file: {path}")
+            shutil.copytree(entry, destination, dirs_exist_ok=True)
+        elif entry.is_file():
+            if destination.exists() or entry.name in {"skill-index.json", "SKILLS.md"}:
+                raise ValueError(f"Conflicting support file: {destination}")
+            shutil.copy2(entry, destination)
 
 
 def write_skill(path, name, text):
@@ -78,13 +84,12 @@ def assemble(root, members, runtime):
                 if slug in slugs or not re.fullmatch("[a-z0-9-]+", slug):
                     raise ValueError(f"Invalid or duplicate stack entry: {name}")
                 slugs.add(slug)
-                if source == root and runtime != "grok":
-                    entry = path
-                elif source == root:
-                    entry = path
-                    write_skill(entry, native_name(runtime, name), entry.read_text())
-                else:
+                if source != root or (add == add_command and runtime != "claude"):
                     entry = add(root, path, name, runtime)
+                else:
+                    entry = path
+                    if runtime == "grok":
+                        write_skill(entry, native_name(runtime, name), entry.read_text())
                 index[f"shaked-stack:{name}"] = str(entry.relative_to(root))
     if "shaked-stack:setup" not in index:
         raise ValueError("Stack is missing setup")
@@ -98,7 +103,7 @@ def assemble(root, members, runtime):
     if runtime == "grok":
         (root / "SKILLS.md").write_text(
             "# Shaked Stack\n\nWhen asked for a skill by name, open its linked file. "
-            "Resolve paths from that file and follow its instructions. "
+            "Resolve the file to its physical path before running its scripts. Follow its instructions. "
             "Ask before taking any action that requires approval. "
             "If a required tool or permission is missing, say which step is blocked.\n\n"
             + "".join(f"- [{name}]({path})\n" for name, path in sorted(index.items())))
