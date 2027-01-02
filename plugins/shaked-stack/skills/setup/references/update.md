@@ -1,1 +1,1 @@
-Run `python3 -I '<skill dir>/scripts/stack-config.py' update --dry-run` (Codex: add `--runtime codex`), show its output, ask each owner step one at a time with the question tool, then rerun without `--dry-run`.
+Run `python3 -I '<skill dir>/scripts/stack-config.py' update --dry-run` (Codex: add `--runtime codex`), show its output, ask each owner step one at a time with the question tool, then rerun without `--dry-run`. Finish with [check](check.md).

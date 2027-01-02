@@ -1,8 +1,9 @@
 # Coding in layers
 
-The `layers` plugin builds a feature with fakes first, then makes one part real at a time. Two skills hold the
-steps: [layers](skills/layers/SKILL.md) and [side-by-side](skills/side-by-side/SKILL.md). The animation is a
-recording of [the interactive page](page/index.html).
+Use [layers](skills/layers/SKILL.md) to build a feature with fakes first, then make one part real at a time.
+Use [useful-tests](skills/useful-tests/SKILL.md) to decide what each case should check and
+[side-by-side](skills/side-by-side/SKILL.md) to run different implementations against the same cases.
+The animation is a recording of [the interactive page](page/index.html).
 
 <img src="page/layers-light.gif" width="920" alt="Animation: layer 0 fills step by step as one lane of fakes. Each later layer starts beside it with one more real part and is compared with the lane on its left. Three workflows grow side by side, and at the end every lane matches.">
 
@@ -38,6 +39,38 @@ differs from `.out`.
 
 Layer 0 costs little, and it finds the first plan problems: a field that no part produces, a step with no stated
 order, an interface that cannot carry what the next part needs.
+
+## What belongs in an expected result
+
+The `useful-tests` skill works with ordinary tests and layer cases. For a review without edits, ask
+"Use useful-tests to review the draft suite. Which bugs could slip through? Which harmless changes would
+break it? Show what each proposed removal would leave covered."
+
+For example, a stale edit must return 412 and leave the saved draft untouched. A handler that overwrites
+the draft and then returns 412 would pass a status check alone. Seed the draft, attempt the edit, then read
+the stored draft independently.
+
+| File | Contents |
+| --- | --- |
+| `stale-edit.in` | `{"saved":{"revision":3,"text":"original"},"edit":{"ifMatch":2,"text":"replacement"}}` |
+| `stale-edit.out` | `{"status":412,"saved":{"revision":3,"text":"original"}}` |
+
+The exact revision here is controlled input. The error message, theme and build number can change freely
+unless a separate requirement covers them.
+
+## A dependency upgrade
+
+Suppose a Markdown library moves from 1.3.0 to 2.5.9. The preview must still build and open links.
+Run the build with the installed library. Render the post and follow its link. Both releases should pass
+these same files if they work.
+
+| File | Contents |
+| --- | --- |
+| `open-link.in` | `{"post":"[Guide](/guide)","action":"click Guide"}` |
+| `open-link.out` | `{"destination":"/guide"}` |
+
+If the About page promises the installed version, check its rendered label against the release manifest.
+A stale label should fail even when links still work.
 
 ## Each layer makes one part real
 

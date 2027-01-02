@@ -7,10 +7,11 @@ description: >
 
 # Skill: End-to-end contract tests without real clients or model calls
 
-Use when asked to check a client "end to end", to prove a client can connect, to replace a manual check with an automated one,
-or when a check would need someone to sign in, click consent or type into an app.
+Use to prove a client connects end to end or to automate sign-in, consent and other manual client checks.
 
 ## Rules
+- Use `shaked-stack:useful-tests` (standalone `layers:useful-tests`) when available.
+  Assert the client's contract and side effects. Prove each case reaches the intended path.
 - Tests run in ordinary continuous integration and on a developer's machine with the project's unit command.
   No person, no client binary, no browser sign-in, no paid model call.
 - No manual checks. If a step needs a human, the design is wrong: redesign it (step 2).

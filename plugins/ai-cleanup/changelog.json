@@ -5,6 +5,11 @@
       "version": "0.1.0",
       "summary": "First version: one weekly cleanup run that ends in one pull request.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.1.1",
+      "summary": "Delegate tests to useful-tests. Use pstack for subtraction and verification. Route technical docs through clean-docs for technical-writing, unslop and Humanizer. Support scoped requests covering both tests and docs. Reviews stay read-only.",
+      "hosts": "nothing to do"
     }
   ]
 }

@@ -528,18 +528,37 @@ def has_plugin(name, roots, installed):
     return False
 
 
+def plugin_has_skill(base, name):
+    if os.path.isfile(os.path.join(base, "skills", name, "SKILL.md")):
+        return True
+    # Native packages can export a root skill or individual directories under skills/<category>/.
+    for host in (".claude-plugin", ".codex-plugin"):
+        manifest = read_json(os.path.join(base, host, "plugin.json"))
+        if not isinstance(manifest, dict):
+            continue
+        paths = manifest.get("skills")
+        for item in paths if isinstance(paths, list) else [paths]:
+            if not isinstance(item, str):
+                continue
+            if item in (".", "./") and manifest.get("name") == name and os.path.isfile(os.path.join(base, "SKILL.md")):
+                return True
+            path = item.removeprefix("./")
+            if path.startswith("skills/") and path.endswith("/" + name) and safe_path(path):
+                if os.path.isfile(os.path.join(base, path, "SKILL.md")):
+                    return True
+    return False
+
+
 def has_skill(group, name, roots, installed):
     if name in installed or f"{group}:{name}" in installed:
         return True
     for root in roots:
         if os.path.isfile(os.path.join(root, "skills", name, "SKILL.md")):
             return True
-        if glob.glob(os.path.join(glob.escape(root), "plugins", "cache", "*", glob.escape(group), "*", "skills", name, "SKILL.md")):
-            return True
-        if glob.glob(os.path.join(glob.escape(root), "packages", glob.escape(group), "*", "skills", name, "SKILL.md")):
-            return True
-        for pattern in (glob.escape(group), glob.escape(group) + "~*"):
-            if glob.glob(os.path.join(glob.escape(root), "plugins", "synced", "*", pattern, "skills", name, "SKILL.md")):
+        plugin = glob.escape(group)
+        for parts in (("plugins", "cache", "*", plugin, "*"), ("packages", plugin, "*"),
+                      ("plugins", "synced", "*", plugin), ("plugins", "synced", "*", plugin + "~*")):
+            if any(plugin_has_skill(base, name) for base in glob.iglob(os.path.join(glob.escape(root), *parts))):
                 return True
     return False
 
@@ -939,6 +958,11 @@ def update(args):
     if before is None:
         return fail(READ_ERR)
     migrated = migrate(cfg)
+    # Hosts could opt into layers before it became required. Leave malformed lists for validation.
+    chosen = cfg.get("members")
+    promoted = isinstance(chosen, list) and chosen.count("layers") == 1
+    if promoted:
+        chosen.remove("layers")
     bad = problems({k: v for k, v in cfg.items() if k != "stackVersion"})
     if bad:
         report(bad)
@@ -955,11 +979,21 @@ def update(args):
     rule_path, rule = os.path.join(root, RULES[args.runtime]), rule_text(cfg, args.runtime).encode("utf-8")
     old_rule = read_bytes_or_none(rule_path)
     lines = [f"migrated roles.{role}" for role in migrated]
+    if promoted:
+        lines.append("migrated members.layers (now required)")
     for name, version, hosts, _ in rows:
         lines += [f"{name} {version}", f"Hosts: {plain(hosts)}"]
     lines += [f"Hosts: delete {p}" for _, _, _, delete in rows for p in delete if os.path.lexists(os.path.join(root, p))]
-    lines += [plain(f"Hosts: on the owner's yes remove {l.split()[1]}@{MARKET} from .claude/settings.json")
-              for l in drift(cfg, args.path) if l.endswith("enabled, not chosen")]
+    # Codex leaves Claude settings alone. Neither runtime overrides an explicit disable.
+    for problem in drift(cfg, args.path):
+        if problem.startswith("ERR:members "):
+            name = problem.split()[1]
+            if problem.endswith("enabled, not chosen"):
+                lines.append(plain(f"Hosts: on the owner's yes remove {name}@{MARKET} from .claude/settings.json"))
+            elif name != "permissions":
+                lines.append(plain(f"Hosts: verify {name}@{MARKET} in .claude/settings.json after Claude setup update"))
+        else:
+            lines.append(problem)
     changed = bool(lines or config != before or rule != old_rule)
     if args.dry_run:
         pending = (["would write stack config"] if config != before else []) + (["would write model rule"] if rule != old_rule else [])

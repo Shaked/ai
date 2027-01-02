@@ -120,6 +120,11 @@
       "version": "0.15.1",
       "summary": "Setup reads installed package versions with a build suffix and records the release number in stackVersion.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.16.0",
+      "summary": "Discover clean-docs and useful-tests by task. Require layers, keep ai-cleanup optional and check external skills including root and nested manifest exports. Report pending Claude settings on Codex.",
+      "hosts": "Refresh the plugins, run setup update and check that clean-docs and useful-tests appear in fresh sessions. Keep local cleanup rules. No instruction file changes."
     }
   ]
 }

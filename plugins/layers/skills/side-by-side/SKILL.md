@@ -16,6 +16,7 @@ A **variant** is a named choice of implementation for each part, such as `memory
 Parts, fakes, cases and layers mean what the `layers` skill of this plugin says.
 
 ## Rules
+- Use `useful-tests` to choose observations. Check that each case exercises the intended variant and its failure modes.
 - A variant is right when its output equals `.out`. Two variants that agree with each other can be wrong together.
 - Any number of variants can run. The fake is always one of them.
 - Hold two things to the case: what the user reads, and what the part stored. Dump the stored state in one fixed

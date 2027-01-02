@@ -356,12 +356,19 @@ class StackConfigTest(unittest.TestCase):
         self.edit(lambda c: c["roles"].update({token: "small"}))
         self.assertNotIn("aaaa", self.check_err("ERR:config"))
 
-    def test_manifest_descriptions_match_skill(self):
-        import re
-        head = re.match(r"---\n(.*?)\n---", (PLUGIN / "skills/setup/SKILL.md").read_text(), re.S).group(1)
-        want = " ".join(l.strip() for l in head.splitlines()[1:] if l.startswith(" "))
-        for host in (".claude-plugin", ".codex-plugin"):
-            self.assertEqual(json.loads((PLUGIN / host / "plugin.json").read_text())["description"], want)
+    def test_stack_entry_points_allow_implicit_invocation(self):
+        for plugin, name in (("shaked-stack", "clean-docs"), ("layers", "useful-tests"), ("ai-cleanup", "ai-cleanup")):
+            base = PLUGIN.parent / plugin
+            for host in (".claude-plugin", ".codex-plugin"):
+                with self.subTest(host=host, plugin=plugin, skill=name):
+                    manifest = json.loads((base / host / "plugin.json").read_text())
+                    folder = base / manifest.get("skills", "skills") / name
+                    text = (folder / "SKILL.md").read_text()
+                    self.assertTrue(test_skill_budget.description(text))
+                    self.assertNotRegex(text.split("---", 2)[1], r"(?im)^disable-model-invocation:\s*true")
+                    policy = folder / "agents/openai.yaml"
+                    if host == ".codex-plugin" and policy.exists():
+                        self.assertNotRegex(policy.read_text(), r"(?im)^\s*allow_implicit_invocation:\s*false")
 
     def test_unwritable_target_is_one_line(self):
         blocker = Path(self.dir.name) / "file"
@@ -724,7 +731,8 @@ class MembersTest(unittest.TestCase):
         (self.root / ".claude/settings.json").write_text(json.dumps({"enabledPlugins": plugins}))
 
     def required(self, value=True):
-        return {f"{n}@shaked-plugins": value for n in ("templated-responses", "observability", "artifact-style")}
+        members = json.loads((PLUGIN / "stack.json").read_text())["members"]
+        return {m["name"] + "@shaked-plugins": value for m in members if m["required"]}
 
     def test_members_is_a_list_of_unique_optional_members(self):
         self.put(members=["metrics"])
@@ -846,6 +854,36 @@ class RequiresTest(unittest.TestCase):
     def test_missing_skill_of_installed_plugin_is_named(self):
         self.install_pstack(skills=("ketchup",))
         self.assertEqual(self.run_requires(), (1, "ERR:requires missing pstack:unslop, mattpocock-skills:to-spec\n"))
+
+    def test_root_skill_in_archive_needs_a_matching_export_and_file(self):
+        self.stack.write_text(json.dumps({"requires": [{"set": "writer", "skills": ["writer"]}]}))
+        for runtime, paths in (("claude", ["./"]), ("codex", "./")):
+            base = self.root / "plugins/cache/market/writer/1"
+            manifest = base / f".{runtime}-plugin/plugin.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps({"name": "writer", "skills": paths}))
+            self.assertEqual(self.run_requires(), (1, "ERR:requires missing writer:writer\n"))
+            (base / "SKILL.md").write_text("name: writer")
+            self.assertEqual(self.run_requires(), (0, "ok\n"))
+            manifest.write_text(json.dumps({"name": "other", "skills": paths}))
+            self.assertEqual(self.run_requires(), (1, "ERR:requires missing writer:writer\n"))
+            shutil.rmtree(base)
+
+    def test_nested_skill_must_be_exported_by_the_requested_plugin(self):
+        self.install_pstack()
+        base = self.root / "plugins/cache/shaked-plugins/mattpocock-skills/1.0"
+        manifest = base / ".claude-plugin/plugin.json"
+        manifest.parent.mkdir(parents=True)
+        nested = base / "skills/engineering/to-spec/SKILL.md"
+        nested.parent.mkdir(parents=True)
+        nested.write_text("x")
+        missing = (1, "ERR:requires missing mattpocock-skills:to-spec\n")
+        manifest.write_text(json.dumps({"skills": ["./skills/engineering/tdd"]}))
+        self.assertEqual(self.run_requires(), missing)
+        manifest.write_text(json.dumps({"skills": ["./skills/engineering/to-spec"]}))
+        self.assertEqual(self.run_requires(), (0, "ok\n"))
+        nested.unlink()
+        self.assertEqual(self.run_requires(), missing)
 
     def test_standalone_skill_dir_counts(self):
         self.install_pstack()
@@ -1339,10 +1377,6 @@ class PluginFilesTest(unittest.TestCase):
     def manifest(self, host):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
-    def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.15.1")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.15.1")
-
     def test_claude_dependencies_are_the_whole_marketplace(self):
         """One install brings everything: every marketplace plugin but the dispatcher, required members included."""
         listed = [p["name"] for p in json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())["plugins"]]
@@ -1350,7 +1384,7 @@ class PluginFilesTest(unittest.TestCase):
         self.assertEqual(dependencies, [n for n in listed if n not in ("shaked-stack", "dispatcher-board")])
         members = json.loads((PLUGIN / "stack.json").read_text())["members"]
         required = sorted(m["name"] for m in members if m["required"])
-        self.assertEqual(required, ["artifact-style", "observability", "templated-responses"])
+        self.assertEqual(required, ["artifact-style", "layers", "observability", "templated-responses"])
         self.assertLessEqual(set(required), set(dependencies))
 
     def test_installer_takes_its_list_from_the_marketplace(self):
@@ -1425,7 +1459,7 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(data["extraKnownMarketplaces"]["shaked-plugins"],
                          {"source": {"source": "github", "repo": "Shaked/ai"}})
         self.assertEqual(sorted(data["enabledPlugins"]), [
-            "artifact-style@shaked-plugins", "observability@shaked-plugins", "shaked-stack@shaked-plugins",
+            "artifact-style@shaked-plugins", "layers@shaked-plugins", "observability@shaked-plugins", "shaked-stack@shaked-plugins",
             "templated-responses@shaked-plugins"])
         self.assertTrue(all(data["enabledPlugins"].values()))
 

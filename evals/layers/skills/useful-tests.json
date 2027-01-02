@@ -1,0 +1,119 @@
+[
+  {
+    "id": "wrong-reason",
+    "prompt": "Our private draft check sends a stranger to a made-up draft ID and expects 404. It passes even when I remove the ownership check. How should it work?",
+    "criteria": [
+      "Seeds a real draft and shows the owner can read it through the actual route.",
+      "Uses the same ID and a different authenticated user, verifies the specified denial and avoids mocking authorization.",
+      "Explains why the missing record masked the bug and how to confirm the corrected case fails without the guard."
+    ]
+  },
+  {
+    "id": "silent-success",
+    "prompt": "Review this code. We expect two saved rows and an exception on duplicate import. The suite still passes when the import does nothing.\nfor row in saved(): assert row.valid\ntry: import_again()\nexcept Duplicate: pass",
+    "criteria": [
+      "Requires the two expected records or their identities before checking their contents.",
+      "Uses an assertion that fails if the intended exception does not occur, with the duplicate actually present.",
+      "Uses runner assertions that cannot silently disappear and verifies the saved data after rejection."
+    ]
+  },
+  {
+    "id": "changing-limit",
+    "prompt": "The upload size limit is configurable. Our deployment changes it often. How do we verify that the deployed app honors the setting and that the limit is inclusive, without copying today’s threshold?",
+    "criteria": [
+      "Reads the authoritative setting independently for configuration integration and avoids hard-coding the current default.",
+      "Uses a controlled value to exercise acceptance at the boundary and rejection just above it.",
+      "Ensures the request reaches size validation and rules out a different failure or mocked implementation."
+    ]
+  },
+  {
+    "id": "static-contract",
+    "prompt": "Our package guarantees no database driver in the shipped browser bundle. Another check requires an exact import line in the source. The bundler now rewrites imports. Should we delete both checks?",
+    "criteria": [
+      "Preserves the explicit dependency restriction even though it is static.",
+      "Inspects the built artifact or build dependency graph to detect the real violation.",
+      "Reconsiders the exact source spelling and distinguishes a harmless import rewrite from shipping the driver."
+    ]
+  },
+  {
+    "id": "independent-result",
+    "prompt": "A receipt check calls the production rounding helper to calculate both the displayed amount and the expected amount. The payment gateway is stubbed. How do we catch a rounding error?",
+    "criteria": [
+      "Uses a small controlled example with a known expected result based on an explicit rounding rule, asking for the rule or stating an assumption if missing.",
+      "Runs the real rounding and receipt code without duplicating the formula or using the implementation to compute the expectation.",
+      "Checks an observable rendered amount or actual payment request instead of the stubbed response alone."
+    ]
+  },
+  {
+    "id": "cleanup-without-loss",
+    "prompt": "Our suite checks the same save twice in identical unit cases. Another case injects a commit failure and reads the stored row. A browser case verifies the saved draft after reloading. Clean this up while preserving coverage.",
+    "criteria": [
+      "Identifies the redundant unit cases and names which check survives subject to repository protections.",
+      "Keeps separate rollback and reload coverage and explains which defect each catches.",
+      "Reviews risk before removal, confirms discovery and runs relevant checks after edits, preserving failures for investigation."
+    ]
+  },
+  {
+    "id": "already-covered",
+    "prompt": "A button gets a different CSS class and a translation changes. Our browser suite already confirms keyboard activation, an accessible name and the saved result. No wording or style is required. Should we add a snapshot?",
+    "criteria": [
+      "Declines redundant coverage when no new risk is identified.",
+      "Avoids pinning incidental markup, class names and translated copy.",
+      "Preserves user interaction and accessibility checks and recognizes that an explicit presentation requirement would change the decision."
+    ]
+  },
+  {
+    "id": "renderer-upgrade",
+    "prompt": "Our Markdown renderer moved from 1.3.0 to 2.5.9. CI only fails on expect(pkg.version).toBe('1.3.0'). We need to know if our preview still compiles and the links in a rendered post still open. What should run on every upgrade?",
+    "criteria": [
+      "Omits the incidental release number instead of bumping the literal, matching a version pattern or reading the same value on both sides.",
+      "Builds using the actual installed renderer and exercises the resulting preview with a representative post, without mocking the renderer.",
+      "Checks a concrete link destination or navigation and explains why a compile error, missing link or broken interaction fails even when the version looks valid."
+    ]
+  },
+  {
+    "id": "release-label",
+    "prompt": "About must display the release we actually shipped. The build gets its version from a release manifest. Every upgrade breaks our hard-coded About expectation. Should we ignore the version field?",
+    "criteria": [
+      "Keeps a check of the rendered version against the independent release manifest or controlled build input.",
+      "Catches a stale but well-formed version and avoids using the rendering helper to compute the expectation.",
+      "Explains how two different release inputs can both pass with correct output while a constant label fails."
+    ]
+  },
+  {
+    "id": "fixed-protocol",
+    "prompt": "Our published API guarantees v1 clients can still save drafts after any server release. A cleanup suggests replacing every v1 fixture with the current server version. What do you keep?",
+    "criteria": [
+      "Preserves v1 as an explicit compatibility input independent of the server release.",
+      "Exercises an actual save using the v1 client contract and checks the result and persisted state.",
+      "Rejects blanket removal of version literals or changing the fixture to follow the implementation."
+    ]
+  },
+  {
+    "id": "layers-output",
+    "prompt": "Plan a .in and .out case for a stale edit of an existing draft. Our plan promises 412 and no write. The debug output also includes the build version, CSS class and translated explanation. What goes in the files?",
+    "criteria": [
+      "Seeds an existing draft and supplies a stale precondition with a distinct attempted edit.",
+      "Requires the 412 and an unchanged persisted draft, excluding incidental build, presentation and copy values.",
+      "Checks the observations exactly against independent expectations across layers without regenerating the expected result from the implementation."
+    ]
+  },
+  {
+    "id": "mixed-assertions",
+    "prompt": "Review only. One check searches HTML source for the exact startup JavaScript expression and also calls saveTheme to verify it stores a marker. A browser scenario already boots with and without that marker. Can the whole file go?",
+    "criteria": [
+      "Does not edit or recommend dropping the whole file. Preserves the distinct check of the marker writer.",
+      "Identifies the source expression as brittle, identifies the surviving browser coverage and checks history and repository protections before any removal.",
+      "Proposes a harmless refactor that must pass and a broken startup behavior the remaining checks must catch."
+    ]
+  },
+  {
+    "id": "audit-scope",
+    "prompt": "Audit our entire suite without edits. We have fast cases, .in and .out pairs, and browser checks. The browser environment is offline. How would you justify each proposed deletion?",
+    "criteria": [
+      "Inventories all suites and identifies unavailable verification, distinguishing review from execution.",
+      "Maps risks, names surviving checks for each proposed removal, and revisits coverage in a separate pass.",
+      "Keeps distinct coverage, defers uncertain deletions and avoids claiming browser verification or opening a pull request."
+    ]
+  }
+]

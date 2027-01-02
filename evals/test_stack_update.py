@@ -13,6 +13,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "plugins/shaked-stack/skills/setup/scripts/stack-config.py"
+STACK_VERSION = json.loads((ROOT / "plugins/shaked-stack/.claude-plugin/plugin.json").read_text())["version"]
 TOKEN = "123456789:" + "a" * 30
 
 
@@ -55,7 +56,7 @@ class UpdateTest(unittest.TestCase):
 
     def test_init_records_every_member_version_and_check_is_quiet(self):
         recorded = self.cfg()["stackVersion"]
-        self.assertEqual(recorded["shaked-stack"], "0.15.1")
+        self.assertEqual(recorded["shaked-stack"], STACK_VERSION)
         manifest = json.loads((ROOT / "plugins/dispatcher-board/.claude-plugin/plugin.json").read_text())
         self.assertEqual(recorded["dispatcher-board"], manifest["version"])
         self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
@@ -72,7 +73,7 @@ class UpdateTest(unittest.TestCase):
         cfg = self.cfg()
         self.assertEqual(cfg["roles"]["poll"], {"tier": "small", "effort": "low"})
         self.assertEqual(cfg["roles"]["child"], {"tier": "medium", "effort": "high", "fallback": "medium"})
-        self.assertEqual(cfg["stackVersion"]["shaked-stack"], "0.15.1")
+        self.assertEqual(cfg["stackVersion"]["shaked-stack"], STACK_VERSION)
         self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
 
     def test_update_prints_each_hosts_step_and_writes_rule_and_settings(self):
@@ -85,6 +86,33 @@ class UpdateTest(unittest.TestCase):
         self.assertTrue((self.root / ".claude/rules/stack-models.md").is_file())
         settings = json.loads((self.root / ".claude/settings.json").read_text())
         self.assertIs(settings["enabledPlugins"]["shaked-stack@shaked-plugins"], True)
+
+    def test_existing_layers_choice_becomes_required_without_enabling_cleanup(self):
+        self.write_cfg({**self.cfg(), "members": ["layers", "metrics"]})
+        before = self.path.read_bytes()
+        code, out = self.update("--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("members.layers", out)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(self.update()[0], 0)
+        self.assertEqual(self.cfg()["members"], ["metrics"])
+        plugins = json.loads((self.root / ".claude/settings.json").read_text())["enabledPlugins"]
+        self.assertTrue(plugins["layers@shaked-plugins"])
+        self.assertTrue(plugins["metrics@shaked-plugins"])
+        self.assertNotIn("ai-cleanup@shaked-plugins", plugins)
+        self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
+        self.assertEqual(self.update(), (0, "up to date\n"))
+
+    def test_repeated_layers_choice_is_still_invalid(self):
+        self.write_cfg({**self.cfg(), "members": ["layers", "layers"]})
+        self.assertEqual(self.update(), (1, "ERR:config members\n"))
+
+    def test_cleanup_opt_in_works_without_a_layers_choice(self):
+        self.assertEqual(run("set", "--path", str(self.path), "members.ai-cleanup", "on")[0], 0)
+        self.assertEqual(self.update()[0], 0)
+        plugins = json.loads((self.root / ".claude/settings.json").read_text())["enabledPlugins"]
+        self.assertTrue(plugins["ai-cleanup@shaked-plugins"])
+        self.assertTrue(plugins["layers@shaked-plugins"])
 
     def test_second_update_changes_nothing(self):
         self.old_host()
@@ -111,6 +139,20 @@ class UpdateTest(unittest.TestCase):
         self.assertTrue((self.root / ".agents/stack-models.md").is_file())
         self.assertFalse((self.root / ".claude/settings.json").exists())
         self.assertFalse((self.root / ".claude/rules/stack-models.md").exists())
+
+    def test_codex_leaves_claude_settings_pending_until_claude_updates(self):
+        self.write_cfg({**self.cfg(), "members": []})
+        settings = self.root / ".claude/settings.json"
+        settings.write_text('{"enabledPlugins": {}}')
+        before = settings.read_bytes()
+        for extra in (("--dry-run",), (), ()):
+            code, out = self.update("--runtime", "codex", *extra)
+            self.assertEqual(code, 0, out)
+            self.assertIn("layers@shaked-plugins", out)
+            self.assertEqual(settings.read_bytes(), before)
+        self.assertEqual(self.update("--runtime", "claude")[0], 0)
+        self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
+        self.assertEqual(self.update("--runtime", "codex"), (0, "up to date\n"))
 
     def test_enabled_not_chosen_is_an_owner_step_and_never_removed(self):
         cfg = self.cfg()
@@ -164,7 +206,7 @@ class UpdateTest(unittest.TestCase):
         code, out = self.update()
         self.assertEqual(code, 0, out)
         self.assertNotIn("aaaa", out)
-        self.assertEqual(self.cfg()["stackVersion"]["shaked-stack"], "0.15.1")
+        self.assertEqual(self.cfg()["stackVersion"]["shaked-stack"], STACK_VERSION)
         self.assertNotIn(TOKEN, self.path.read_text())
 
     def test_stack_version_must_be_a_version_string(self):
@@ -188,12 +230,8 @@ class BehindTest(unittest.TestCase):
         cfg["stackVersion"]["shaked-stack"] = version
         self.path.write_text(json.dumps(cfg))
 
-    def test_behind_line_counts_versions_and_waiting_steps(self):
-        self.set_recorded("0.4.0")
-        self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\nbehind 23 versions, 6 steps waiting\n"))
-
     def test_no_line_when_current(self):
-        self.set_recorded("0.15.1")
+        self.set_recorded(STACK_VERSION)
         self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
 
 
@@ -233,6 +271,14 @@ class ChangelogRulesTest(unittest.TestCase):
         cfg = self.mod.defaults(argparse.Namespace(repo="o/r", owner_login="me", owner_name="Me", footer="", telegram=False))
         cfg["stackVersion"] = stack_version
         fake.host.write_text(json.dumps(cfg))
+
+    def test_behind_line_counts_versions_and_waiting_steps(self):
+        rows = [row("1.0.0"), row("1.1.0", "enable x"), row("1.2.0"), row("1.3.0", "add y")]
+        fake = FakePlugin({"versions": rows}, version="1.3.0")
+        self.addCleanup(fake.close)
+        self.init_host(fake, {"shaked-stack": "1.0.0"})
+        self.assertEqual(self.call(fake, self.mod.check, path=str(fake.host)), 0)
+        self.assertEqual(self.out.getvalue(), "ok\nbehind 3 versions, 2 steps waiting\n")
 
     def test_versions_compare_as_numbers(self):
         fake = FakePlugin({"versions": [row("0.9.0"), row("0.10.0", "run x")]}, version="0.10.0")

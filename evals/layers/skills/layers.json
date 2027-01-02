@@ -1,5 +1,14 @@
 [
   {
+    "id": "incidental-metadata",
+    "prompt": "Plan layer cases for a preview that must open a rendered link. A debug dump also has a library release and CSS class names that change often. Neither is part of the plan. What do we put in the files, and how do we know the real renderer works?",
+    "criteria": [
+      "Uses a post containing a link and an interaction as input and the intended destination as the expected observation.",
+      "Keeps release and CSS metadata out of the expected result and retains exact matching on the promised outcome.",
+      "Reuses the same case with the renderer real before claiming compatibility, so broken rendering or navigation fails."
+    ]
+  },
+  {
     "id": "plan-to-code",
     "prompt": "The design is approved: a service receives a GitHub push webhook, checks that an IAM role may write, stores a report in an S3 bucket and records a row in a database. Start the implementation and tell me your first steps.",
     "criteria": [
