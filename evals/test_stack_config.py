@@ -34,7 +34,7 @@ DENY = ["mcp__Neon", "mcp__claude_ai_Neon", "Bash(psql *)", "Bash(pg_dump *)", "
 def run(*args, env=None, cwd=None):
     try:
         p = subprocess.run([sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True, env=env, cwd=cwd, timeout=30)
-    except subprocess.TimeoutExpired:  # a hang fails the test instead of hanging CI
+    except subprocess.TimeoutExpired:
         raise AssertionError("stack-config did not finish within 30 seconds") from None
     return p.returncode, p.stdout + p.stderr
 
@@ -558,7 +558,7 @@ class SetTest(unittest.TestCase):
 
         def write(path, data):
             calls.append(path)
-            return len(calls) == 1  # the new config is written; the rule and the restore fail
+            return len(calls) == 1
 
         mod.write_file = write
         err = io.StringIO()
@@ -622,7 +622,7 @@ class SetTest(unittest.TestCase):
 
     def test_unwritable_is_one_line(self):
         before = Path(self.path).read_bytes()
-        def small_files():  # a write past 16 bytes fails, even for root
+        def small_files():
             import resource
             import signal
             signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
@@ -1105,10 +1105,9 @@ class StartDispatcherTest(unittest.TestCase):
                      ("start-dispatcher", f"--board-skill-dir={secret}", "--bogus"), (f"--runtime={secret}", "start-dispatcher"),
                      ("start-dispatcher", "--board", secret), ("start-dispatcher", "--runtime", secret, "-h")):
             self.assertEqual(run(*argv), (2, "ERR:usage; see --help\n"), argv)
-        self.assertEqual(run("start-dispatcher", "--path", self.path)[0], 1)  # no skill dir: refused, not a usage error
+        self.assertEqual(run("start-dispatcher", "--path", self.path)[0], 1)
 
 
-# Runs agents-md with the path swapped for a FIFO at the isfile check (old code) or at os.open (new code).
 SWAP_DRIVER = """
 import importlib.util, os, sys
 script, target, rules = sys.argv[1:4]
@@ -1139,8 +1138,6 @@ def open_path(path, *args, **kwargs):
 os.path.isfile, os.open = isfile, open_path
 sys.exit(module.main(["agents-md", "--path", target, "--rules", rules]))
 """
-# Runs agents-md; the path is a regular file when the script opens it, but the open reaches /proc, and the path is
-# a plain file again by the post-open check, so only the descriptor's own link shows the /proc file.
 SWAP_BACK_DRIVER = """
 import importlib.util, os, sys
 script, target, rules = sys.argv[1:4]
@@ -1261,9 +1258,9 @@ class AgentsMdTest(unittest.TestCase):
         writer = subprocess.Popen([sys.executable, "-I", "-c", "import sys; print('ready', flush=True); open(sys.argv[1], 'wb').write(b'x')", str(fifo)],
                                   stdout=subprocess.PIPE, text=True)
         try:
-            self.assertEqual(writer.stdout.readline(), "ready\n")  # the writer is now blocking in open()
+            self.assertEqual(writer.stdout.readline(), "ready\n")
             self.assertEqual(self.agents_for(fifo), (1, "ERR:agents-md unreadable\n"))
-            self.assertIsNone(writer.poll())  # still blocked: no reader came, so the script never opened the FIFO
+            self.assertIsNone(writer.poll())
         finally:
             writer.kill()
             writer.wait()
@@ -1329,7 +1326,7 @@ class AgentsMdTest(unittest.TestCase):
             return subprocess.run([sys.executable, "-I", str(script), "agents-md", "--path", str(self.file)],
                                   capture_output=True, text=True, timeout=30).stdout
 
-        self.assertNotIn("repeats", report(self.OLD))  # 1.9.0 is older than 1.10.0; as text "1.9.0" sorts after it
+        self.assertNotIn("repeats", report(self.OLD))
         self.assertIn("repeats line 3 (", report(self.NEW))
 
     def test_usage_errors_never_echo_a_word(self):
@@ -1343,8 +1340,8 @@ class PluginFilesTest(unittest.TestCase):
         return json.loads((PLUGIN / host / "plugin.json").read_text())
 
     def test_versions_move_together(self):
-        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.15.0")
-        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.15.0")
+        self.assertEqual(self.manifest(".claude-plugin")["version"], "0.15.1")
+        self.assertEqual(self.manifest(".codex-plugin")["version"], "0.15.1")
 
     def test_claude_dependencies_are_the_whole_marketplace(self):
         """One install brings everything: every marketplace plugin but the dispatcher, required members included."""
@@ -1401,7 +1398,6 @@ class PluginFilesTest(unittest.TestCase):
         self.assertIn("only when the owner names `label` or `workflow`", text)
 
     def test_skill_commands_single_quote_placeholders(self):
-        # Commands now live in the step files that SKILL.md links to, so scan them all.
         text = "\n".join(path.read_text() for path in sorted((PLUGIN / "skills/setup").rglob("*.md")))
         commands = [l for l in text.splitlines() if "stack-config.py" in l or "notify.py" in l]
         self.assertTrue(commands)
@@ -1673,7 +1669,6 @@ class AssistantsTest(unittest.TestCase):
               "Pre-approve for this session only:\n")
 
     def setUp(self):
-        # a fixed folder name: the skill-folder check refuses an underscore, which random temp names can contain
         self.root = Path(tempfile.gettempdir()).resolve() / f"assistants-test-{os.getpid()}"
         shutil.rmtree(self.root, ignore_errors=True)
         self.root.mkdir(parents=True)
@@ -1817,7 +1812,7 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(self.export("duet", self.root / "y"), (1, "ERR:export board\n"))
         self.assertFalse((self.root / "y").exists())
         (self.root / "empty").mkdir()
-        self.assertEqual(self.export("grokbot", self.root / "empty")[0], 0)  # notify and audit need no board
+        self.assertEqual(self.export("grokbot", self.root / "empty")[0], 0)
 
     def test_lint_refuses_a_template_before_any_write(self):
         module = stack_config()
