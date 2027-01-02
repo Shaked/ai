@@ -25,3 +25,28 @@ What the stack causes, and what setup avoids:
 - **Example workflows.** `notify-labels.yml` and `notify-dispatch.yml` call the reusable `owner-updates-needs-you.yml` and `owner-updates-send.yml` in Shaked/ai, pinned by tag. `notify-labels.yml` runs when the owner adds the needs-you label, holds no secret, and starts `notify-dispatch.yml` on the default branch. `notify-dispatch.yml` sends, and can read the two Telegram values from a 1Password vault. Whether GitHub notifies the account that started a failed run is not checked here.
 - **Setup** writes no assignee, review request or @mention for the owner. It does not subscribe anyone; GitHub's author rule above still applies.
 - Task issues that sessions open under the owner's account also subscribe the owner as author. Setup cannot change that.
+
+## Installed versions and host updates
+
+The installer adds a build identifier to distinguish packages from different source revisions.
+Setup strips the generated `+stack.<16 hex digits>` or `+ai-deps.<16 hex digits>` suffix
+when reading a plugin manifest. Configs and changelogs still use three numeric components.
+Setup compares them numerically, so 1.10.0 follows 1.9.0. A host without a recorded release
+starts at the first changelog entry. Subsequent entries count toward the versions behind,
+and only entries with host actions count as waiting steps.
+
+Setup looks for members beside the stack in a checkout or under the newest version of
+each plugin in a cache. It reads commands from the step files linked in the skill.
+A supplied plugin inventory replaces local Claude discovery for that check.
+
+Updates write the version record last so that a failed write can be retried. A repository
+rename updates just the repository value in the board configuration and restores the old
+configuration if the other write fails. The tests cover partial writes, failed restores,
+and a missing model rule.
+
+Setup accepts regular text files. The file checks cover named pipes, devices and virtual
+files under `/proc` and `/sys`, including paths swapped during an open. Invalid encodings
+and deeply nested data count as unreadable. Usage errors suppress the supplied values.
+Assistant exports use fixed archive timestamps and validate repository names before
+using them in shell commands. Only poll, status, notify and audit are assistant roles.
+Notify and audit can run without a board.

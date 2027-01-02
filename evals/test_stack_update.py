@@ -55,7 +55,7 @@ class UpdateTest(unittest.TestCase):
 
     def test_init_records_every_member_version_and_check_is_quiet(self):
         recorded = self.cfg()["stackVersion"]
-        self.assertEqual(recorded["shaked-stack"], "0.15.0")
+        self.assertEqual(recorded["shaked-stack"], "0.15.1")
         manifest = json.loads((ROOT / "plugins/dispatcher-board/.claude-plugin/plugin.json").read_text())
         self.assertEqual(recorded["dispatcher-board"], manifest["version"])
         self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
@@ -72,7 +72,7 @@ class UpdateTest(unittest.TestCase):
         cfg = self.cfg()
         self.assertEqual(cfg["roles"]["poll"], {"tier": "small", "effort": "low"})
         self.assertEqual(cfg["roles"]["child"], {"tier": "medium", "effort": "high", "fallback": "medium"})
-        self.assertEqual(cfg["stackVersion"]["shaked-stack"], "0.15.0")
+        self.assertEqual(cfg["stackVersion"]["shaked-stack"], "0.15.1")
         self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
 
     def test_update_prints_each_hosts_step_and_writes_rule_and_settings(self):
@@ -80,8 +80,8 @@ class UpdateTest(unittest.TestCase):
         code, out = self.update()
         self.assertEqual(code, 0, out)
         self.assertIn("shaked-stack 0.5.0\nHosts: run `setup update` once to record stackVersion", out)
-        self.assertNotIn("dispatcher-board 0.6.0", out)  # never recorded: the first entry is not a step
-        self.assertIn("dispatcher-board 0.7.0\nHosts: nothing to do", out)  # the step after it
+        self.assertNotIn("dispatcher-board 0.6.0", out)
+        self.assertIn("dispatcher-board 0.7.0\nHosts: nothing to do", out)
         self.assertTrue((self.root / ".claude/rules/stack-models.md").is_file())
         settings = json.loads((self.root / ".claude/settings.json").read_text())
         self.assertIs(settings["enabledPlugins"]["shaked-stack@shaked-plugins"], True)
@@ -164,7 +164,7 @@ class UpdateTest(unittest.TestCase):
         code, out = self.update()
         self.assertEqual(code, 0, out)
         self.assertNotIn("aaaa", out)
-        self.assertEqual(self.cfg()["stackVersion"]["shaked-stack"], "0.15.0")
+        self.assertEqual(self.cfg()["stackVersion"]["shaked-stack"], "0.15.1")
         self.assertNotIn(TOKEN, self.path.read_text())
 
     def test_stack_version_must_be_a_version_string(self):
@@ -190,10 +190,10 @@ class BehindTest(unittest.TestCase):
 
     def test_behind_line_counts_versions_and_waiting_steps(self):
         self.set_recorded("0.4.0")
-        self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\nbehind 22 versions, 6 steps waiting\n"))  # 0.5.0, 0.5.1, 0.6.0, 0.6.1, 0.7.0, 0.7.1, 0.8.0, 0.8.1, 0.9.0, 0.9.1, 0.9.2, 0.10.0, 0.10.1, 0.10.2, 0.11.0, 0.11.1, 0.11.2, 0.12.0, 0.12.1, 0.13.0, 0.14.0 and 0.15.0 follow 0.4.0
+        self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\nbehind 23 versions, 6 steps waiting\n"))
 
     def test_no_line_when_current(self):
-        self.set_recorded("0.15.0")
+        self.set_recorded("0.15.1")
         self.assertEqual(run("check", "--path", str(self.path)), (0, "ok\n"))
 
 
@@ -297,7 +297,7 @@ class EmptyRepositoryTest(unittest.TestCase):
             self.assertEqual(run("session", "--root", str(root))[0], 0)
             self.assertEqual(run("check", "--path", str(path)), (0, "ok\n"))
             self.assertTrue((root / "scripts/cloud-plugins.sh").is_file())
-            self.assertEqual(run("update", "--path", str(path))[0], 0)  # writes the model rule this host lacked
+            self.assertEqual(run("update", "--path", str(path))[0], 0)
             code, out = run("update", "--path", str(path))
             self.assertEqual((code, out.strip()), (0, "up to date"))
             settings = json.loads((root / ".claude/settings.json").read_text())

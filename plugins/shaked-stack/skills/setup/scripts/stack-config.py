@@ -14,7 +14,7 @@ import zipfile
 
 KEYS = ("repo", "ownerLogin", "ownerName", "footer", "roles", "tiers", "telegram")
 OPTIONAL = ("reply", "members", "stackVersion", "assistants")
-ASSISTANT_ROLES = ("poll", "status", "notify", "audit")  # never child, validator or merge
+ASSISTANT_ROLES = ("poll", "status", "notify", "audit")
 RUNTIMES = ("claude", "codex")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 ROLES = {
@@ -32,7 +32,6 @@ TIERS = {
     "design": {"claude": "fable", "codex": "Sol"},
 }
 WORD = re.compile(r"^[A-Za-z0-9-]+$")
-# Model-id and secret shapes, built from parts.
 IDLIKE = re.compile(
     "|".join(
         [
@@ -56,12 +55,12 @@ REPO_NAME = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 SKILL_DIR = re.compile(r"^/[A-Za-z0-9._/+~-]*$")
 BLANKS = re.compile(r"(?:[ \t]*\r?\n)*")
 FIRST_LINE = "Requires the stack and its required skills."
-VIRTUAL = ("/proc", "/sys")  # their files report as regular files but are not text
-QUIET = ("set", "update", "start-dispatcher", "agents-md", "export")  # a command word anywhere: argparse must not echo a typed word
+VIRTUAL = ("/proc", "/sys")
+QUIET = ("set", "update", "start-dispatcher", "agents-md", "export")
 ASSISTANT_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "assistant-skill.txt")
 ASSISTANT_READ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assistant-read.py")
 EXPORT_WORDS = ("hook", "sessionstart", "pretooluse", "bash(", "mcp__", "send_later", "${", "<skill dir>", "agents.md")
-PLACEHOLDERS = ("<folder>", "<role>", "<assistant>", "<command>")  # the template's own slots; a rendered skill keeps none
+PLACEHOLDERS = ("<folder>", "<role>", "<assistant>", "<command>")
 TIER_NAMES = re.compile(r"\b(?:" + "|".join(sorted({n for t in TIERS.values() for n in t.values()}, key=len, reverse=True)) + r")\b", re.I)
 EXPORT_FILES = re.compile(r"^stack-(?:poll|status|notify|audit)/(?:SKILL\.md|scripts/[A-Za-z0-9._-]+\.py)$")
 HOOK_COMMAND = 'bash "$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh"'
@@ -123,7 +122,7 @@ def top_value_span(text, key):
     i = skip_ws(text, i)
     while i < len(text) and text[i] != "}":
         name, i = dec.raw_decode(text, i)
-        i = skip_ws(text, i) + 1  # the colon
+        i = skip_ws(text, i) + 1
         start = skip_ws(text, i)
         _, i = dec.raw_decode(text, start)
         if name == key:
@@ -139,7 +138,7 @@ def board_repo_bytes(path, repo):
     try:
         text = raw.decode("utf-8") if raw is not None else None
         data = json.loads(text) if text is not None else None
-    except ValueError:  # UnicodeDecodeError is a ValueError
+    except ValueError:
         return None
     if not isinstance(data, dict):
         return None
@@ -148,7 +147,7 @@ def board_repo_bytes(path, repo):
     if span:
         new = text[:span[0]] + value + text[span[1]:]
     else:
-        brace = text.index("{") + 1  # the object's own brace: only whitespace comes before it
+        brace = text.index("{") + 1
         new = text[:brace] + ' "repo": ' + value + ("," if data else "") + text[brace:]
     try:
         if json.loads(new).get("repo") != repo:
@@ -184,10 +183,10 @@ def load(path, quiet=False):
         with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
         if isinstance(data, dict):
-            problems(data)  # deep nesting -> RecursionError here -> unreadable
+            problems(data)
             return data
         raise ValueError("not an object")
-    except (OSError, ValueError, RecursionError):  # UnicodeDecodeError is a ValueError
+    except (OSError, ValueError, RecursionError):
         if not quiet:
             print(READ_ERR, file=sys.stderr)
         return None
@@ -421,7 +420,7 @@ def write_file(path, data):
     """Replace path (a symlink is followed) with data (bytes) through a private temp file beside it, keeping its mode."""
     path, tmp = os.path.realpath(path), None
     try:
-        mode = os.stat(path).st_mode & 0o7777 if os.path.exists(path) else 0o644  # a new file: the usual mode
+        mode = os.stat(path).st_mode & 0o7777 if os.path.exists(path) else 0o644
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".stack-")
         with os.fdopen(fd, "wb") as f:
             f.write(data)
@@ -457,15 +456,15 @@ def set_key(args):
             before = f.read()
     except OSError:
         return fail("ERR:config not writable")
-    board = board_repo_bytes(args.path, cfg["repo"]) if args.key == "repo" else None  # only the repo value changes
+    board = board_repo_bytes(args.path, cfg["repo"]) if args.key == "repo" else None
     if not write_file(args.path, (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode("utf-8")):
         return fail("ERR:config not writable")
     if board is not None and not write_file(board_path(args.path), board):
-        if not write_file(args.path, before):  # else a failed set leaves both files as they were
+        if not write_file(args.path, before):
             return fail("ERR:config not writable; config changed and not restored")
         return fail("ERR:config not writable")
     if rule and not write_file(rule, rule_text(cfg, args.runtime).encode("utf-8")):
-        if not write_file(args.path, before):  # else a failed set leaves both files as they were
+        if not write_file(args.path, before):
             return fail("ERR:rule not writable; config changed and not restored")
         return fail("ERR:rule not writable")
     print(f"set {args.key}")
@@ -554,7 +553,7 @@ def requires(args):
     deps = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"), "ai-deps", ".state")
     if args.installed is None:
         roots = [os.path.join(b, d) for b in (home, here) for d in (".claude", ".codex", ".agents")] + [os.path.join(deps, r) for r in RUNTIMES]
-    else:  # the report given with the names stands in for the Claude Code folders
+    else:
         roots = [os.path.join(b, d) for b in (home, here) for d in (".codex", ".agents")]
     roots += args.root or []
     installed = set(args.installed or ())
@@ -702,7 +701,7 @@ def start_dispatcher(args):
             text = f.read()
     except OSError:
         return fail("ERR:start template unreadable")
-    paragraphs = text.split("\n\n")  # prompt, tool lines, polling line; the last one only when a poll holder exists
+    paragraphs = text.split("\n\n")
     text = (paragraphs[0] if args.runtime == "codex" else "\n\n".join(paragraphs[:2])) + "\n"
     holder = next((name for name, roles in cfg.get("assistants", {}).items() if "poll" in roles), None)
     if holder:
@@ -759,7 +758,7 @@ def export(args):
             script = f.read()
     except OSError:
         return fail("ERR:export template unreadable")
-    repo = cfg["repo"]  # it goes into a shell command the assistant runs: a plain owner/name, no dot parts
+    repo = cfg["repo"]
     if not REPO_NAME.fullmatch(repo) or {".", ".."} & set(repo.split("/")):
         return fail("ERR:export repo")
     prose = template
@@ -783,7 +782,7 @@ def export(args):
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
                 for name in sorted(n for n in files if n.startswith(f"stack-{role}/")):
-                    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))  # fixed time: the same bytes every run
+                    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
                     info.external_attr = 0o644 << 16
                     info.compress_type = zipfile.ZIP_DEFLATED
                     archive.writestr(info, files[name])
@@ -804,7 +803,7 @@ def export(args):
 SEMVER = re.compile(r"^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$")
 DELETE_PATH = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$")
 CHANGELOG, CHANGELOG_KEYS, NOTHING = "changelog.json", ("version", "summary", "hosts", "delete"), "nothing to do"
-HERE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))  # this plugin's folder
+HERE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 
 
 def stack_version_ok(value):
@@ -841,8 +840,11 @@ def member_versions():
         base = plugin_base(name)
         data = read_json(os.path.join(base, ".claude-plugin", "plugin.json")) if base else None
         version = data.get("version") if isinstance(data, dict) else None
-        if isinstance(version, str) and SEMVER.match(version):
-            out[name] = version
+        if not isinstance(version, str):
+            continue
+        release = re.sub(r"\+(?:stack|ai-deps)\.[0-9a-f]{16}\Z", "", version)
+        if SEMVER.fullmatch(release):
+            out[name] = release
     return out
 
 
@@ -886,7 +888,7 @@ def steps(cfg):
             return None, f"ERR:changelog {name}"
         if name in have:
             floor = semver(have[name])
-        else:  # never recorded: the host has the version where the changelog starts
+        else:
             floor = semver(entries[0][0]) if entries else semver(current)
         rows += [(name, v, hosts, delete) for v, hosts, delete in entries if floor < semver(v) <= semver(current)]
     return rows, None
@@ -937,7 +939,7 @@ def update(args):
     if before is None:
         return fail(READ_ERR)
     migrated = migrate(cfg)
-    bad = problems({k: v for k, v in cfg.items() if k != "stackVersion"})  # the recorded versions are replaced below
+    bad = problems({k: v for k, v in cfg.items() if k != "stackVersion"})
     if bad:
         report(bad)
         return 1
@@ -957,7 +959,7 @@ def update(args):
         lines += [f"{name} {version}", f"Hosts: {plain(hosts)}"]
     lines += [f"Hosts: delete {p}" for _, _, _, delete in rows for p in delete if os.path.lexists(os.path.join(root, p))]
     lines += [plain(f"Hosts: on the owner's yes remove {l.split()[1]}@{MARKET} from .claude/settings.json")
-              for l in drift(cfg, args.path) if l.endswith("enabled, not chosen")]  # an owner step, printed as data; never removed here
+              for l in drift(cfg, args.path) if l.endswith("enabled, not chosen")]
     changed = bool(lines or config != before or rule != old_rule)
     if args.dry_run:
         pending = (["would write stack config"] if config != before else []) + (["would write model rule"] if rule != old_rule else [])
@@ -974,7 +976,7 @@ def update(args):
         if not write_file(rule_path, rule):
             return fail("ERR:rule not writable")
         print("wrote model rule")
-    if config != before and not write_file(args.path, config):  # the config goes last: a failed run is run again
+    if config != before and not write_file(args.path, config):
         return fail("ERR:config not writable")
     if config != before:
         print("wrote stack config")
@@ -1028,7 +1030,6 @@ def corpus(host, rules):
     top, files = os.path.dirname(here), list(rules or ())
     files += [os.path.join(host, r) for r in RULES.values()]
     for name in ("shaked-stack", *(m["name"] for m in stack_members() if m.get("source") == REPO)):
-        # checkout: <plugins>/<name>/skills; cache: <market>/<name>/<version>/skills, the newest version only
         versions = [d for d in glob.glob(os.path.join(glob.escape(os.path.dirname(top)), glob.escape(name), "*")) if os.path.isdir(d)]
         for base in [os.path.join(top, name), *sorted(versions, key=lambda d: version_key(os.path.basename(d)))[-1:]]:
             files += glob.glob(os.path.join(glob.escape(base), "skills", "**", "*.md"), recursive=True)
@@ -1061,7 +1062,7 @@ def read_regular(path):
         raise OSError
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode) or virtual(path) or fd_virtual(fd):  # a directory, FIFO, device or /proc file is never read
+        if not stat.S_ISREG(os.fstat(fd).st_mode) or virtual(path) or fd_virtual(fd):
             raise OSError
         chunks = []
         while chunk := os.read(fd, 1 << 16):
@@ -1094,8 +1095,8 @@ def agents_md(args):
     for _, start, end, _ in found:
         out += text[last:start]
         last = end
-        last = BLANKS.match(text, last).end()  # the blank lines after it go too
-        if last >= len(text):  # a removed tail: keep one newline after what stays
+        last = BLANKS.match(text, last).end()
+        if last >= len(text):
             out = out.rstrip() + "\n" if out.strip() else ""
     out += text[last:]
     if IDLIKE.search(out):
@@ -1105,7 +1106,7 @@ def agents_md(args):
 
 
 def quiet_usage(message):
-    print("ERR:usage; see --help", file=sys.stderr)  # argparse would echo the bad word
+    print("ERR:usage; see --help", file=sys.stderr)
     sys.exit(2)
 
 
@@ -1133,7 +1134,7 @@ def main(argv=None):
     if words[:1] == ["set"] and "-h" not in words and "--help" not in words:
         args = parse_set(words[1:])
         if args is None:
-            print("ERR:usage; see --help", file=sys.stderr)  # never the words: argparse would echo them
+            print("ERR:usage; see --help", file=sys.stderr)
             return 2
         return set_key(args)
     p = argparse.ArgumentParser(description=__doc__)

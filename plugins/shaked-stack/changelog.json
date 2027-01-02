@@ -115,6 +115,11 @@
       "version": "0.15.0",
       "summary": "One install brings the whole stack: the Claude plugin now depends on every plugin of this marketplace but dispatcher-board, and on pstack, mattpocock-skills and humanizer, which the marketplace takes from their own repositories at a pinned commit.",
       "hosts": "nothing to do"
+    },
+    {
+      "version": "0.15.1",
+      "summary": "Setup reads installed package versions with a build suffix and records the release number in stackVersion.",
+      "hosts": "nothing to do"
     }
   ]
 }

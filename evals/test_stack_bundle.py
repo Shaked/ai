@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -43,6 +44,29 @@ class StackBundleTest(unittest.TestCase):
                     self.assertNotIn("$ARGUMENTS", review.read_text())
                     if runtime == "codex":
                         self.assertIn("allow_implicit_invocation: false", (review.parent / "agents/openai.yaml").read_text())
+
+    def test_setup_records_only_the_release_from_installed_versions(self):
+        revision = "0123456789abcdef"
+        install.build("claude", "shaked-stack", "dispatcher-board", revision)
+        root = self.data / "claude/packages" / revision / "shaked-stack"
+        script = root / "skills/setup/scripts/stack-config.py"
+        manifest = root / ".claude-plugin/plugin.json"
+        metadata = json.loads(manifest.read_text())
+        release = metadata["version"].split("+")[0]
+        self.assertEqual(metadata["version"], release + "+stack." + revision)
+        for suffix in ("stack", "ai-deps"):
+            with self.subTest(suffix=suffix):
+                metadata["version"] = f"{release}+{suffix}.{revision}"
+                manifest.write_text(json.dumps(metadata))
+                config = self.data / suffix / ".claude/stack.json"
+                command = [sys.executable, "-I", script]
+                subprocess.run([*command, "init", "--path", config, "--repo", "o/r"], check=True, capture_output=True)
+                self.assertEqual(json.loads(config.read_text())["stackVersion"]["shaked-stack"], release)
+                before = config.read_bytes()
+                result = subprocess.run([*command, "update", "--path", config, "--dry-run"],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(config.read_bytes(), before)
 
     def test_duplicate_entries_fail_before_publication(self):
         member = ROOT / "plugins/ai-cleanup"
